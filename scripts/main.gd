@@ -104,7 +104,7 @@ func _build_ui() -> void:
 
 
 func _process(delta: float) -> void:
-	fisher.fidgets_enabled = state == State.EXPLORING
+	fisher.fidgets_enabled = state == State.EXPLORING and not _player.first_person
 	match state:
 		State.MENU:
 			_menu_time += delta

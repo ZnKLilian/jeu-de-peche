@@ -83,7 +83,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 - Possible « pas fantôme » après une téléportation (fondu, chargement).
 - Marche à 2,3 m/s peut paraître lente sur une grande carte : à juger en jeu.
 - Coût de l'anti-traversée à surveiller si d'autres personnages réutilisent le squelette.
-- Gestes d'attente actifs aussi en 1re personne (léger mouvement de caméra possible).
+- ~~Gestes d'attente actifs en 1re personne~~ (corrigé).
 - Exclure `captures/` de l'export.
 
 **Gameplay / confort**
