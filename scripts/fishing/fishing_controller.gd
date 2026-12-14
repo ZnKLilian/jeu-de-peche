@@ -1,0 +1,592 @@
+class_name FishingController
+extends Node
+## Boucle de pêche à un spot : PRÊT → JAUGE → LANCER → ATTENTE → FRÉMISSEMENT → TOUCHE → COMBAT → PRISE.
+## Commandes : maintenir clic gauche ou Espace pour charger le lancer, relâcher pour lancer ;
+## cliquer quand le bouchon plonge pour ferrer ; maintenir pour tendre la ligne pendant le combat.
+
+signal phase_changed(phase: int)
+signal power_changed(power: float)
+## Texte court à afficher près d'un point du monde (Parfait !, Raté…). `kind` : good, perfect, bad, info.
+signal feedback(text: String, kind: StringName, world_pos: Vector3)
+signal bite_window(open: bool)
+signal fight_changed(tension: float, zone_center: float, zone_width: float, progress: float, danger: float)
+signal caught(info: Dictionary)
+signal combo_changed(count: int, multiplier: float)
+
+enum Phase { OFF, READY, CHARGING, CASTING, WAITING, TREMBLE, BITE, FIGHT, REVEAL, REELING }
+
+const CHARGE_PERIOD: float = 1.4          ## aller-retour complet de la jauge de lancer (s)
+const PERFECT_CAST: float = 0.9           ## zone 90 à 100 % : +10 % de chance
+const LUCKY_BONUS: float = 0.10
+const WAIT_MIN: float = 2.0
+const WAIT_MAX: float = 6.0
+const FIRST_WAIT: float = 2.0
+const TREMBLE_TIME: float = 0.25          ## signal avant la plongée
+const TREMBLE_GRACE: float = 0.1          ## un clic dans la fin du frémissement compte comme instantané
+const HOOK_WINDOW: float = 0.8
+const PERFECT_HOOK: float = 0.35
+const TENSION_UP: float = 0.9
+const TENSION_DOWN: float = 0.7
+const GREEN_WIDTH: float = 0.30
+const BREAK_TIME: float = 0.5
+const ESCAPE_TIME: float = 1.5
+const COMBO_STEP: float = 0.05
+const COMBO_MAX: float = 2.0
+const DANGLE: float = 0.75                ## longueur du fil sous le scion quand le bouchon pend
+
+var fisher: Fisher
+var bobber: Bobber
+var line: FishingLine
+var zone: PondZone
+var species: Array[FishData] = []
+## Débogage : joue tout seul (lancer parfait, ferrage, tension), pour les captures automatiques.
+var debug_bot: bool = false
+
+var phase: Phase = Phase.OFF
+var combo: int = 0
+var records: Dictionary = {}              # identifiant → longueur record (cm)
+var catches: int = 0
+
+var _spot: FishingSpot
+var _rng := RandomNumberGenerator.new()
+var _held: bool = false
+var _t: float = 0.0
+var _time: float = 0.0
+var _power: float = 0.0
+var _lucky: bool = false
+var _cast_from: Vector3
+var _cast_to: Vector3
+var _flight: float = 0.6
+var _arc: float = 2.0
+var _wait: float = 3.0
+var _nibbles: Array[float] = []
+var _fish: FishData
+var _first: bool = true
+var _shadow: MeshInstance3D
+var _shadow_from: Vector3
+var _perfect: bool = false
+var _tension: float = 0.45
+var _tension_vel: float = 0.0
+var _progress: float = 0.0
+var _zone_center: float = 0.5
+var _at_max: float = 0.0
+var _at_min: float = 0.0
+var _jerk_timer: float = 1.0
+var _fight_duration: float = 3.0
+var _reel_from: Vector3
+var _reveal: MeshInstance3D
+var _reveal_from: Vector3
+var _reveal_info: Dictionary = {}
+var _reveal_hold: float = 0.8
+var _announced: bool = false
+var _click_timer: float = 0.0
+var _meshes: Dictionary = {}
+
+
+func _ready() -> void:
+	_rng.randomize()
+
+
+# --- Entrée et sortie d'un spot ----------------------------------------------
+
+func start(spot: FishingSpot) -> void:
+	_spot = spot
+	_held = Input.is_action_pressed(&"fish_action")  # un bouton déjà enfoncé n'enclenche rien
+	bobber.floating = false
+	bobber.dip = 0.0
+	bobber.shake = 0.0
+	bobber.visible = true
+	line.visible = true
+	_set_phase(Phase.READY)
+
+
+func stop() -> void:
+	_clear_shadow()
+	_clear_reveal()
+	bite_window.emit(false)
+	fisher.rod_swing = 0.0
+	fisher.rod_bend = 0.0
+	line.tension = 0.0
+	bobber.dip = 0.0
+	bobber.shake = 0.0
+	_set_phase(Phase.OFF)
+
+
+func is_busy() -> bool:
+	return phase in [Phase.CASTING, Phase.FIGHT, Phase.REVEAL]
+
+
+func combo_multiplier() -> float:
+	return minf(COMBO_MAX, 1.0 + COMBO_STEP * combo)
+
+
+# --- Boucle -----------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if phase == Phase.OFF:
+		return
+	_time += delta
+	_t += delta
+	var pressed: bool = Input.is_action_pressed(&"fish_action")
+	if debug_bot:
+		pressed = _bot_pressed()
+	var just_pressed: bool = pressed and not _held
+	var just_released: bool = not pressed and _held
+	_held = pressed
+
+	match phase:
+		Phase.READY:
+			_dangle()
+			fisher.rod_swing = move_toward(fisher.rod_swing, 0.0, delta * 2.0)
+			if just_pressed:
+				_set_phase(Phase.CHARGING)
+		Phase.CHARGING:
+			_dangle()
+			var x: float = fmod(_t / (CHARGE_PERIOD * 0.5), 2.0)
+			_power = x if x <= 1.0 else 2.0 - x
+			power_changed.emit(_power)
+			fisher.rod_swing = -0.6 * smoothstep(0.0, 0.35, _t)
+			if just_released:
+				_cast()
+		Phase.CASTING:
+			_update_cast()
+		Phase.WAITING:
+			_update_wait(just_pressed)
+		Phase.TREMBLE:
+			bobber.shake = 0.018
+			_update_shadow(1.0)
+			if just_pressed:
+				if TREMBLE_TIME - _t <= TREMBLE_GRACE:
+					_hook(0.0)
+				else:
+					_miss("Trop tôt !")
+				return
+			if _t >= TREMBLE_TIME:
+				_plunge()
+		Phase.BITE:
+			bobber.dip = lerpf(bobber.dip, -0.2, 1.0 - exp(-18.0 * delta))
+			_update_shadow(1.0)
+			if just_pressed:
+				_hook(_t)
+			elif _t > HOOK_WINDOW and not _first:
+				_miss("Raté… il a filé")
+		Phase.FIGHT:
+			_update_fight(delta, pressed)
+		Phase.REVEAL:
+			_update_reveal(delta, just_pressed)
+		Phase.REELING:
+			_update_reel()
+
+
+func _set_phase(p: Phase) -> void:
+	phase = p
+	_t = 0.0
+	phase_changed.emit(p)
+
+
+## Bouchon suspendu sous le scion, qui se balance doucement.
+func _dangle() -> void:
+	bobber.floating = false
+	var tip: Vector3 = fisher.rod_tip.global_position
+	var sway := Vector3(sin(_time * 1.7) * 0.06, 0.0, cos(_time * 1.3) * 0.04)
+	bobber.global_position = bobber.global_position.lerp(tip + Vector3(0.0, -DANGLE, 0.0) + sway, 0.35)
+	bobber.rotation = Vector3.ZERO
+	line.sag = 0.04
+	line.tension = 0.0
+
+
+# --- Lancer -----------------------------------------------------------------
+
+func _cast() -> void:
+	_lucky = _power >= PERFECT_CAST
+	var f: Vector3 = _spot.facing()
+	var side: Vector3 = f.cross(Vector3.UP).normalized()
+	var dist: float = lerpf(_spot.cast_min, _spot.cast_max, _power)
+	var lateral: float = _rng.randf_range(-1.0, 1.0)
+	var origin: Vector3 = _spot.seat.origin
+	var target: Vector3 = origin + f * dist + side * lateral
+	# Toujours dans l'eau, assez loin de la rive.
+	while dist > 2.5 and zone.pond_sdf(Vector2(target.x, target.z)) > -1.2:
+		dist -= 0.5
+		target = origin + f * dist + side * lateral
+	_cast_to = Vector3(target.x, 0.0, target.z)
+	_cast_from = bobber.global_position
+	_flight = 0.45 + 0.35 * _power
+	_arc = 1.2 + dist * 0.16
+	line.sag = 0.15
+	var tw := create_tween()
+	tw.tween_property(fisher, "rod_swing", 0.45, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fisher, "rod_swing", 0.0, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	AudioManager.play(&"lancer")
+	power_changed.emit(-1.0)
+	if _lucky:
+		feedback.emit("Lancer parfait !  +10 % de chance", &"perfect", fisher.rod_tip.global_position)
+	_set_phase(Phase.CASTING)
+
+
+func _update_cast() -> void:
+	var u: float = clampf(_t / _flight, 0.0, 1.0)
+	var e: float = 1.0 - pow(1.0 - u, 1.6)
+	var target: Vector3 = Vector3(_cast_to.x, zone.water.height_at(_cast_to), _cast_to.z)
+	bobber.global_position = _cast_from.lerp(target, e) + Vector3(0.0, _arc * 4.0 * e * (1.0 - e), 0.0)
+	bobber.rotation.x = -u * 1.2
+	line.sag = lerpf(0.15, 1.0, u)
+	if u >= 1.0:
+		Ripple.spawn(get_parent(), target + Vector3(0.0, 0.02, 0.0), 1.0)
+		Splash.spawn(get_parent(), target, 0.5)
+		AudioManager.play(&"plouf", -2.0)
+		bobber.rest_position = _cast_to
+		bobber.floating = true
+		bobber.dip = -0.08
+		_begin_wait()
+
+
+func _begin_wait() -> void:
+	_fish = _choose_fish()
+	_wait = FIRST_WAIT if _first else _rng.randf_range(WAIT_MIN, WAIT_MAX)
+	_nibbles.clear()
+	if _wait > 2.6:
+		for k in _rng.randi_range(1, 3):
+			_nibbles.append(_rng.randf_range(0.7, _wait - 1.3))
+		_nibbles.sort()
+	# Ombre du poisson : arrive d'un côté et rejoint le bouchon.
+	var a: float = _rng.randf() * TAU
+	_shadow_from = _cast_to + Vector3(cos(a), 0.0, sin(a)) * 3.2
+	_shadow = MeshInstance3D.new()
+	_shadow.mesh = _fish_mesh(_fish)
+	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow.visible = false
+	get_parent().add_child(_shadow)
+	_set_phase(Phase.WAITING)
+
+
+func _update_wait(just_pressed: bool) -> void:
+	bobber.dip = lerpf(bobber.dip, 0.0, 0.08)
+	if not _nibbles.is_empty() and _t >= _nibbles[0]:
+		_nibbles.pop_front()
+		bobber.dip = -0.06
+		Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 0.45, 0.7)
+		AudioManager.play(&"touche", -4.0, 0.12)
+	_update_shadow(clampf((_t - (_wait - 1.8)) / 1.8, 0.0, 1.0))
+	if just_pressed:
+		feedback.emit("Trop tôt…", &"info", bobber.global_position)
+		_clear_shadow()
+		_reel_back()
+		return
+	if _t >= _wait:
+		AudioManager.play(&"tic")
+		_set_phase(Phase.TREMBLE)
+
+
+## Ombre du poisson sous l'eau : `approach` de 0 (au loin, invisible) à 1 (sous le bouchon).
+func _update_shadow(approach: float) -> void:
+	if _shadow == null:
+		return
+	_shadow.visible = approach > 0.0
+	var target: Vector3 = Vector3(_cast_to.x, -0.45, _cast_to.z)
+	var from: Vector3 = Vector3(_shadow_from.x, -0.7, _shadow_from.z)
+	var e: float = smoothstep(0.0, 1.0, approach)
+	var p: Vector3 = from.lerp(target, e)
+	var dir: Vector3 = (target - from).normalized()
+	var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
+	_shadow.global_transform = Transform3D(
+		Basis(Vector3.UP, atan2(-dir.z, dir.x) + sin(_time * 6.0) * 0.12).scaled(Vector3.ONE * s), p)
+
+
+func _plunge() -> void:
+	bobber.shake = 0.0
+	bobber.dip = -0.05
+	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 0.9, 0.9)
+	Splash.spawn(get_parent(), bobber.global_position, 0.25)
+	AudioManager.play(&"bloup")
+	bite_window.emit(true)
+	if _first:
+		feedback.emit("Clique pour ferrer !", &"info", bobber.global_position)
+	_set_phase(Phase.BITE)
+
+
+# --- Ferrage et combat ------------------------------------------------------------
+
+func _hook(reaction: float) -> void:
+	bite_window.emit(false)
+	_perfect = reaction <= PERFECT_HOOK
+	if _perfect:
+		feedback.emit("Parfait !  +25 % de valeur", &"perfect", bobber.global_position)
+		AudioManager.play(&"parfait")
+	else:
+		feedback.emit("Ferré !", &"good", bobber.global_position)
+	AudioManager.play(&"ferrage")
+	fisher.rod_swing = -0.35
+	create_tween().tween_property(fisher, "rod_swing", 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Splash.spawn(get_parent(), bobber.global_position, 0.6)
+	_tension = 0.45
+	_tension_vel = 0.0
+	_progress = 0.0
+	_at_max = 0.0
+	_at_min = 0.0
+	_jerk_timer = 0.6
+	_fight_duration = 2.2 if _first else _fish.fight_duration
+	_set_phase(Phase.FIGHT)
+
+
+func _update_fight(delta: float, pressed: bool) -> void:
+	var jerk: float = 0.15 if _first else _fish.fight_jerkiness
+	_tension += (TENSION_UP if pressed else -TENSION_DOWN) * delta
+	_tension += _tension_vel * delta
+	_tension_vel *= exp(-7.0 * delta)
+	_jerk_timer -= delta
+	if _jerk_timer <= 0.0:
+		var sign_: float = 1.0 if _rng.randf() < 0.6 else -1.0
+		_tension_vel += sign_ * _rng.randf_range(0.8, 1.9) * (0.4 + jerk)
+		_jerk_timer = _rng.randf_range(0.5, 1.5) / (0.45 + jerk)
+		Splash.spawn(get_parent(), bobber.global_position, 0.3 + jerk * 0.4)
+		AudioManager.play(&"eclabousse", -6.0, 0.15)
+	_zone_center = 0.5 + sin(_t * 0.8) * 0.14 * jerk
+	if _first:
+		_tension = clampf(_tension, 0.1, 0.9)
+	else:
+		_tension = clampf(_tension, 0.0, 1.0)
+	var in_zone: bool = absf(_tension - _zone_center) <= GREEN_WIDTH * 0.5
+	if in_zone or _first:
+		_progress += delta / _fight_duration
+	else:
+		_progress = maxf(0.0, _progress - delta * 0.05)
+	_at_max = _at_max + delta if _tension >= 0.999 else 0.0
+	_at_min = _at_min + delta if _tension <= 0.001 else 0.0
+	var danger: float = maxf(_at_max / BREAK_TIME, _at_min / ESCAPE_TIME)
+
+	# Moulinet : petits clics tant qu'on maintient.
+	if pressed:
+		_click_timer -= delta
+		if _click_timer <= 0.0:
+			_click_timer = 0.07
+			AudioManager.play(&"clic", -3.0, 0.1)
+
+	# Le bouchon est entraîné vers le pêcheur au fil de la progression, avec des embardées.
+	var f: Vector3 = _spot.facing()
+	var side: Vector3 = f.cross(Vector3.UP).normalized()
+	var near: Vector3 = _spot.seat.origin + f * 2.6
+	var base: Vector3 = _cast_to.lerp(Vector3(near.x, 0.0, near.z), smoothstep(0.0, 1.0, _progress))
+	base += side * sin(_t * 2.1) * 0.9 * (1.0 - _progress * 0.6) * (0.4 + jerk)
+	bobber.rest_position = bobber.rest_position.lerp(base, 1.0 - exp(-4.0 * delta))
+	bobber.dip = lerpf(bobber.dip, -0.09 - _tension * 0.07, 1.0 - exp(-8.0 * delta))
+	bobber.shake = 0.004 + _tension * 0.008
+	if _shadow != null:
+		var sp: Vector3 = Vector3(bobber.rest_position.x, -0.35, bobber.rest_position.z)
+		var heading: float = atan2(-(base - sp).z, (base - sp).x) + PI + sin(_time * 9.0) * 0.35
+		var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
+		_shadow.global_transform = Transform3D(Basis(Vector3.UP, heading).scaled(Vector3.ONE * s), sp)
+	fisher.rod_bend = 0.25 + _tension * 0.9
+	line.tension = _tension
+	line.sag = 1.0
+	fight_changed.emit(_tension, _zone_center, GREEN_WIDTH, _progress, danger)
+
+	if _progress >= 1.0:
+		_land()
+	elif _at_max >= BREAK_TIME:
+		_lose("La ligne a cassé !", &"casse")
+	elif _at_min >= ESCAPE_TIME:
+		_lose("Il s'est décroché…", &"rate")
+
+
+func _lose(text: String, sound: StringName) -> void:
+	feedback.emit(text, &"bad", bobber.global_position)
+	AudioManager.play(sound)
+	_reset_combo()
+	_clear_shadow()
+	_end_fight_visuals()
+	_reel_back()
+
+
+func _miss(text: String) -> void:
+	bite_window.emit(false)
+	feedback.emit(text, &"bad", bobber.global_position)
+	AudioManager.play(&"rate")
+	_reset_combo()
+	bobber.shake = 0.0
+	if _shadow != null:
+		var sh: MeshInstance3D = _shadow
+		_shadow = null
+		var away: Vector3 = sh.global_position + (sh.global_position - _shadow_from).normalized() * -3.0
+		var tw := sh.create_tween()
+		tw.tween_property(sh, "global_position", Vector3(away.x, -0.9, away.z), 0.8)
+		tw.tween_callback(sh.queue_free)
+	_reel_back()
+
+
+func _end_fight_visuals() -> void:
+	fight_changed.emit(0.0, 0.5, GREEN_WIDTH, 0.0, 0.0)
+	create_tween().tween_property(fisher, "rod_bend", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	line.tension = 0.0
+	bobber.shake = 0.0
+
+
+func _reset_combo() -> void:
+	if combo > 0:
+		combo = 0
+		combo_changed.emit(combo, combo_multiplier())
+
+
+## Ligne ramenée sans poisson : le bouchon revient sous le scion.
+func _reel_back() -> void:
+	bobber.floating = false
+	bobber.dip = 0.0
+	_reel_from = bobber.global_position
+	_set_phase(Phase.REELING)
+
+
+func _update_reel() -> void:
+	var u: float = clampf(_t / 0.6, 0.0, 1.0)
+	var e: float = smoothstep(0.0, 1.0, u)
+	var tip: Vector3 = fisher.rod_tip.global_position + Vector3(0.0, -DANGLE, 0.0)
+	bobber.global_position = _reel_from.lerp(tip, e) + Vector3(0.0, sin(u * PI) * 0.8, 0.0)
+	line.sag = lerpf(1.0, 0.04, e)
+	if u >= 1.0:
+		_set_phase(Phase.READY)
+
+
+# --- Prise ------------------------------------------------------------------
+
+func _land() -> void:
+	_end_fight_visuals()
+	_clear_shadow()
+	catches += 1
+	combo += 1
+	combo_changed.emit(combo, combo_multiplier())
+	var u: float = pow(_rng.randf(), 1.7)
+	var cm: float = lerpf(_fish.size_min_cm, _fish.size_max_cm, u)
+	var kg: float = _fish.weight_factor * pow(cm / 100.0, 3.0)
+	var previous: float = records.get(_fish.id, 0.0)
+	var first_of_species: bool = previous <= 0.0
+	var record: bool = not first_of_species and cm > previous
+	if cm > previous:
+		records[_fish.id] = cm
+	_reveal_info = {
+		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
+		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
+	}
+	_first = false
+	# Le poisson jaillit de l'eau là où se trouve le bouchon.
+	_reveal_from = Vector3(bobber.global_position.x, -0.2, bobber.global_position.z)
+	_reveal = MeshInstance3D.new()
+	_reveal.mesh = _fish_mesh(_fish)
+	get_parent().add_child(_reveal)
+	_reveal.global_position = _reveal_from
+	var rare: bool = Rarities.rank(_fish.rarity) >= Rarities.rank(&"rare")
+	_reveal_hold = 1.5 if rare else 0.8
+	Splash.spawn(get_parent(), bobber.global_position, 1.0 if rare else 0.7)
+	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 1.4)
+	AudioManager.play(&"eclabousse")
+	bobber.floating = false
+	_reel_from = bobber.global_position
+	_announced = false
+	_set_phase(Phase.REVEAL)
+
+
+func _update_reveal(_delta: float, just_pressed: bool) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var info: Dictionary = _reveal_info
+	var scale_f: float = _fish_scale(_fish, info["length_cm"])
+	var length_m: float = float(info["length_cm"]) / 100.0
+	var present: Vector3 = cam.global_position - cam.global_basis.z * (0.75 + length_m * 1.5) \
+		- cam.global_basis.y * 0.04 + cam.global_basis.x * 0.05
+	var face := Basis(cam.global_basis.x, cam.global_basis.y, cam.global_basis.z)
+	const JUMP: float = 0.75
+	const LEAVE: float = 0.35
+	# Le bouchon revient sous le scion pendant le saut.
+	var tip: Vector3 = fisher.rod_tip.global_position + Vector3(0.0, -DANGLE, 0.0)
+	var ub: float = smoothstep(0.0, 1.0, clampf(_t / 0.5, 0.0, 1.0))
+	bobber.global_position = _reel_from.lerp(tip, ub)
+	line.sag = lerpf(1.0, 0.04, ub)
+
+	if _t < JUMP:
+		# Saut avec salto, puis présentation face à la caméra.
+		var u: float = _t / JUMP
+		var e: float = 1.0 - pow(1.0 - u, 2.0)
+		var pos: Vector3 = _reveal_from.lerp(present, e) + Vector3(0.0, sin(u * PI) * (0.5 + length_m * 0.5), 0.0)
+		var spin := Basis(Vector3.BACK, TAU * smoothstep(0.0, 0.85, u))
+		_reveal.global_transform = Transform3D(face * spin, pos).scaled_local(Vector3.ONE * scale_f)
+		if u >= 0.9 and not _announced:
+			_announced = true
+			caught.emit(info)
+			var rare: bool = Rarities.rank(_fish.rarity) >= Rarities.rank(&"rare")
+			AudioManager.play(&"prise_rare" if rare else &"prise")
+			if info["record"]:
+				AudioManager.play(&"record", -3.0, 0.0)
+		return
+	var hold_end: float = JUMP + _reveal_hold
+	if just_pressed and _t < hold_end:
+		_t = hold_end  # un clic passe la présentation
+	if _t < hold_end:
+		var wob := Basis(Vector3.UP, sin(_time * 2.4) * 0.25) * Basis(Vector3.BACK, sin(_time * 3.1) * 0.08)
+		_reveal.global_transform = Transform3D(face * wob, present + Vector3(0.0, sin(_time * 2.0) * 0.03, 0.0)) \
+			.scaled_local(Vector3.ONE * scale_f)
+		return
+	# Le poisson file dans la musette du pêcheur.
+	var v: float = clampf((_t - hold_end) / LEAVE, 0.0, 1.0)
+	var bag: Vector3 = fisher.global_position + Vector3(0.0, 0.5, 0.0)
+	var pos2: Vector3 = present.lerp(bag, v * v)
+	_reveal.global_transform = Transform3D(face, pos2).scaled_local(Vector3.ONE * scale_f * (1.0 - v * 0.9))
+	if v >= 1.0:
+		_clear_reveal()
+		_set_phase(Phase.READY)
+
+
+# --- Outils -------------------------------------------------------------------
+
+func _choose_fish() -> FishData:
+	if _first:
+		for f: FishData in species:
+			if f.rarity == &"commun":
+				return f
+	var total: float = 0.0
+	var weights: Array[float] = []
+	for f: FishData in species:
+		var w: float = float(_spot.weights.get(f.id, 0.0))
+		if _lucky and f.rarity != &"commun":
+			w *= 1.0 + LUCKY_BONUS
+		weights.append(w)
+		total += w
+	var r: float = _rng.randf() * total
+	for i in species.size():
+		r -= weights[i]
+		if r <= 0.0:
+			return species[i]
+	return species[0]
+
+
+func _fish_mesh(f: FishData) -> ArrayMesh:
+	if not _meshes.has(f.id):
+		_meshes[f.id] = FishMeshBuilder.build(f, hash(f.id))
+	return _meshes[f.id]
+
+
+## Échelle du modèle pour une longueur réelle donnée.
+func _fish_scale(f: FishData, cm: float) -> float:
+	return (cm / 100.0) / maxf(f.length, 0.01)
+
+
+func _clear_shadow() -> void:
+	if _shadow != null:
+		_shadow.queue_free()
+		_shadow = null
+
+
+func _clear_reveal() -> void:
+	if _reveal != null:
+		_reveal.queue_free()
+		_reveal = null
+
+
+## Joueur automatique (débogage uniquement).
+func _bot_pressed() -> bool:
+	match phase:
+		Phase.READY:
+			return _t > 0.6
+		Phase.CHARGING:
+			return _power < 0.93 or _t < 0.3
+		Phase.BITE:
+			return _t > 0.18
+		Phase.FIGHT:
+			return _tension < _zone_center
+	return false

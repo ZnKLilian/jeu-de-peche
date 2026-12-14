@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/world/pond_zone.tscn" id="2_zone"]
+[ext_resource type="PackedScene" path="res://scenes/world/lighting_rig.tscn" id="3_light"]
+[ext_resource type="PackedScene" path="res://scenes/fishing/fisher.tscn" id="4_fisher"]
+[ext_resource type="PackedScene" path="res://scenes/fishing/bobber.tscn" id="5_bobber"]
+[ext_resource type="PackedScene" path="res://scenes/fishing/fishing_line.tscn" id="6_line"]
+[ext_resource type="Script" path="res://scripts/camera/diorama_camera.gd" id="7_cam"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="Lighting" parent="." instance=ExtResource("3_light")]
+
+[node name="PondZone" parent="." instance=ExtResource("2_zone")]
+
+[node name="Fisher" parent="." instance=ExtResource("4_fisher")]
+
+[node name="Bobber" parent="." instance=ExtResource("5_bobber")]
+
+[node name="FishingLine" parent="." instance=ExtResource("6_line")]
+
+[node name="Camera" type="Camera3D" parent="."]
+script = ExtResource("7_cam")

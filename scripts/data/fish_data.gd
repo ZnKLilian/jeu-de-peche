@@ -1,0 +1,38 @@
+class_name FishData
+extends Resource
+## Description d'une espèce : identité, économie et paramètres du modèle généré.
+
+enum Pattern { NONE, STRIPES, SPOTS }
+
+@export var id: StringName
+@export var display_name: String
+@export var rarity: StringName = &"commun"
+@export var zone: StringName = &"etang"
+@export var base_value: float = 5.0
+
+@export_group("Combat et taille")
+## Durée du combat (en secondes) quand la tension reste dans la zone verte.
+@export_range(1.0, 15.0) var fight_duration: float = 3.0
+## Force et fréquence des à-coups (0 = docile, 1 = très nerveux).
+@export_range(0.0, 1.0) var fight_jerkiness: float = 0.3
+@export var size_min_cm: float = 15.0
+@export var size_max_cm: float = 30.0
+## Poids en kg = facteur × (longueur en m)³.
+@export var weight_factor: float = 12.0
+
+@export_group("Forme")
+@export_range(0.2, 4.0) var length: float = 0.8
+@export_range(0.1, 0.8) var height_ratio: float = 0.32
+@export_range(0.05, 0.5) var width_ratio: float = 0.14
+@export_range(0.0, 1.0) var head_bluntness: float = 0.5
+@export_range(0.0, 1.0) var tail_fork: float = 0.5
+@export_range(0.0, 1.5) var dorsal_size: float = 0.6
+@export_range(0.2, 0.8) var dorsal_position: float = 0.5
+@export var pattern: Pattern = Pattern.NONE
+
+@export_group("Couleurs")
+@export var color_back: Color
+@export var color_side: Color
+@export var color_belly: Color
+@export var color_fin: Color
+@export var color_pattern: Color

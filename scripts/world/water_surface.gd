@@ -1,0 +1,50 @@
+class_name WaterSurface
+extends MeshInstance3D
+## Surface d'eau stylisée. Le temps est piloté d'ici pour que la hauteur calculée
+## en GDScript (bouchon, nénuphars) suive exactement les vagues du shader.
+
+const WATER_SHADER: Shader = preload("res://shaders/water.gdshader")
+
+@export var size: Vector2 = Vector2(40.0, 34.0)
+@export var subdivisions: Vector2i = Vector2i(56, 48)
+@export var wave_height: float = 0.06
+@export var wave_scale: float = 0.35
+@export var wave_speed: float = 0.8
+
+var _material: ShaderMaterial
+var _time: float = 0.0
+
+
+func _ready() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = size
+	plane.subdivide_width = subdivisions.x
+	plane.subdivide_depth = subdivisions.y
+	mesh = plane
+	var pal: Palette = Palette.get_default()
+	_material = ShaderMaterial.new()
+	_material.shader = WATER_SHADER
+	_material.set_shader_parameter("shallow_color", pal.water_shallow)
+	_material.set_shader_parameter("deep_color", pal.water_deep)
+	_material.set_shader_parameter("foam_color", pal.foam)
+	_material.set_shader_parameter("wave_height", wave_height)
+	_material.set_shader_parameter("wave_scale", wave_scale)
+	_material.set_shader_parameter("wave_speed", wave_speed)
+	material_override = _material
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	_material.set_shader_parameter("u_time", _time)
+
+
+## Hauteur de la surface (en coordonnées monde) au-dessus du point `p`.
+func height_at(p: Vector3) -> float:
+	return global_position.y + wave(Vector2(p.x, p.z), _time) * wave_height
+
+
+func wave(p: Vector2, t: float) -> float:
+	return sin(p.x * wave_scale + t * wave_speed) * 0.5 \
+		+ sin((p.x * 0.6 + p.y * 0.8) * wave_scale * 1.7 - t * wave_speed * 1.3) * 0.35 \
+		+ sin((p.y * 0.9 - p.x * 0.4) * wave_scale * 2.6 + t * wave_speed * 0.7) * 0.15

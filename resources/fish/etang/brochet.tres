@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"brochet"
+display_name = "Brochet"
+rarity = &"rare"
+zone = &"etang"
+base_value = 5.0
+fight_duration = 6.5
+fight_jerkiness = 0.85
+size_min_cm = 45.0
+size_max_cm = 98.0
+weight_factor = 6.5
+length = 1.0
+height_ratio = 0.2
+width_ratio = 0.11
+head_bluntness = 0.1
+tail_fork = 0.35
+dorsal_size = 0.7
+dorsal_position = 0.27
+pattern = 2
+color_back = Color(0.3, 0.42, 0.3, 1)
+color_side = Color(0.5, 0.62, 0.42, 1)
+color_belly = Color(0.9, 0.9, 0.78, 1)
+color_fin = Color(0.62, 0.55, 0.36, 1)
+color_pattern = Color(0.84, 0.86, 0.62, 1)

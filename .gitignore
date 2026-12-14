@@ -1,0 +1,7 @@
+.godot/
+captures/
+*.tmp
+/android/
+/export/
+*.translation
+export_presets.cfg

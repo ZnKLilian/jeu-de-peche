@@ -1,0 +1,573 @@
+extends Node3D
+## Scène principale : le diorama de l'étang sert de menu principal ; « Nouvelle partie » ou
+## « Continuer » font entrer dans la peau du pêcheur, qui se lève pour se balader.
+## Près d'un spot de pêche, E pour s'installer (vue de pêche 3/4) ; E ou Échap pour se relever.
+##
+## Débogage (jamais à l'export) :
+##   F1 au menu : change de point de vue.
+##   godot --path . -- --shots=2.5:actuel,4:poissons --auto=1.0:entrer,4.0:avancer,6.0:stop,6.5:vue
+##   --auto=…,3.5:pecher1,4.0:bot  s'installe au spot 1 (2, 3) et laisse le joueur automatique pêcher.
+
+enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING }
+
+const POND_FISH: Array[FishData] = [
+	preload("res://resources/fish/etang/gardon.tres"),
+	preload("res://resources/fish/etang/perche.tres"),
+	preload("res://resources/fish/etang/brochet.tres"),
+]
+const MAIN_MENU_SCENE: PackedScene = preload("res://scenes/ui/main_menu.tscn")
+const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
+const CONTROLS_HINT_SCENE: PackedScene = preload("res://scenes/ui/controls_hint.tscn")
+const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player_controller.tscn")
+
+## Durée de la mise en scène « le pêcheur range sa canne et se lève ».
+const ENTER_DURATION: float = 2.3
+const SIT_DURATION: float = 1.35
+const STAND_DURATION: float = 1.6
+const FISHING_HINT := "Maintenir clic ou Espace : lancer     Clic quand le bouchon plonge : ferrer     Maintenir : tendre la ligne     %s ou Échap : se lever"
+
+@onready var zone: PondZone = $PondZone
+@onready var fisher: Fisher = $Fisher
+@onready var bobber: Bobber = $Bobber
+@onready var fishing_line: FishingLine = $FishingLine
+@onready var camera: DioramaCamera = $Camera
+
+var state: State = State.MENU
+var _menu: MainMenu
+var _pause: PauseMenu
+var _hint: ControlsHint
+var _fade: ColorRect
+var _player: PlayerController
+var _menu_time: float = 0.0
+var _transition: Tween
+var _cam_from: Transform3D
+var _cam_blend: float = 0.0
+var _debug_view: bool = false
+var _showcase: Node3D
+var _shots: Array = []  # [temps, point de vue]
+var _auto: Array = []  # [temps, action]
+var _time: float = 0.0
+var _hud: FishingHUD
+var _fishing: FishingController
+var _spot: FishingSpot
+var _near_spot: FishingSpot
+var _fish_time: float = 0.0
+var _fish_look: Vector3
+var _camera_sides: Dictionary = {}
+
+
+func _ready() -> void:
+	InputSetup.setup()
+	GameOptions.load_options()
+	fisher.place(zone.fisher_transform)
+	fisher.ground_sampler = func(x: float, z: float) -> float: return zone.floor_height(Vector2(x, z))
+	bobber.water = zone.water
+	bobber.rest_position = zone.bobber_position
+	fishing_line.from_node = fisher.rod_tip
+	fishing_line.to_node = bobber.line_anchor
+	_spawn_fish()
+	_build_showcase()
+	_setup_camera_presets()
+	_player = PLAYER_SCENE.instantiate() as PlayerController
+	_player.fisher = fisher
+	_player.zone = zone
+	_player.camera = camera
+	add_child(_player)
+	_build_ui()
+	_setup_fishing()
+	_parse_debug_args()
+	_menu.show_menu(true)
+	print("Pêcheur : %d triangles" % fisher.triangle_count)
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "Interface"
+	add_child(layer)
+	_menu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	_menu.new_game_requested.connect(_start_game)
+	_menu.continue_requested.connect(_start_game)
+	layer.add_child(_menu)
+	_hud = FishingHUD.new()
+	layer.add_child(_hud)
+	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
+	layer.add_child(_hint)
+	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
+	_pause.resume_requested.connect(_resume)
+	_pause.main_menu_requested.connect(_return_to_menu)
+	layer.add_child(_pause)
+	_fade = ColorRect.new()
+	_fade.color = Color(Palette.get_default().panel, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_fade)
+
+
+func _process(delta: float) -> void:
+	fisher.fidgets_enabled = state == State.EXPLORING
+	match state:
+		State.MENU:
+			_menu_time += delta
+			if not _debug_view:
+				camera.global_transform = _menu_camera_transform(_menu_time)
+		State.ENTERING:
+			_menu_time += delta
+			var blend: float = smoothstep(0.0, 1.0, _cam_blend)
+			camera.global_transform = _menu_camera_transform(_menu_time).interpolate_with(_player.get_camera_transform(), blend)
+		State.EXPLORING:
+			_near_spot = zone.spot_near(fisher.global_position)
+			_hud.show_prompt(null if fisher.is_inspecting() else _near_spot)
+		State.SITTING:
+			_fish_time += delta
+			camera.global_transform = _cam_from.interpolate_with(_fishing_camera_transform(_spot, _fish_time, delta),
+				smoothstep(0.0, 1.0, _cam_blend))
+		State.FISHING:
+			_fish_time += delta
+			camera.global_transform = _fishing_camera_transform(_spot, _fish_time, delta)
+			_track_bobber()
+		State.STANDING:
+			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
+	_run_debug(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	match state:
+		State.ENTERING:
+			# Un clic ou une touche passe la mise en scène.
+			if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed() and _transition != null:
+				_transition.custom_step(ENTER_DURATION + 1.0)
+				get_viewport().set_input_as_handled()
+		State.EXPLORING:
+			if event.is_action_pressed(&"pause"):
+				_pause_game()
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"interact") and _near_spot != null:
+				fisher.cancel_inspect()
+				_sit(_near_spot)
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"inspect"):
+				fisher.start_inspect()
+				get_viewport().set_input_as_handled()
+		State.FISHING:
+			if event.is_action_pressed(&"interact") or event.is_action_pressed(&"pause"):
+				_stand()
+				get_viewport().set_input_as_handled()
+		State.PAUSED:
+			if event.is_action_pressed(&"pause"):
+				_pause.handle_back()
+				get_viewport().set_input_as_handled()
+		State.MENU:
+			if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo \
+					and (event as InputEventKey).keycode == KEY_F1:
+				_cycle_debug_view()
+
+
+# --- Menu principal -----------------------------------------------------------
+
+## Vue du menu : de côté, sur le pêcheur et l'étang, avec une lente dérive.
+func _menu_camera_transform(t: float) -> Transform3D:
+	var xf: Transform3D = zone.fisher_transform
+	var fp: Vector3 = xf.origin
+	var f: Vector3 = -xf.basis.z
+	var right: Vector3 = f.cross(Vector3.UP).normalized()
+	var k: float = fisher.figure_scale / 1.4  # cadrage calé sur la silhouette du pêcheur
+	var from: Vector3 = fp + (right * (-5.2 + sin(t * 0.11) * 0.5) - f * 1.6 + Vector3(0.0, 2.6 + sin(t * 0.08) * 0.15, 0.0)) * k
+	var to: Vector3 = fp + (f * 4.5 + right * 1.6 + Vector3(0.0, 0.9, 0.0)) * k
+	return Transform3D(Basis.IDENTITY, from).looking_at(to, Vector3.UP)
+
+
+func _start_game() -> void:
+	if state != State.MENU:
+		return
+	state = State.ENTERING
+	_debug_view = false
+	_showcase.visible = false
+	_menu.hide_menu()
+	var land: Vector3 = zone.fisher_transform.basis.z  # le pêcheur regarde l'eau : la terre est derrière lui
+	var land_yaw: float = atan2(-land.x, -land.z)
+	_player.reset_view(land_yaw, -0.3)
+	_player.set_first_person(GameOptions.first_person)
+	fisher.set_head_visible(true)
+	_cam_blend = 0.0
+	bobber.floating = false
+	var start_yaw: float = fisher.rotation.y
+
+	_transition = create_tween().set_parallel(true)
+	_transition.tween_method(_reel_in, 0.0, 1.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_transition.tween_callback(_set_line_visible.bind(false)).set_delay(0.65)
+	_transition.tween_property(fisher, "rod_stow", 1.0, 0.5).set_delay(0.55)
+	_transition.tween_property(fisher, "pose", 1.0, 0.85).set_delay(0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_transition.tween_method(func(t: float) -> void: fisher.rotation.y = lerp_angle(start_yaw, land_yaw, t),
+		0.0, 1.0, 0.7).set_delay(1.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_transition.tween_property(self, "_cam_blend", 1.0, ENTER_DURATION - 0.2).set_delay(0.2)
+	_transition.tween_callback(_begin_exploring).set_delay(ENTER_DURATION)
+
+
+func _reel_in(t: float) -> void:
+	bobber.global_position = zone.bobber_position.lerp(fisher.rod_tip.global_position, t)
+
+
+func _set_line_visible(on: bool) -> void:
+	bobber.visible = on
+	fishing_line.visible = on
+
+
+func _begin_exploring() -> void:
+	if state != State.ENTERING:
+		return
+	state = State.EXPLORING
+	_transition = null
+	_set_line_visible(false)
+	fisher.rod_stow = 1.0
+	fisher.pose = 1.0
+	_player.set_first_person(_player.first_person)
+	_player.active = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_hint.show_hint()
+
+
+# --- Pause et retour au menu ------------------------------------------------
+
+func _pause_game() -> void:
+	state = State.PAUSED
+	_player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_hint.hide_hint()
+	_pause.open()
+
+
+func _resume() -> void:
+	if state != State.PAUSED:
+		return
+	_pause.close()
+	state = State.EXPLORING
+	_player.active = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _return_to_menu() -> void:
+	if state != State.PAUSED:
+		return
+	state = State.LEAVING
+	_pause.close()
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 1.0, 0.35)
+	tw.tween_callback(_reset_to_menu)
+	tw.tween_property(_fade, "color:a", 0.0, 0.5)
+
+
+func _reset_to_menu() -> void:
+	_player.active = false
+	fisher.place(zone.fisher_transform)
+	fisher.pose = 0.0
+	fisher.rod_stow = 0.0
+	fisher.set_head_visible(true)
+	bobber.rest_position = zone.bobber_position
+	bobber.dip = 0.0
+	bobber.shake = 0.0
+	bobber.floating = true
+	_set_line_visible(true)
+	_hud.clear_fishing()
+	_hud.show_prompt(null)
+	_menu_time = 0.0
+	camera.global_transform = _menu_camera_transform(0.0)
+	state = State.MENU
+	_menu.show_menu(true)
+
+
+# --- Spots de pêche -------------------------------------------------------------
+
+func _setup_fishing() -> void:
+	_fishing = FishingController.new()
+	_fishing.name = "Peche"
+	_fishing.fisher = fisher
+	_fishing.bobber = bobber
+	_fishing.line = fishing_line
+	_fishing.zone = zone
+	_fishing.species = POND_FISH
+	add_child(_fishing)
+	_fishing.power_changed.connect(_hud.set_power)
+	_fishing.fight_changed.connect(_hud.set_fight)
+	_fishing.bite_window.connect(_hud.set_bite)
+	_fishing.caught.connect(_hud.show_catch)
+	_fishing.combo_changed.connect(_hud.set_combo)
+	_fishing.feedback.connect(func(text: String, kind: StringName, world: Vector3) -> void:
+		var on_screen: bool = not camera.is_position_behind(world)
+		_hud.show_feedback(text, kind, camera.unproject_position(world) if on_screen else Vector2.ZERO, on_screen))
+
+
+## S'installer au spot : le pêcheur s'y rend, s'assoit et sort sa canne ; la caméra passe en vue de pêche.
+func _sit(spot: FishingSpot) -> void:
+	state = State.SITTING
+	_spot = spot
+	_near_spot = null
+	_player.active = false
+	_hint.hide_hint()
+	_hud.show_prompt(null)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	fisher.set_head_visible(true)
+	_cam_from = camera.global_transform
+	_cam_blend = 0.0
+	_fish_time = 0.0
+	_fish_look = Vector3.INF
+	var f: Vector3 = spot.facing()
+	var seat_yaw: float = atan2(-f.x, -f.z)
+	var start_pos: Vector3 = fisher.global_position
+	var start_yaw: float = fisher.rotation.y
+	_transition = create_tween().set_parallel(true)
+	_transition.tween_method(func(u: float) -> void:
+		fisher.global_position = start_pos.lerp(spot.seat.origin, u)
+		fisher.rotation.y = lerp_angle(start_yaw, seat_yaw, u),
+		0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_transition.tween_property(fisher, "pose", 0.0, 0.7).set_delay(0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_transition.tween_property(fisher, "rod_stow", 0.0, 0.5).set_delay(0.8)
+	_transition.tween_property(self, "_cam_blend", 1.0, SIT_DURATION - 0.05)
+	_transition.tween_callback(_begin_fishing).set_delay(SIT_DURATION)
+
+
+func _begin_fishing() -> void:
+	if state != State.SITTING:
+		return
+	state = State.FISHING
+	_transition = null
+	fisher.place(_spot.seat)
+	fisher.pose = 0.0
+	fisher.rod_stow = 0.0
+	_fishing.start(_spot)
+	_hud.set_combo(_fishing.combo, _fishing.combo_multiplier())
+	_hud.show_spot_title(_spot.display_name)
+	_hint.show_custom(FISHING_HINT % InputSetup.key_label(KEY_E), 14.0)
+
+
+## Se relever : la ligne revient, la canne se range dans le dos, le pêcheur se lève et se retourne.
+func _stand() -> void:
+	state = State.STANDING
+	_fishing.stop()
+	_hud.clear_fishing()
+	_hint.hide_hint()
+	_cam_from = camera.global_transform
+	_cam_blend = 0.0
+	var spot: FishingSpot = _spot
+	var land_yaw: float = spot.land_yaw()
+	_player.reset_view(land_yaw, -0.3)
+	var reel_from: Vector3 = bobber.global_position
+	bobber.floating = false
+	var seat_pos: Vector3 = fisher.global_position
+	var seat_yaw: float = fisher.rotation.y
+	_transition = create_tween().set_parallel(true)
+	_transition.tween_method(func(u: float) -> void:
+		bobber.global_position = reel_from.lerp(fisher.rod_tip.global_position, u), 0.0, 1.0, 0.35)
+	_transition.tween_callback(_set_line_visible.bind(false)).set_delay(0.35)
+	_transition.tween_property(fisher, "rod_stow", 1.0, 0.45).set_delay(0.25)
+	_transition.tween_property(fisher, "pose", 1.0, 0.7).set_delay(0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_transition.tween_method(func(u: float) -> void:
+		var p: Vector3 = seat_pos.lerp(spot.approach, u)
+		p.y = lerpf(seat_pos.y, zone.floor_height(Vector2(spot.approach.x, spot.approach.z)), u)
+		fisher.global_position = p
+		fisher.rotation.y = lerp_angle(seat_yaw, land_yaw, u),
+		0.0, 1.0, 0.55).set_delay(1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_transition.tween_property(self, "_cam_blend", 1.0, STAND_DURATION - 0.1).set_delay(0.1)
+	_transition.tween_callback(_end_standing).set_delay(STAND_DURATION)
+
+
+func _end_standing() -> void:
+	if state != State.STANDING:
+		return
+	state = State.EXPLORING
+	_transition = null
+	_set_line_visible(false)
+	fisher.rod_stow = 1.0
+	fisher.pose = 1.0
+	_player.set_first_person(_player.first_person)
+	_player.active = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Vue de pêche 3/4 : derrière l'épaule du pêcheur, côté terre, l'eau devant ; suit un peu le bouchon en combat.
+func _fishing_camera_transform(spot: FishingSpot, t: float, delta: float) -> Transform3D:
+	var fp: Vector3 = spot.seat.origin
+	var f: Vector3 = spot.facing()
+	var right: Vector3 = f.cross(Vector3.UP).normalized()
+	var s: float = _camera_side(spot)
+	var from: Vector3 = fp + right * (s * 2.4 + sin(t * 0.1) * 0.12) - f * 4.0 + Vector3(0.0, 2.7 + sin(t * 0.07) * 0.05, 0.0)
+	from.y = maxf(from.y, zone.floor_height(Vector2(from.x, from.z)) + 1.6)
+	var look: Vector3 = fp + f * 7.5 - right * s * 0.3
+	if _fishing.phase in [FishingController.Phase.FIGHT, FishingController.Phase.WAITING,
+			FishingController.Phase.TREMBLE, FishingController.Phase.BITE]:
+		look = look.lerp(Vector3(bobber.global_position.x, 0.0, bobber.global_position.z), 0.3)
+	if _fish_look == Vector3.INF:
+		_fish_look = look
+	_fish_look = _fish_look.lerp(look, 1.0 - exp(-2.0 * delta))
+	return Transform3D(Basis.IDENTITY, from).looking_at(_fish_look, Vector3.UP)
+
+
+## Côté de la caméra (-1 = à gauche du pêcheur) : celui qui reste au-dessus de la terre, de préférence à gauche.
+func _camera_side(spot: FishingSpot) -> float:
+	if _camera_sides.has(spot):
+		return _camera_sides[spot]
+	var fp: Vector3 = spot.seat.origin
+	var f: Vector3 = spot.facing()
+	var right: Vector3 = f.cross(Vector3.UP).normalized()
+	var left_p: Vector3 = fp - right * 2.4 - f * 4.0
+	var right_p: Vector3 = fp + right * 2.4 - f * 4.0
+	var left_sdf: float = zone.pond_sdf(Vector2(left_p.x, left_p.z))
+	var right_sdf: float = zone.pond_sdf(Vector2(right_p.x, right_p.z))
+	var side: float = -1.0 if left_sdf >= right_sdf - 1.5 else 1.0
+	_camera_sides[spot] = side
+	return side
+
+
+func _track_bobber() -> void:
+	var p: Vector3 = bobber.global_position + Vector3(0.0, 0.3, 0.0)
+	var on_screen: bool = bobber.visible and not camera.is_position_behind(p)
+	_hud.track_bobber(camera.unproject_position(p) if on_screen else Vector2(-1000.0, -1000.0), on_screen)
+
+
+# --- Diorama : poissons et vues de débogage ---------------------------------
+
+func _spawn_fish() -> void:
+	var bob := Vector3(zone.bobber_position.x, 0.0, zone.bobber_position.z)
+	var centers: Array[Vector3] = [bob + Vector3(-5.0, 0.0, -4.0), bob + Vector3(6.0, 0.0, 1.0), bob + Vector3(1.0, 0.0, -8.0)]
+	for i in POND_FISH.size():
+		var f := FishActor.new()
+		f.data = POND_FISH[i]
+		f.water = zone.water
+		f.swim_center = centers[i]
+		f.jump_offset = 2.0 + i * 3.0
+		f.start_angle(i * 2.1)
+		f.swim_radius = 3.0
+		f.jump_height = 1.1
+		add_child(f)
+
+
+## Vitrine de débogage : les 3 poissons alignés au-dessus de l'eau, pour juger les modèles.
+func _build_showcase() -> void:
+	_showcase = Node3D.new()
+	_showcase.visible = false
+	add_child(_showcase)
+	var base: Vector3 = zone.bobber_position + Vector3(0.0, 1.0, 3.0)
+	for i in POND_FISH.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = FishMeshBuilder.build(POND_FISH[i], hash(POND_FISH[i].id))
+		mi.position = base + Vector3((i - 1) * 1.2, 0.0, 0.0)
+		mi.rotation.y = -0.35
+		_showcase.add_child(mi)
+
+
+## Vue de pêche 3/4 (future étape 4) et vues de contrôle.
+func _setup_camera_presets() -> void:
+	var fp: Vector3 = zone.fisher_transform.origin
+	var bob: Vector3 = zone.bobber_position
+	var target: Vector3 = Vector3(fp.x, 0.0, fp.z).lerp(Vector3(bob.x, 0.0, bob.z), 0.6) + Vector3(2.0, 0.0, -0.8)
+	camera.presets["principal"] = [target, 14.0, 33.0, 0.0]
+	camera.presets["pecheur"] = [fp + Vector3(0.0, 0.7, 0.0), 4.5, 22.0, 35.0]
+	camera.presets["poissons"] = [bob + Vector3(0.0, 1.0, 3.0), 3.5, 10.0, 0.0]
+	# Gros plans de contrôle du pêcheur (lacet 0 = caméra côté +Z ; on cale sur la direction de son regard).
+	var look: Vector3 = -zone.fisher_transform.basis.z
+	var face_yaw: float = rad_to_deg(atan2(look.x, look.z))
+	camera.presets["visage"] = [fp + Vector3(0.0, 0.8, 0.0), 1.3, 6.0, face_yaw + 25.0]
+	camera.presets["canne"] = [fp + Vector3(0.0, 0.55, 0.0) + look * 0.5, 2.0, 18.0, face_yaw + 95.0]
+	camera.presets["debout"] = [fp + Vector3(0.0, 0.95, 0.0), 3.0, 8.0, face_yaw + 35.0]
+	camera.presets["dos"] = [fp + Vector3(0.0, 1.0, 0.0), 2.6, 12.0, face_yaw + 150.0]
+
+
+func _cycle_debug_view() -> void:
+	var names: Array[String] = ["menu", "principal", "pecheur", "poissons", "visage", "canne"]
+	var current: String = camera.current_preset if _debug_view else "menu"
+	var next: String = names[(names.find(current) + 1) % names.size()]
+	_set_debug_view(next)
+
+
+func _set_debug_view(view: String) -> void:
+	_debug_view = view != "menu"
+	_showcase.visible = view == "poissons"
+	if _debug_view:
+		camera.use_preset(view)
+	else:
+		camera.current_preset = "menu"
+
+
+# --- Débogage automatique (captures, actions simulées) ----------------------
+
+func _parse_debug_args() -> void:
+	if not OS.is_debug_build():
+		return
+	for arg: String in OS.get_cmdline_user_args():
+		for prefix: String in ["--shots=", "--auto="]:
+			if not arg.begins_with(prefix):
+				continue
+			for item: String in arg.trim_prefix(prefix).split(","):
+				var parts: PackedStringArray = item.split(":")
+				var entry: Array = [parts[0].to_float(), parts[1] if parts.size() > 1 else "actuel"]
+				(_shots if prefix == "--shots=" else _auto).append(entry)
+
+
+func _run_debug(delta: float) -> void:
+	if _shots.is_empty() and _auto.is_empty():
+		return
+	_time += delta
+	while not _auto.is_empty() and _time >= float(_auto[0][0]):
+		var action: String = _auto.pop_front()[1]
+		match action:
+			"entrer":
+				_start_game()
+			"avancer":
+				Input.action_press(&"move_forward")
+			"gauche":
+				Input.action_press(&"move_left")
+			"stop":
+				Input.action_release(&"move_forward")
+				Input.action_release(&"move_left")
+				Input.action_release(&"run")
+			"courir":
+				Input.action_press(&"run")
+			"marcher":
+				Input.action_release(&"run")
+			"profil":
+				_player.debug_side_view = 1
+			"face":
+				_player.debug_side_view = 2
+			"cameranormale":
+				_player.debug_side_view = 0
+			"inspecter":
+				fisher.start_inspect()
+			"geste0", "geste1", "geste2", "geste3", "geste4", "geste5":
+				fisher.play_fidget(int(action.right(1)))
+			"vue":
+				_player.set_first_person(not _player.first_person)
+			"pause":
+				_pause_game()
+			"menu":
+				_return_to_menu()
+			"pecher1", "pecher2", "pecher3":
+				if state == State.EXPLORING:
+					var spot: FishingSpot = zone.spots[int(action.right(1)) - 1]
+					fisher.global_position = spot.approach
+					_sit(spot)
+			"bot":
+				_fishing.debug_bot = true
+			"lever":
+				if state == State.FISHING:
+					_stand()
+			"debout":  # pose debout, canne rangée, sans quitter le menu (gros plans)
+				fishing_line.visible = false
+				bobber.visible = false
+				fisher.pose = 1.0
+				fisher.rod_stow = 1.0
+	if not _shots.is_empty() and _time >= float(_shots[0][0]):
+		var shot: Array = _shots.pop_front()
+		_take_shot(String(shot[1]), float(shot[0]))
+
+
+func _take_shot(view: String, at: float) -> void:
+	if view != "actuel":
+		_set_debug_view(view)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var dir: String = ProjectSettings.globalize_path("res://captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path: String = "%s/%05.1fs_%s.png" % [dir, at, view]
+	get_viewport().get_texture().get_image().save_png(path)
+	print("Capture : ", path)
+	if _shots.is_empty():
+		get_tree().quit()
