@@ -483,7 +483,7 @@ func _apply_pose(delta: float) -> void:
 	# Trajectoire des pieds : appui (le pied reste posé au sol) puis envol en arc.
 	var beta: float = lerpf(0.6, 0.34, g)
 	var stride_len: float = minf(beta * cycle * 0.92, lerpf(0.78, 0.74, g)) * _stride
-	var lift: float = lerpf(0.11, 0.26, g) * _lift_amp
+	var lift: float = lerpf(0.11, 0.15, g) * _lift_amp
 	var heel: float = lerpf(0.25, 0.1, g) * _stride
 	var toe: float = lerpf(0.45, 0.75, g) * clampf(_lift_amp * 1.3, 0.0, 1.0)
 	var md3 := Vector3(_move_dir.x, 0.0, _move_dir.y)
@@ -504,8 +504,8 @@ func _apply_pose(delta: float) -> void:
 		else:
 			var v: float = (ph - beta) / (1.0 - beta)
 			var arc: float = sin(PI * v)
-			along = stride_len * (-0.5 + v * v * (3.0 - 2.0 * v)) - g * 0.18 * arc * (1.0 - v) * _stride
-			up = lift * pow(arc, 0.8) + g * 0.12 * arc * (1.0 - v) * _stride
+			along = stride_len * (-0.5 + v * v * (3.0 - 2.0 * v)) - g * 0.1 * arc * (1.0 - v) * _stride
+			up = lift * pow(arc, 0.8) + g * 0.07 * arc * (1.0 - v) * _stride
 			pitch = lerpf(-toe, heel, smoothstep(0.1, 1.0, v))
 		var idle_z: float = (-0.035 if i == 0 else 0.03) * (1.0 - _stride)
 		var gpt := Vector3(sx * lerpf(0.115, 0.092, _stride), up, idle_z - 0.01) + md3 * along
@@ -526,14 +526,14 @@ func _apply_pose(delta: float) -> void:
 	var pel_roll: float = -0.045 * sway_c * walk_k - 0.028 * shift * idle_k
 	_bank = AnimMath.damp(_bank, clampf(_yaw_rate * speed_world * 0.018, -0.16, 0.16), 6.0, delta)
 	# Le bassin descend juste assez pour que chaque pied atteigne son appui : le rebond naît du pas.
-	var stand_h: float = STAND_PELVIS_Y - STAND_SOFT - _stride * lerpf(0.02, 0.05, g)
+	var stand_h: float = STAND_PELVIS_Y - STAND_SOFT - _stride * lerpf(0.02, 0.025, g)
 	var h_target: float = stand_h
 	for i in 2:
 		var hip_x: float = (-1.0 if i == 0 else 1.0) * 0.1 + px
 		var horiz: float = Vector2(ankles[i].x - hip_x, ankles[i].z - pz).length()
 		var reach: float = (THIGH + SHIN) * 0.985
 		h_target = minf(h_target, ankles[i].y + sqrt(maxf(0.0, reach * reach - horiz * horiz)) + 0.02)
-	h_target += -g * 0.05 * compress + _o_pelvis.y
+	h_target += -g * 0.02 * compress + _o_pelvis.y
 	_pelvis_spring = AnimMath.spring(_pelvis_spring, h_target, 7.0, 0.8, delta)
 	body_bob = (_pelvis_spring.x - (STAND_PELVIS_Y - STAND_SOFT)) * figure_scale * stand_w
 	# En montée il se penche davantage, en descente il se redresse et retient le pas.
