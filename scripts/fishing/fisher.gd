@@ -88,6 +88,15 @@ var _arm_springs: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Ve
 var _rod_bounce: Vector2 = Vector2.ZERO
 var _rod_sway: Vector2 = Vector2.ZERO
 var _head_rot: Vector3 = Vector3.ZERO
+# Vie du visage et mouvements secondaires.
+var _eyes: Node3D
+var _hat: Node3D
+var _blink_in: float = 2.0
+var _blink_t: float = -1.0
+var _blink_double: bool = false
+var _hat_sp: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var _torso_sp: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var _slope: float = 0.0
 
 # Couches ajoutées par les gestes et l'inspection (remises à zéro à chaque image).
 var _o_head: Vector3 = Vector3.ZERO
@@ -244,22 +253,30 @@ func _ready() -> void:
 		null, 0.0, 0.0, nose)
 	for sx: float in [-1.0, 1.0]:
 		LowPolyShapes.blob(head, Vector3(sx * 0.143, 0.15, 0.005), Vector3(0.024, 0.045, 0.034), 0, pal.skin.darkened(0.04), null, 0.0, 0.0)
-		LowPolyShapes.blob(head, Vector3(sx * 0.052, 0.18, -0.136), Vector3(0.017, 0.021, 0.012), 0, pal.text, null, 0.0, 0.0)
-		LowPolyShapes.blob(head, Vector3(sx * 0.047, 0.187, -0.145), Vector3(0.006, 0.006, 0.004), 0, pal.panel, null, 0.0, 0.0)
 		LowPolyShapes.beveled_box(head, Transform3D(Basis(Vector3.BACK, -sx * 0.12), Vector3(sx * 0.055, 0.215, -0.14)),
 			Vector3(0.05, 0.014, 0.02), 0.005, hair.darkened(0.15), rng)
 		LowPolyShapes.blob(head, Vector3(sx * 0.085, 0.12, -0.115), Vector3(0.03, 0.022, 0.02), 0, pal.skin.lerp(pal.accent, 0.25), null, 0.0, 0.0)
 	LowPolyShapes.blob(head, Vector3(0.0, 0.097, -0.15), Vector3(0.06, 0.02, 0.026), 0, hair.darkened(0.05), rng, 0.03, 0.0)
 	LowPolyShapes.blob(head, Vector3(0.0, 0.065, -0.09), Vector3(0.1, 0.065, 0.075), 1, hair, rng, 0.04, 0.02)
-	LowPolyShapes.lathe(head, PackedVector2Array([
+	var eyes := LowPolyMesh.new()
+	for sx: float in [-1.0, 1.0]:
+		LowPolyShapes.blob(eyes, Vector3(sx * 0.052, -0.003, 0.004), Vector3(0.017, 0.021, 0.012), 0, pal.text, null, 0.0, 0.0)
+		LowPolyShapes.blob(eyes, Vector3(sx * 0.047, 0.004, -0.005), Vector3(0.006, 0.006, 0.004), 0, pal.panel, null, 0.0, 0.0)
+	_eyes = _node(_head, Vector3(0.0, 0.183, -0.14))
+	_add_mesh(_eyes, eyes)
+	# Chapeau à part : il bouge un peu en retard sur la tête.
+	var hat := LowPolyMesh.new()
+	LowPolyShapes.lathe(hat, PackedVector2Array([
 		Vector2(0.12, -0.005), Vector2(0.27, -0.03), Vector2(0.272, 0.0), Vector2(0.15, 0.03),
 		Vector2(0.147, 0.065), Vector2(0.14, 0.13), Vector2(0.1, 0.17), Vector2(0.0, 0.18)]), 12,
 		PackedColorArray([pal.sand.darkened(0.12), pal.sand, pal.sand, pal.cloth_dark, pal.sand, pal.sand, pal.sand.lightened(0.05)]),
-		Transform3D(Basis(Vector3.RIGHT, 0.08), Vector3(0.0, 0.25, 0.0)), rng, 0.02)
-	var fly := Vector3(0.148, 0.305, -0.02)
-	LowPolyShapes.blob(head, fly, Vector3(0.014, 0.024, 0.014), 0, pal.accent.darkened(0.15), null, 0.0, 0.0)
-	head.double_tri(fly, fly + Vector3(0.01, 0.07, 0.03), fly + Vector3(0.012, 0.035, 0.06), pal.sun, Vector3.RIGHT, 0.003)
+		Transform3D(Basis(Vector3.RIGHT, 0.08), Vector3.ZERO), rng, 0.02)
+	var fly := Vector3(0.148, 0.055, -0.02)
+	LowPolyShapes.blob(hat, fly, Vector3(0.014, 0.024, 0.014), 0, pal.accent.darkened(0.15), null, 0.0, 0.0)
+	hat.double_tri(fly, fly + Vector3(0.01, 0.07, 0.03), fly + Vector3(0.012, 0.035, 0.06), pal.sun, Vector3.RIGHT, 0.003)
 	_add_mesh(_head, head)
+	_hat = _node(_head, Vector3(0.0, 0.25, 0.0))
+	_add_mesh(_hat, hat)
 
 	_build_rod(pal, rng)
 	_apply_pose(0.0)
@@ -519,7 +536,12 @@ func _apply_pose(delta: float) -> void:
 	h_target += -g * 0.05 * compress + _o_pelvis.y
 	_pelvis_spring = AnimMath.spring(_pelvis_spring, h_target, 7.0, 0.8, delta)
 	body_bob = (_pelvis_spring.x - (STAND_PELVIS_Y - STAND_SOFT)) * figure_scale * stand_w
-	_lean = AnimMath.spring(_lean, (_stride * (0.1 + 0.27 * g) + clampf(_accel * 0.03, -0.1, 0.12)) * stand_w,
+	# En montée il se penche davantage, en descente il se redresse et retient le pas.
+	var slope_t: float = 0.0
+	if stand_w > 0.0 and _stride > 0.05:
+		slope_t = (_ground_offset(md3 * 0.35) - _ground_offset(-md3 * 0.35)) / 0.7
+	_slope = AnimMath.damp(_slope, clampf(slope_t, -0.6, 0.6), 4.0, delta)
+	_lean = AnimMath.spring(_lean, (_stride * (0.1 + 0.27 * g + _slope * 0.45) + clampf(_accel * 0.03, -0.1, 0.12)) * stand_w,
 		2.2, 0.55, delta)
 
 	var stand_pos := Vector3(px, _pelvis_spring.x, pz)
@@ -540,10 +562,14 @@ func _apply_pose(delta: float) -> void:
 		_ankles[i].basis = Basis.IDENTITY.slerp(sol[1].inverse() * foot_basis, p)
 
 	# Buste : penché vers l'avant en courant, contre-rotation des épaules, respiration.
+	# Le buste suit le bassin avec un léger retard (ressort) et regarde déjà dans le virage.
+	var turn_lead: float = clampf(_yaw_rate * 0.05, -0.16, 0.16) * stand_w
+	_torso_sp[0] = AnimMath.spring(_torso_sp[0], (-pel_yaw * 1.9 + turn_lead) * stand_w, 5.5, 0.55, delta)
+	_torso_sp[1] = AnimMath.spring(_torso_sp[1], (-pel_roll * 1.1 - _bank * 0.45) * stand_w, 5.5, 0.55, delta)
 	var up_rot := Vector3(
 		lerpf(0.0, 0.09, p) - _lean.x + _o_upper.x,
-		-pel_yaw * 1.9 * stand_w + _o_upper.y,
-		(-pel_roll * 1.1 - _bank * 0.45) * stand_w + _o_upper.z)
+		_torso_sp[0].x + _o_upper.y,
+		_torso_sp[1].x + _o_upper.z)
 	_upper.rotation = up_rot
 	var bk: float = lerpf(1.0, 2.4, _exertion)
 	_upper.scale = Vector3(1.0 + breath * 0.008 * bk, 1.0 + breath * 0.014 * bk, 1.0 + breath * 0.008 * bk)
@@ -553,11 +579,12 @@ func _apply_pose(delta: float) -> void:
 	var idle_yaw: float = 0.3 * sin(_time * 0.21) * sin(_time * 0.093 + 1.3)
 	var sit_head := Vector3(sin(_time * 0.6) * 0.04, sin(_time * 0.37) * 0.06, 0.0)
 	var stand_head := Vector3(
-		(_lean.x - pel_pitch) * 0.35 + 0.05 * sin(_time * 0.31) * look_idle,
-		-(up_rot.y - _o_upper.y + pel_yaw) * 0.85 + idle_yaw * look_idle,
+		(_lean.x - pel_pitch) * 0.35 + 0.05 * sin(_time * 0.31) * look_idle + breath * 0.012 * bk * look_idle,
+		-(up_rot.y - _o_upper.y + pel_yaw) * 0.85 + idle_yaw * look_idle + clampf(_yaw_rate * 0.09, -0.3, 0.3) * stand_w,
 		-(up_rot.z - _o_upper.z + pel_roll + _bank) * 0.7)
 	_head_rot = AnimMath.damp_v(_head_rot, sit_head.lerp(stand_head, p) + _o_head, 7.0, delta)
 	_head.rotation = _head_rot
+	_update_face(delta, p)
 	_build_proxies()
 	if _inspect_w > 0.0 and _ins_push_w > 0.0:
 		var push: Vector3 = _rod_push(_ins_rod_xf, _ins_rod_length()) * _ins_push_w
@@ -633,6 +660,34 @@ func _pose_rod(delta: float) -> void:
 		if i + 1 < _sections.size():
 			pos += basis.y * lerpf(0.018, full_step, ext[i + 1])
 		basis = basis * Basis(Vector3.RIGHT, -bend * (0.06 + 0.07 * float(i)))
+
+
+# --- Visage et chapeau ------------------------------------------------------------
+
+## Clignements (parfois doublés, aussi quand la tête tourne vite) et chapeau qui suit en retard.
+func _update_face(delta: float, p: float) -> void:
+	_blink_in -= delta
+	if _blink_t < 0.0 and (_blink_in <= 0.0 or (absf(_yaw_rate) > 3.0 and _blink_in < 1.5)):
+		_blink_t = 0.0
+		_blink_double = _rng.randf() < 0.2
+		_blink_in = _rng.randf_range(2.2, 5.5)
+	var close: float = 0.0
+	if _blink_t >= 0.0:
+		_blink_t += delta
+		var dur: float = 0.36 if _blink_double else 0.16
+		var u: float = _blink_t / 0.16
+		close = sin(PI * clampf(fposmod(u, 1.0) if _blink_t < dur else 1.0, 0.0, 1.0))
+		if _blink_t >= dur:
+			_blink_t = -1.0
+			close = 0.0
+	_eyes.scale = Vector3(1.0, maxf(0.08, 1.0 - close), 1.0)
+	# Chapeau : poussé par la vitesse verticale du corps, l'inclinaison et la rotation, il revient en oscillant.
+	var stand: float = p
+	var tx: float = (-_pelvis_spring.y * 0.22 + _lean.y * 0.05) * stand
+	var tz: float = (-_yaw_rate * 0.012 + _torso_sp[1].y * 0.04) * stand
+	_hat_sp[0] = AnimMath.spring(_hat_sp[0], clampf(tx, -0.07, 0.07), 9.0, 0.35, delta)
+	_hat_sp[1] = AnimMath.spring(_hat_sp[1], clampf(tz, -0.06, 0.06), 9.0, 0.35, delta)
+	_hat.rotation = Vector3(_hat_sp[0].x, 0.0, _hat_sp[1].x)
 
 
 # --- Anti-traversée : volumes simples du corps ---------------------------------

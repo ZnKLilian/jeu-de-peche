@@ -18,6 +18,7 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 **Animations du pêcheur**
 - **Marche et course** : les jambes sont animées par cinématique inverse. Les pieds restent posés au sol pendant l'appui et déroulent du talon à la pointe. Ils suivent aussi le relief.
 - **Le corps suit le mouvement** : le bassin se balance et le buste tourne à contre-sens. Le pêcheur se penche en courant ou en accélérant et s'incline dans les virages. Les bras ont un léger retard, à la manière d'un ressort, et la canne dans le dos rebondit.
+- **Naturel** : le buste suit le bassin avec un léger retard, la tête et le buste anticipent les virages, il se penche en montée et se redresse en descente, il cligne des yeux et son chapeau oscille un peu.
 - **Essoufflement** : après une course, il respire plus vite et plus fort.
 - **Au repos** : il transfère son poids d'une jambe à l'autre, respire et regarde autour de lui.
 - **Gestes d'attente** : au bout de quelques secondes sans bouger, il fait un geste au hasard. Il regarde sa montre, se gratte la barbe, ajuste son chapeau, scrute l'horizon la main en visière, s'étire, ou tape du pied les mains sur les hanches.
@@ -93,9 +94,9 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 - Ambiance sonore (oiseaux, vent, clapotis) et sons de pas synchronisés aux appuis.
 
 **Animation**
-- Doigts qui se ferment sur la canne, clignement des yeux, expressions.
+- Doigts qui se ferment sur la canne, expressions.
 - Réactions de pêche (brandir la prise, hausser les épaules).
-- Mouvement secondaire du chapeau et du gilet ; posture en pente ; vrai pas de demi-tour.
+- Mouvement secondaire du gilet ; vrai pas de demi-tour.
 
 **Technique**
 - Découper `fisher.gd` (rig, locomotion, gestes, inspection).
