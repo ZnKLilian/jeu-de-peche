@@ -63,13 +63,17 @@ static func leaf() -> Color:
 static func font(weight: StringName = &"regular") -> Font:
 	if _fonts.has(weight):
 		return _fonts[weight]
-	var w: int = {&"regular": 560, &"bold": 720, &"black": 860}.get(weight, 560)
+	var w: int = {&"regular": 560, &"bold": 720, &"black": 860, &"eyebrow": 800}.get(weight, 560)
 	var f: Font
 	if ResourceLoader.exists(BUNDLED_FONT):
+		# Police variable : une seule variation par graisse (les variations imbriquées perdent l'axe « wght »).
 		var v := FontVariation.new()
 		v.base_font = load(BUNDLED_FONT)
 		v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
-		f = v
+		if weight == &"eyebrow":
+			v.spacing_glyph = 2
+		_fonts[weight] = v
+		return v
 	else:
 		var sf := SystemFont.new()
 		sf.font_names = PackedStringArray(["Nunito", "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI",
