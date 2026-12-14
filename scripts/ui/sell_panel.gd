@@ -212,6 +212,11 @@ func _fish_row(f: Dictionary) -> Control:
 	var size_l := UITheme.make_label("%s cm" % FishingHUD.fr(f["cm"], 1), 20, 0.65)
 	size_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(size_l)
+	for m: Variant in f.get("mut", []):
+		var mchip := PanelContainer.new()
+		mchip.add_theme_stylebox_override("panel", UITheme.box(Mutations.color(m), 10, 0.0, 4))
+		mchip.add_child(UITheme.make_label(Mutations.display_name(m), 15))
+		row.add_child(mchip)
 	if f["perfect"]:
 		row.add_child(UITheme.make_label("Parfait", 16, 0.5))
 	var value_l := UITheme.make_label((f["value"] as BigNumber).format(), 22)

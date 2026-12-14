@@ -2,7 +2,25 @@
 
 Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 
-## État actuel : étape 5 (1re partie), comptoir, économie et sauvegarde
+## État actuel : étape 5 (2e partie), raretés et collection
+
+**Raretés**
+- **16 espèces dans l'étang** : 4 communes (gardon, rotengle, ablette, goujon), 3 peu communes (perche, tanche, brème), 3 rares (brochet, carpe commune, sandre), 2 épiques (carpe miroir, silure), 1 légendaire (carpe koï), 1 mythique (brochet roi), 1 ancestrale et 1 céleste (verrouillées jusqu'aux 1er et 3e prestiges).
+- **Tirage** : le rang d'abord (Commun 60 %, Peu commun 25 %, Rare 10 %, Épique 4 %, Légendaire 0,9 %, Mythique 0,09 %…), puis l'espèce. Un rang verrouillé reverse sa chance au Commun. Chaque spot a ses affinités : le rocher favorise perche, goujon, sandre et silure ; la roselière, rotengle, tanche, brochet et carpe miroir.
+- **Chance** : nouvelle amélioration (+2 % par niveau, sans palier, plafond +300 %), plus +10 % sur un lancer parfait. Elle multiplie les poids de Rare et au-dessus, puis tout est renormalisé.
+- **Triple pitié** : Légendaire ou mieux garanti à la 150e prise sans en avoir, Mythique à la 1 500e, Ancestral à la 15 000e (une fois ce rang débloqué). Jauges en bas à droite.
+- **Mutations** : Doré 1,5 % (×3), Géant 1 % (×2, plus grand), Albinos 0,3 % (×5), Phosphorescent 0,15 % (×8), Cristal 0,04 % (×20), Cosmique 0,01 % (×50). Chacune a son apparence (satiné, lumineux…). Les mutations de météo (Gelé, Électrique…) sont prêtes et arriveront avec la météo.
+- **Présentation** plus longue pour les grandes raretés (1,5 s Rare, 2 s Épique, 3 s Légendaire, 4 s Mythique), halo coloré et carillon propre à chaque palier. La mise en scène complète viendra aux finitions.
+
+**Aquapédia (touche C)**
+- Fiche par espèce : portrait, nombre de prises, record de taille, rang Bronze, Argent, Or ou Diamant, et vraie probabilité (au spot où l'on pêche, sinon moyenne de l'étang).
+- Seuils : 1, 10, 50, 250 prises (Commun à Rare) ; 1, 5, 25, 100 (Épique, Légendaire) ; 1, 3, 10, 30 (Mythique, Ancestral).
+- Chaque rang donne +0,5 % de valeur à toutes les prises ; une page complète (espèces accessibles), +5 %.
+- Espèces inconnues en silhouette « ??? ».
+
+Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5), coffres repêchés (avec les reliques).
+
+## Comptoir, économie et sauvegarde (étape 5, 1re partie)
 
 **Économie**
 - **Or** en haut à gauche. Les grands nombres s'écrivent 1,25 K, 3,4 M, puis B, T, aa, ab…
@@ -18,8 +36,6 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 - Fichier versionné (prêt pour les migrations). Une horloge reculée est détectée et n'apporte rien.
 - **Options > Sauvegarde** : exporter (copie un texte dans le presse-papiers) ou importer (le colle).
 - Emplacement : `%APPDATA%\Godot\app_userdata\<nom du projet>\sauvegarde.json`.
-
-Pas encore là : chances de rareté et pitié, collection, automatisation, nouvelles zones, prestige (suite de l'étape 5).
 
 ## Boucle de pêche (étape 4)
 
@@ -67,6 +83,7 @@ Pas encore là : chances de rareté et pitié, collection, automatisation, nouve
 | V | vue 1re / 3e personne |
 | E | s'installer à un spot / se relever / vendre au comptoir |
 | Tab | améliorations (ouvrir / fermer) |
+| C | Aquapédia |
 | F | inspecter la canne |
 | Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
 | Échap | pause (en balade) ou se relever (en pêche) |
@@ -78,7 +95,7 @@ Pas encore là : chances de rareté et pitié, collection, automatisation, nouve
 & "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --headless --path "C:\Users\lilia\Desktop\Jeu de peche" res://tests/test_runner.tscn
 ```
 
-Grands nombres, formules des améliorations, valeur des prises, bourriche et vente, objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, horloge reculée, version inconnue). Les tests écrivent dans un dossier à part.
+Grands nombres, formules des améliorations, valeur des prises, bourriche et vente, objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, horloge reculée, version inconnue, migration), table des raretés sur 10 millions de tirages, pitié (simulée sur 60 000 prises), mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
 
 ### Tests automatiques par captures
 
@@ -86,7 +103,7 @@ Grands nombres, formules des améliorations, valeur des prises, bourriche et ven
 & "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver. Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche. Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 
@@ -99,8 +116,8 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 | `scripts/world/` | étang, eau, éclairage, comptoir et marchand |
 | `scripts/fishing/` | pêcheur, bouchon, ligne, poissons, contrôleur de la boucle de pêche |
 | `scripts/autoload/` | EventBus (signaux), GameState (état sauvegardé), EconomyManager (or, bourriche, améliorations, objectifs), SaveManager, AudioManager (sons générés) |
-| `scripts/core/` | BigNumber (grands nombres), touches |
-| `scripts/data/` | raretés, améliorations, objectifs |
+| `scripts/core/` | BigNumber (grands nombres), CatchTable (tirage des raretés, pitié, rangs de collection), touches |
+| `scripts/data/` | raretés, mutations, améliorations, objectifs |
 | `tests/` | tests sans affichage de l'économie et de la sauvegarde |
 | `resources/` | palette centrale, données des poissons et des améliorations (.tres) |
 | `shaders/` | eau stylisée, balancement au vent |

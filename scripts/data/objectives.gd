@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## Types : "sits", "catches", "sold", "upgrades_bought", "perfects", "best_combo" (statistiques),
 ## "species:<id>" (prises d'une espèce), "earned" (or gagné), "level:<id>" (niveau d'une amélioration),
-## "all_levels" (plus petit niveau parmi toutes les améliorations).
+## "all_levels" (plus petit niveau parmi toutes les améliorations), "discovered" (espèces découvertes),
+## "epics" (prises Épiques ou mieux), "mutations" (prises mutantes), "collection" (rangs d'Aquapédia cumulés).
 
 const TIERS: Array[String] = ["secondes", "minutes", "heures"]
 const TIER_LABELS := {"secondes": "Maintenant", "minutes": "Bientôt", "heures": "Plus tard"}
@@ -24,15 +25,20 @@ const LISTS := {
 	"minutes": [
 		["Gagne 100 pièces d'or", "earned", 100, 25],
 		["Canne au niveau 5", "level:canne", 5, 50],
+		["Découvre 5 espèces (touche C : Aquapédia)", "discovered", 5, 60],
 		["Pêche un brochet", "species:brochet", 1, 75],
 		["Bourriche au niveau 3", "level:bourriche", 3, 100],
 		["Gagne 1 500 pièces d'or", "earned", 1500, 200],
+		["Pêche un poisson Épique ou mieux", "epics", 1, 300],
 		["Enchaîne 10 prises sans en rater", "best_combo", 10, 250],
 	],
 	"heures": [
 		["Canne au niveau 10 (effet doublé)", "level:canne", 10, 500],
 		["Gagne 25 000 pièces d'or", "earned", 25000, 2500],
+		["Découvre 10 espèces de l'étang", "discovered", 10, 3000],
+		["Pêche un poisson mutant", "mutations", 1, 4000],
 		["Toutes les améliorations au niveau 10", "all_levels", 10, 5000],
+		["Cumule 30 rangs dans l'Aquapédia", "collection", 30, 15000],
 		["Combo maximal : 20 prises d'affilée", "best_combo", 20, 7500],
 		["Gagne 250 000 pièces d'or", "earned", 250000, 25000],
 		["Canne au niveau 25", "level:canne", 25, 50000],
@@ -68,6 +74,14 @@ static func measure(kind: String) -> float:
 	if kind.begins_with("level:"):
 		return float(GameState.upgrades.get(StringName(kind.trim_prefix("level:")), 0))
 	match kind:
+		"discovered":
+			var n: int = 0
+			for id: StringName in GameState.caught:
+				if int(GameState.caught[id]) > 0:
+					n += 1
+			return float(n)
+		"collection":
+			return float(EconomyManager.collection_points())
 		"earned":
 			return GameState.gold_earned.to_float()
 		"all_levels":

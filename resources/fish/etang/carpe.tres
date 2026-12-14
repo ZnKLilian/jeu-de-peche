@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"carpe"
+display_name = "Carpe commune"
+rarity = &"rare"
+zone = &"etang"
+base_value = 6.0
+fight_duration = 7.0
+fight_jerkiness = 0.5
+size_min_cm = 35.0
+size_max_cm = 80.0
+weight_factor = 16
+length = 0.7
+height_ratio = 0.34
+width_ratio = 0.17
+head_bluntness = 0.7
+tail_fork = 0.5
+dorsal_size = 0.8
+dorsal_position = 0.45
+pattern = 0
+color_back = Color(0.4, 0.36, 0.22, 1)
+color_side = Color(0.72, 0.58, 0.3, 1)
+color_belly = Color(0.9, 0.82, 0.6, 1)
+color_fin = Color(0.55, 0.42, 0.26, 1)
+color_pattern = Color(0.5, 0.4, 0.25, 1)

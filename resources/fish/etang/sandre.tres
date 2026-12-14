@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"sandre"
+display_name = "Sandre"
+rarity = &"rare"
+zone = &"etang"
+base_value = 5.0
+fight_duration = 6.0
+fight_jerkiness = 0.7
+size_min_cm = 35.0
+size_max_cm = 80.0
+weight_factor = 8
+length = 0.7
+height_ratio = 0.22
+width_ratio = 0.12
+head_bluntness = 0.2
+tail_fork = 0.45
+dorsal_size = 0.9
+dorsal_position = 0.45
+pattern = 1
+color_back = Color(0.36, 0.42, 0.38, 1)
+color_side = Color(0.62, 0.66, 0.6, 1)
+color_belly = Color(0.92, 0.92, 0.88, 1)
+color_fin = Color(0.5, 0.52, 0.46, 1)
+color_pattern = Color(0.3, 0.34, 0.3, 1)

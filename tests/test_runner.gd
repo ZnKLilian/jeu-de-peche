@@ -1,6 +1,7 @@
 extends Node
 ## Tests headless :  godot --headless --path . res://tests/test_runner.tscn
-## Grands nombres, formules (coûts, paliers, valeur), bourriche, ventes, objectifs, aller-retour de sauvegarde.
+## Grands nombres, formules (coûts, paliers, valeur), bourriche, ventes, objectifs, aller-retour de sauvegarde,
+## table des raretés (10 millions de tirages), pitié, mutations, Aquapédia, migration de sauvegarde.
 
 var _failures: int = 0
 var _checks: int = 0
@@ -28,6 +29,12 @@ func _run() -> void:
 	_test_creel_and_sale()
 	_test_objectives()
 	_test_save_roundtrip()
+	_test_rarity_table()
+	_test_rarity_draws()
+	_test_pity()
+	_test_mutations()
+	_test_collection()
+	_test_migration()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -192,4 +199,152 @@ func _test_save_roundtrip() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(name)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
 	SM.base_dir = "user://"
+	GS.reset()
+
+
+func _test_rarity_table() -> void:
+	var w0: Dictionary = CatchTable.weights(0.0, 0)
+	var sum: float = 0.0
+	for r: StringName in w0:
+		sum += w0[r]
+	_check(_near(sum, 1.0), "poids normalisés")
+	_check(_near(w0[&"commun"], (60.0 + 0.009 + 0.0009 + 0.00009 + 0.00001) / 100.0), "rangs verrouillés reversés au Commun")
+	_check(w0[&"ancestral"] == 0.0 and w0[&"secret"] == 0.0, "rangs verrouillés jamais tirés")
+	var all: Dictionary = CatchTable.weights(0.0, 10)
+	_check(_near(all[&"rare"], 0.10) and _near(all[&"secret"], 1e-7), "table de base complète au 10e prestige")
+	var lucky: Dictionary = CatchTable.weights(1.0, 10)
+	_check(_near(lucky[&"rare"] / lucky[&"commun"], 2.0 * 10.0 / 60.0), "Chance +100 % : Rare et mieux ×2")
+	_check(_near(lucky[&"peu_commun"] / lucky[&"commun"], 25.0 / 60.0), "Chance sans effet sous Rare")
+	var u := EM.upgrade(&"chance") as UpgradeData
+	_check(u != null and _near(u.effect_at(10), 0.2) and _near(u.effect_at(150), 3.0), "Chance : sans palier, plafond +300 %")
+	var zone: Dictionary = EM.zone_weights(&"etang", false, false)
+	var zsum: float = 0.0
+	for r: StringName in zone:
+		zsum += zone[r]
+	_check(_near(zsum, 1.0), "poids de l'étang normalisés")
+	var psum: float = 0.0
+	for f: FishData in EM.zone_species(&"etang"):
+		psum += EM.species_chance(f, {&"gardon": 3.0})
+	_check(_near(psum, 1.0, 1e-9), "probabilités des espèces de l'étang : total 100 %")
+	_check(EM.zone_species(&"etang").size() == 16, "16 espèces dans l'étang")
+
+
+## 10 millions de tirages sur la table complète : chaque rang tombe dans sa marge (5 écarts-types, au moins ±6).
+func _test_rarity_draws() -> void:
+	const N: int = 10_000_000
+	var w: Dictionary = CatchTable.weights(0.0, 10)
+	var cum: PackedFloat64Array = CatchTable.cumulative(w)
+	var counts := PackedInt64Array()
+	counts.resize(cum.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261214
+	var start: int = Time.get_ticks_msec()
+	for i in N:
+		counts[CatchTable.draw_index(cum, rng.randf())] += 1
+	var ok: bool = true
+	for i in Rarities.ORDER.size():
+		var p: float = w[Rarities.ORDER[i]]
+		var expected: float = N * p
+		var tol: float = maxf(5.0 * sqrt(expected * (1.0 - p)), 6.0)
+		if absf(counts[i] - expected) > tol:
+			ok = false
+			printerr("  %s : %d tirages, %.1f attendus (±%.1f)" % [Rarities.ORDER[i], counts[i], expected, tol])
+	_check(ok, "10 M de tirages conformes à la table (%d ms)" % (Time.get_ticks_msec() - start))
+	_check(CatchTable.draw(w, 0.0) == &"commun" and CatchTable.draw(w, 0.9999999999) == &"secret", "bornes du tirage")
+
+
+func _test_pity() -> void:
+	var w: Dictionary = CatchTable.weights(0.0, 0)
+	_check(CatchTable.pity_floor({&"legendaire": 148}, 0) == &"", "pas de pitié avant le seuil")
+	_check(CatchTable.pity_floor({&"legendaire": 149}, 0) == &"legendaire", "150e prise : Légendaire garanti")
+	_check(CatchTable.pity_floor({&"legendaire": 149, &"mythique": 1499}, 0) == &"mythique", "la pitié la plus haute l'emporte")
+	_check(CatchTable.pity_floor({&"ancestral": 20000}, 0) == &"", "pitié Ancestral inactive tant que le rang est verrouillé")
+	var r: Dictionary = CatchTable.restrict(w, &"legendaire")
+	_check(r[&"epique"] == 0.0 and _near(r[&"legendaire"] / r[&"mythique"], 0.9 / 0.09), "pitié : mêmes proportions au-dessus du seuil")
+	var p: Dictionary = CatchTable.next_pity({&"legendaire": 40, &"mythique": 40, &"ancestral": 0}, &"legendaire", 0)
+	_check(p[&"legendaire"] == 0 and p[&"mythique"] == 41 and p[&"ancestral"] == 0, "remise à zéro au seuil atteint")
+	# Simulation : jamais plus de 150 prises sans Légendaire, ni 1 500 sans Mythique.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var pity: Dictionary = {&"legendaire": 0, &"mythique": 0, &"ancestral": 0}
+	var gap_l: int = 0
+	var gap_m: int = 0
+	var worst_l: int = 0
+	var worst_m: int = 0
+	for i in 60000:
+		var floor_rank: StringName = CatchTable.pity_floor(pity, 0)
+		var rank: StringName = CatchTable.draw(CatchTable.restrict(w, floor_rank), rng.randf())
+		gap_l = 0 if Rarities.rank(rank) >= Rarities.rank(&"legendaire") else gap_l + 1
+		gap_m = 0 if Rarities.rank(rank) >= Rarities.rank(&"mythique") else gap_m + 1
+		worst_l = maxi(worst_l, gap_l)
+		worst_m = maxi(worst_m, gap_m)
+		pity = CatchTable.next_pity(pity, rank, 0)
+	_check(worst_l <= 149 and worst_m <= 1499, "pitié respectée sur 60 000 prises (%d, %d)" % [worst_l, worst_m])
+	GS.reset()
+	GS.pity[&"legendaire"] = 149
+	var f: FishData = EM.draw_fish(&"etang", {}, false, rng)
+	_check(Rarities.rank(f.rarity) >= Rarities.rank(&"legendaire"), "tirage de l'étang sous pitié")
+	EM.register_catch(f, f.size_min_cm, 1.0, false, 0, 1.0)
+	_check(int(GS.pity[&"legendaire"]) == 0, "pitié remise à zéro après la prise")
+	GS.reset()
+
+
+func _test_mutations() -> void:
+	_check(_near(Mutations.multiplier([]), 1.0), "sans mutation : ×1")
+	_check(_near(Mutations.multiplier([&"dore", &"cristal"]), 23.0), "Doré ×3 + Cristal ×20 = ×23")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var dore: int = 0
+	var gele: int = 0
+	const N: int = 1_000_000
+	for i in N:
+		var m: Array[StringName] = Mutations.roll(rng, 1)
+		if &"dore" in m:
+			dore += 1
+		if &"gele" in m:
+			gele += 1
+	_check(absf(dore - N * 0.015) < 5.0 * sqrt(N * 0.015), "Doré : 1,5 %% (%d sur 1 M)" % dore)
+	_check(gele == 0, "Gelé seulement sous la neige")
+	var snow: int = 0
+	for i in 200_000:
+		if &"gele" in Mutations.roll(rng, 1, ["neige"]):
+			snow += 1
+	_check(absf(snow - 2000.0) < 5.0 * sqrt(2000.0), "Gelé : 1 % sous la neige")
+	GS.reset()
+	var gardon: FishData = EM.species[&"gardon"]
+	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0, [&"dore"]).to_float(), 12.0), "valeur ×3 pour un Doré")
+	GS.reset()
+
+
+func _test_collection() -> void:
+	_check(CatchTable.collection_rank(&"commun", 0) == 0 and CatchTable.collection_rank(&"commun", 1) == 1
+		and CatchTable.collection_rank(&"commun", 10) == 2 and CatchTable.collection_rank(&"commun", 250) == 4,
+		"rangs Commun : 1, 10, 50, 250")
+	_check(CatchTable.collection_rank(&"mythique", 3) == 2 and CatchTable.collection_rank(&"celeste", 10) == 4,
+		"rangs des grandes raretés")
+	_check(CatchTable.next_rank_target(&"epique", 6) == 25, "prochain rang Épique")
+	GS.reset()
+	EM.playing = true
+	var gardon: FishData = EM.species[&"gardon"]
+	for i in 10:
+		EM.register_catch(gardon, 20.0, 0.1, false, 0, 1.0)
+	_check(EM.collection_rank(gardon) == 2, "gardon : Argent après 10 prises")
+	_check(_near(EM.collection_bonus(), 1.0 + 2.0 * EM.RANK_VALUE_BONUS), "bonus d'Aquapédia")
+	for f: FishData in EM.zone_species(&"etang"):
+		if EM.is_rank_unlocked(f.rarity):
+			GS.caught[f.id] = maxi(int(GS.caught.get(f.id, 0)), 1)
+	_check(EM.page_complete(&"etang"), "page complète sans les rangs verrouillés")
+	_check(Objectives.measure("discovered") == 14.0, "14 espèces accessibles découvertes")
+	EM.playing = false
+	GS.reset()
+
+
+func _test_migration() -> void:
+	var v1: Dictionary = {"version": 1, "gold": 50, "creel": [{"uid": 3, "id": "gardon", "cm": 20.0, "kg": 0.1,
+		"value": 5, "perfect": false, "fav": false}], "caught": {"gardon": 1}}
+	var data: Dictionary = SM.parse(JSON.stringify(v1))
+	_check(not data.is_empty() and int(data["version"]) == GS.VERSION, "sauvegarde v1 migrée")
+	SM.apply(data)
+	_check(GS.pity.has(&"legendaire") and int(GS.pity[&"legendaire"]) == 0, "pitié initialisée")
+	_check((GS.creel[0]["mut"] as Array).is_empty(), "prises sans mutation")
 	GS.reset()

@@ -1,7 +1,7 @@
 class_name FishingSpot
 extends RefCounted
 ## Emplacement de pêche signalé : où le pêcheur s'assoit, où l'on se tient pour s'y installer,
-## portée du lancer et poids des espèces propres à ce spot.
+## portée du lancer et affinités des espèces propres à ce spot.
 
 var display_name: String = ""
 ## Pêcheur assis : origine au bord du siège, regard (-Z) vers l'eau.
@@ -11,7 +11,9 @@ var approach: Vector3
 ## Distances de lancer (en mètres depuis le pêcheur), jauge à 0 % et à 100 %.
 var cast_min: float = 5.0
 var cast_max: float = 15.0
-## Poids relatifs des espèces : identifiant → poids.
+var zone: StringName = &"etang"
+## Affinités : à rareté égale, une espèce absente vaut 1, une espèce à 2,5 sort 2,5 fois plus souvent.
+## Le rang (Commun, Rare…) est tiré avant, selon la table des raretés.
 var weights: Dictionary = {}
 
 

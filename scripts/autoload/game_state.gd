@@ -2,12 +2,12 @@ extends Node
 ## État sérialisable de la partie : or, bourriche, améliorations, records et statistiques.
 ## Aucune règle de jeu ici (voir EconomyManager) : seulement les données et leur (dé)sérialisation.
 
-const VERSION: int = 1
+const VERSION: int = 2
 
 var gold: BigNumber = BigNumber.new()
 ## Or gagné depuis le début de la partie (ventes et objectifs) : servira au prestige.
 var gold_earned: BigNumber = BigNumber.new()
-## Prises gardées : { uid, id, cm, kg, value: BigNumber, perfect, fav }.
+## Prises gardées : { uid, id, cm, kg, value: BigNumber, perfect, fav, mut: Array[StringName] }.
 var creel: Array[Dictionary] = []
 ## Niveaux des améliorations : identifiant → niveau.
 var upgrades: Dictionary = {}
@@ -15,6 +15,10 @@ var upgrades: Dictionary = {}
 var records: Dictionary = {}
 ## Nombre de prises par espèce.
 var caught: Dictionary = {}
+## Pitié : rang garanti → prises depuis le dernier poisson de ce rang ou mieux (conservé au prestige).
+var pity: Dictionary = {}
+## Nombre de prestiges effectués (débloque les rangs Ancestral, Céleste…).
+var prestige_count: int = 0
 ## Statistiques : prises, ventes, Parfaits, meilleur combo, installations, temps de jeu…
 var stats: Dictionary = {}
 ## Avancement des trois objectifs : palier → index de l'objectif courant.
@@ -38,6 +42,8 @@ func reset() -> void:
 	upgrades.clear()
 	records.clear()
 	caught.clear()
+	pity = {&"legendaire": 0, &"mythique": 0, &"ancestral": 0}
+	prestige_count = 0
 	stats = {
 		"catches": 0, "sold": 0, "perfects": 0, "best_combo": 0, "sits": 0,
 		"upgrades_bought": 0, "released": 0, "play_time": 0.0,
@@ -72,6 +78,7 @@ func to_dict() -> Dictionary:
 		fish.append({
 			"uid": f["uid"], "id": String(f["id"]), "cm": f["cm"], "kg": f["kg"],
 			"value": (f["value"] as BigNumber).to_save(), "perfect": f["perfect"], "fav": f["fav"],
+			"mut": (f.get("mut", []) as Array).map(func(m: Variant) -> String: return String(m)),
 		})
 	return {
 		"version": VERSION,
@@ -82,6 +89,8 @@ func to_dict() -> Dictionary:
 		"upgrades": _string_keys(upgrades),
 		"records": _string_keys(records),
 		"caught": _string_keys(caught),
+		"pity": _string_keys(pity),
+		"prestige_count": prestige_count,
 		"stats": stats.duplicate(),
 		"objectives": objective_index.duplicate(),
 		"next_uid": _next_uid,
@@ -104,6 +113,7 @@ func from_dict(d: Dictionary) -> void:
 			"cm": float(f.get("cm", 0.0)), "kg": float(f.get("kg", 0.0)),
 			"value": BigNumber.from_save(f.get("value", 0)),
 			"perfect": bool(f.get("perfect", false)), "fav": bool(f.get("fav", false)),
+			"mut": _mutations_from(f.get("mut", [])),
 		})
 	for k: Variant in (d.get("upgrades", {}) as Dictionary):
 		upgrades[StringName(str(k))] = maxi(int(d["upgrades"][k]), 0)
@@ -111,6 +121,12 @@ func from_dict(d: Dictionary) -> void:
 		records[StringName(str(k))] = float(d["records"][k])
 	for k: Variant in (d.get("caught", {}) as Dictionary):
 		caught[StringName(str(k))] = int(d["caught"][k])
+	var p: Variant = d.get("pity", {})
+	if p is Dictionary:
+		for k: Variant in p:
+			if pity.has(StringName(str(k))):
+				pity[StringName(str(k))] = maxi(int(p[k]), 0)
+	prestige_count = maxi(int(d.get("prestige_count", 0)), 0)
 	var s: Variant = d.get("stats", {})
 	if s is Dictionary:
 		for k: Variant in s:
@@ -123,6 +139,15 @@ func from_dict(d: Dictionary) -> void:
 	_next_uid = maxi(int(d.get("next_uid", 1)), 1)
 	for f: Dictionary in creel:
 		_next_uid = maxi(_next_uid, int(f["uid"]) + 1)
+
+
+static func _mutations_from(raw: Variant) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if raw is Array:
+		for m: Variant in raw:
+			if Mutations.TABLE.has(StringName(str(m))):
+				out.append(StringName(str(m)))
+	return out
 
 
 static func _string_keys(src: Dictionary) -> Dictionary:

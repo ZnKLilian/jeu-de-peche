@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+id = &"chance"
+display_name = "Chance"
+effect_text = "%s de chance sur les raretés"
+icon = "☘"
+base_cost = 250.0
+cost_growth = 1.15
+effect_per_level = 0.02
+kind = 0
+effect_cap = 3.0
+max_level = 150
+has_milestones = false
+sort_order = 7

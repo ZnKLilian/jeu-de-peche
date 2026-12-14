@@ -20,12 +20,16 @@ const MILESTONES: Array[int] = [10, 25, 50, 100]
 ## Plafond de l'effet total (0 = aucun). Les réductions de durée sont plafonnées.
 @export var effect_cap: float = 0.0
 @export var max_level: int = 0
+## Faux pour une amélioration sans paliers (la Chance, pour ne pas écraser la table des raretés).
+@export var has_milestones: bool = true
 @export var sort_order: int = 0
 
 
 func effect_at(level: int) -> float:
 	var total: float = 0.0
-	if level > 0:
+	if not has_milestones:
+		total = float(maxi(level, 0))
+	elif level > 0:
 		# Somme par tranches entre paliers, sans boucle sur chaque niveau.
 		var bounds: Array[int] = [0]
 		bounds.append_array(MILESTONES)
@@ -70,7 +74,7 @@ func remaining(level: int) -> int:
 
 
 func is_milestone(level: int) -> bool:
-	return level in MILESTONES
+	return has_milestones and level in MILESTONES
 
 
 func is_maxed(level: int) -> bool:

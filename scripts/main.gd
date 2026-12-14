@@ -26,7 +26,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player_controller
 const ENTER_DURATION: float = 2.3
 const SIT_DURATION: float = 1.35
 const STAND_DURATION: float = 1.6
-const FISHING_HINT := "Maintenir clic ou Espace : lancer     Clic quand le bouchon plonge : ferrer     Maintenir : tendre la ligne     Tab : améliorations     %s ou Échap : se lever"
+const FISHING_HINT := "Maintenir clic ou Espace : lancer     Clic quand le bouchon plonge : ferrer     Maintenir : tendre la ligne     Tab : améliorations     C : Aquapédia     %s ou Échap : se lever"
 
 @onready var zone: PondZone = $PondZone
 @onready var fisher: Fisher = $Fisher
@@ -57,7 +57,9 @@ var _fish_time: float = 0.0
 var _fish_look: Vector3
 var _camera_sides: Dictionary = {}
 var _econ: EconomyHUD
+var _debug_rng := RandomNumberGenerator.new()
 var _sell: SellPanel
+var _aquapedia: AquapediaPanel
 var _near_stand: bool = false
 
 
@@ -105,6 +107,9 @@ func _build_ui() -> void:
 	_econ = EconomyHUD.new()
 	_econ.shop_toggled.connect(_on_shop_toggled)
 	layer.add_child(_econ)
+	_aquapedia = AquapediaPanel.new()
+	_aquapedia.closed.connect(_on_aquapedia_closed)
+	layer.add_child(_aquapedia)
 	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
 	layer.add_child(_hint)
 	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
@@ -151,12 +156,18 @@ func _process(delta: float) -> void:
 
 ## Tab ouvre la boutique partout en jeu, avant que l'interface ne l'utilise pour changer de bouton.
 func _input(event: InputEvent) -> void:
-	if state in [State.EXPLORING, State.FISHING, State.SELLING] and event.is_action_pressed(&"shop"):
+	if state in [State.EXPLORING, State.FISHING, State.SELLING] and event.is_action_pressed(&"shop") \
+			and not _aquapedia.visible:
 		_econ.toggle_shop()
+		get_viewport().set_input_as_handled()
+	elif state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"collection") and not _aquapedia.visible:
+		_open_aquapedia()
 		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _aquapedia.visible:
+		return
 	match state:
 		State.ENTERING:
 			# Un clic ou une touche passe la mise en scène.
@@ -344,7 +355,7 @@ func _setup_fishing() -> void:
 	_fishing.line = fishing_line
 	_fishing.zone = zone
 	_fishing.species = POND_FISH
-	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse()
+	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
@@ -531,6 +542,25 @@ func _close_sell() -> void:
 	_econ.set_mode("explore")
 
 
+## Aquapédia : en balade, le pêcheur s'arrête ; en pêche, la ligne attend (les clics ne lancent pas).
+func _open_aquapedia() -> void:
+	_econ.set_shop_open(false)
+	if state == State.EXPLORING:
+		_player.active = false
+		_hud.show_prompt("")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if state == State.FISHING and _spot != null:
+		_aquapedia.open(_spot.zone, _spot.weights, _spot.display_name)
+	else:
+		_aquapedia.open(&"etang")
+
+
+func _on_aquapedia_closed() -> void:
+	if state == State.EXPLORING:
+		_player.active = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 ## Boutique ouverte pendant la balade : la souris se libère, on peut toujours marcher au clavier.
 func _on_shop_toggled(open: bool) -> void:
 	_hud.right_inset = _econ.right_inset()
@@ -627,6 +657,19 @@ func _run_debug(delta: float) -> void:
 	_time += delta
 	while not _auto.is_empty() and _time >= float(_auto[0][0]):
 		var action: String = _auto.pop_front()[1]
+		# forcer_<rang> et mutation_<id> : imposent le prochain tirage (débogage).
+		if action.begins_with("forcer_"):
+			EconomyManager.forced_rarity = StringName(action.trim_prefix("forcer_"))
+			continue
+		if action.begins_with("mutation_"):
+			EconomyManager.forced_mutation = StringName(action.trim_prefix("mutation_"))
+			continue
+		if action.begins_with("prises_"):
+			# Simule n prises (collection, pitié) sans animation.
+			for i in int(action.trim_prefix("prises_")):
+				var f: FishData = EconomyManager.draw_fish(&"etang", {}, false, _debug_rng)
+				EconomyManager.register_catch(f, f.size_min_cm, 0.1, false, 0, 1.0, [])
+			continue
 		match action:
 			"entrer":
 				_start_game(false)
@@ -644,6 +687,16 @@ func _run_debug(delta: float) -> void:
 				_econ.toggle_shop()
 			"or":
 				EconomyManager.debug_add_gold(500.0)
+			"viderbourriche":
+				EconomyManager.sell(GameState.creel.duplicate())
+			"aquapedia":
+				if _aquapedia.visible:
+					_aquapedia.close_panel()
+				else:
+					_open_aquapedia()
+			"normal":
+				EconomyManager.forced_rarity = &""
+				EconomyManager.forced_mutation = &""
 			"acheter":
 				EconomyManager.buy(&"canne", 1)
 			"sauver":

@@ -1,0 +1,98 @@
+class_name FishIcon
+extends Control
+## Portrait 2D d'une espèce, dessiné à partir de sa FishData (mêmes proportions et couleurs que le modèle 3D).
+## Non découverte : simple silhouette.
+
+var data: FishData
+var discovered: bool = true
+var muts: Array = []
+
+
+func _init(fish: FishData = null, is_discovered: bool = true) -> void:
+	data = fish
+	discovered = is_discovered
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = Vector2(150.0, 70.0)
+
+
+func _draw() -> void:
+	if data == null:
+		return
+	var d: FishData = Mutations.looks(data, muts)
+	var pal: Palette = Palette.get_default()
+	var silhouette := Color(pal.text, 0.22)
+	# Le poisson tient dans la boîte, queue à gauche, museau à droite.
+	var tail_w: float = 0.2
+	var aspect: float = clampf(d.height_ratio, 0.14, 0.5)
+	var body_len: float = minf(size.x * (1.0 - tail_w) * 0.98, size.y / aspect * 0.8)
+	var H: float = body_len * aspect
+	var x0: float = (size.x - body_len * (1.0 + tail_w)) * 0.5 + body_len * tail_w
+	var cy: float = size.y * 0.52
+	var n: int = 18
+	var top := PackedVector2Array()
+	var bottom := PackedVector2Array()
+	for i in n + 1:
+		var t: float = float(i) / float(n)
+		var f: float = FishMeshBuilder.radius_at(t, d.head_bluntness)
+		var x: float = x0 + t * body_len
+		top.append(Vector2(x, cy - H * 0.5 * f))
+		bottom.append(Vector2(x, cy + H * 0.5 * f * 1.06))
+	# Nageoire caudale.
+	var fork: float = d.tail_fork
+	var tx: float = x0 + body_len * 0.02
+	var tail := PackedVector2Array([
+		Vector2(tx + body_len * 0.04, cy), Vector2(x0 - body_len * tail_w, cy - H * 0.62),
+		Vector2(x0 - body_len * tail_w * (1.0 - fork * 0.75), cy), Vector2(x0 - body_len * tail_w, cy + H * 0.62)])
+	# Nageoire dorsale.
+	var dp: float = d.dorsal_position
+	var ds: float = d.dorsal_size
+	var dx: float = x0 + body_len * dp
+	var dy: float = cy - H * 0.5 * FishMeshBuilder.radius_at(dp, d.head_bluntness)
+	var dorsal := PackedVector2Array([
+		Vector2(dx - body_len * 0.14 * ds, dy + 2.0), Vector2(dx - body_len * 0.04, dy - H * 0.42 * ds),
+		Vector2(dx + body_len * 0.1 * ds, dy + 2.0)])
+	var outline: Color = Color(pal.text, 0.35) if discovered else Color(0, 0, 0, 0)
+	draw_colored_polygon(tail, d.color_fin if discovered else silhouette)
+	draw_colored_polygon(dorsal, d.color_fin if discovered else silhouette)
+	var body := PackedVector2Array(top)
+	for i in range(bottom.size() - 1, -1, -1):
+		body.append(bottom[i])
+	if not discovered:
+		draw_colored_polygon(body, silhouette)
+		return
+	draw_colored_polygon(body, d.color_side)
+	# Dos et ventre en bandes, comme le modèle.
+	var back := PackedVector2Array()
+	var belly := PackedVector2Array()
+	for i in n + 1:
+		back.append(top[i])
+		belly.append(bottom[i])
+	for i in range(n, -1, -1):
+		var mid: float = (top[i].y + bottom[i].y) * 0.5
+		back.append(Vector2(top[i].x, lerpf(top[i].y, mid, 0.55)))
+		belly.append(Vector2(bottom[i].x, lerpf(bottom[i].y, mid, 0.5)))
+	draw_colored_polygon(back, d.color_back)
+	draw_colored_polygon(belly, d.color_belly)
+	match d.pattern:
+		FishData.Pattern.STRIPES:
+			for k in range(2, 8):
+				if k % 2 == 0:
+					var t: float = float(k) / 9.0
+					var x: float = x0 + t * body_len
+					var f: float = FishMeshBuilder.radius_at(t, d.head_bluntness)
+					draw_line(Vector2(x, cy - H * 0.5 * f), Vector2(x, cy + H * 0.15 * f), d.color_pattern, body_len * 0.05)
+		FishData.Pattern.SPOTS:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash(d.id)
+			for k in 14:
+				var t: float = rng.randf_range(0.15, 0.82)
+				var f: float = FishMeshBuilder.radius_at(t, d.head_bluntness)
+				var p := Vector2(x0 + t * body_len, cy + rng.randf_range(-0.42, 0.1) * H * f)
+				draw_circle(p, body_len * 0.022, d.color_pattern)
+	draw_polyline(body + PackedVector2Array([body[0]]), outline, 1.5, true)
+	# Œil.
+	var et: float = 0.86
+	var ef: float = FishMeshBuilder.radius_at(et, d.head_bluntness)
+	var eye := Vector2(x0 + et * body_len, cy - H * 0.14 * ef)
+	draw_circle(eye, maxf(body_len * 0.035, 2.5), pal.panel)
+	draw_circle(eye + Vector2(body_len * 0.006, 0.0), maxf(body_len * 0.02, 1.5), pal.text)

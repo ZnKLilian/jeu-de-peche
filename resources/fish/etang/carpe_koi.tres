@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"carpe_koi"
+display_name = "Carpe koï"
+rarity = &"legendaire"
+zone = &"etang"
+base_value = 6.0
+fight_duration = 8.0
+fight_jerkiness = 0.45
+size_min_cm = 45.0
+size_max_cm = 90.0
+weight_factor = 15
+length = 0.7
+height_ratio = 0.3
+width_ratio = 0.16
+head_bluntness = 0.65
+tail_fork = 0.45
+dorsal_size = 0.8
+dorsal_position = 0.45
+pattern = 2
+color_back = Color(0.96, 0.94, 0.9, 1)
+color_side = Color(0.97, 0.95, 0.92, 1)
+color_belly = Color(0.98, 0.97, 0.95, 1)
+color_fin = Color(0.95, 0.9, 0.86, 1)
+color_pattern = Color(0.92, 0.42, 0.18, 1)

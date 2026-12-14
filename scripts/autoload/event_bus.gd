@@ -20,6 +20,10 @@ signal objective_completed(text: String, reward: BigNumber)
 ## Le joueur s'est installé à un spot de pêche.
 signal spot_joined(spot_name: String)
 ## La partie vient d'être chargée ou réinitialisée.
+## Une espèce passe un rang de collection (1 = Bronze … 4 = Diamant).
+signal collection_rank_up(fish: FishData, rank: int)
+## Les compteurs de pitié ont changé.
+signal pity_changed
 signal game_loaded
 ## Une sauvegarde vient d'être écrite.
 signal game_saved

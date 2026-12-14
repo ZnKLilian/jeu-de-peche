@@ -150,7 +150,7 @@ func _compute_spots() -> void:
 	dock.approach = fisher_transform.origin + dir3 * 1.4
 	dock.cast_min = 6.0
 	dock.cast_max = 17.0
-	dock.weights = {&"gardon": 60.0, &"perche": 30.0, &"brochet": 10.0}
+	dock.weights = {&"gardon": 1.5, &"ablette": 1.5, &"carpe_koi": 1.0}
 	spots.append(dock)
 	_signs.append(Transform3D(Basis.looking_at(dir3, Vector3.UP), root3 + side3 * 1.5 + dir3 * 0.6))
 
@@ -169,7 +169,7 @@ func _compute_spots() -> void:
 	rock.approach = Vector3(land.x, maxf(ground_height(land), 0.0), land.y)
 	rock.cast_min = 5.0
 	rock.cast_max = 15.0
-	rock.weights = {&"gardon": 45.0, &"perche": 45.0, &"brochet": 10.0}
+	rock.weights = {&"perche": 2.5, &"goujon": 2.0, &"sandre": 2.5, &"silure": 2.0}
 	spots.append(rock)
 	_insert(_placed, center, 4.0)  # rive dégagée autour du rocher : rien ne masque la vue de pêche
 	_insert(_obstacles, center, 1.15)
@@ -193,7 +193,7 @@ func _compute_spots() -> void:
 	pier.approach = pend3 + pdir3 * 1.4
 	pier.cast_min = 5.0
 	pier.cast_max = 14.0
-	pier.weights = {&"gardon": 40.0, &"perche": 25.0, &"brochet": 35.0}
+	pier.weights = {&"rotengle": 2.0, &"tanche": 2.5, &"brochet": 2.5, &"carpe_miroir": 2.0}
 	spots.append(pier)
 	var psign: Vector2 = proot + pside * 1.4 + pdir * 0.6
 	_signs.append(Transform3D(Basis.looking_at(pdir3, Vector3.UP), ground_point(psign)))

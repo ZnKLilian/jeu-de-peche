@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"silure"
+display_name = "Silure"
+rarity = &"epique"
+zone = &"etang"
+base_value = 6.0
+fight_duration = 10.0
+fight_jerkiness = 0.6
+size_min_cm = 80.0
+size_max_cm = 200.0
+weight_factor = 7
+length = 1.3
+height_ratio = 0.16
+width_ratio = 0.16
+head_bluntness = 0.95
+tail_fork = 0.05
+dorsal_size = 0.2
+dorsal_position = 0.6
+pattern = 2
+color_back = Color(0.2, 0.22, 0.22, 1)
+color_side = Color(0.36, 0.38, 0.36, 1)
+color_belly = Color(0.78, 0.78, 0.72, 1)
+color_fin = Color(0.26, 0.28, 0.27, 1)
+color_pattern = Color(0.5, 0.52, 0.48, 1)

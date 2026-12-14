@@ -458,30 +458,44 @@ func _land() -> void:
 	combo += 1
 	combo_changed.emit(combo, combo_multiplier())
 	var u: float = pow(_rng.randf(), 1.7)
+	var muts: Array[StringName] = [] if _first else EconomyManager.roll_mutations(_rng)
 	var cm: float = lerpf(_fish.size_min_cm, _fish.size_max_cm, u)
+	if &"geant" in muts:
+		cm *= Mutations.GIANT_SIZE
 	var kg: float = _fish.weight_factor * pow(cm / 100.0, 3.0)
 	var previous: float = GameState.records.get(_fish.id, 0.0)
 	var first_of_species: bool = previous <= 0.0
 	var record: bool = not first_of_species and cm > previous
-	if cm > previous:
-		GameState.records[_fish.id] = cm
-	var value: BigNumber = EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier())
-	var entry: Dictionary = EconomyManager.register_catch(_fish, cm, kg, _perfect, combo, combo_multiplier())
+	var value: BigNumber = EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier(), muts)
+	var rank_before: int = EconomyManager.collection_rank(_fish)
+	var entry: Dictionary = EconomyManager.register_catch(_fish, cm, kg, _perfect, combo, combo_multiplier(), muts)
+	var rank_after: int = EconomyManager.collection_rank(_fish)
 	_reveal_info = {
 		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
 		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
-		"value": value, "stored": not entry.is_empty(),
+		"value": value, "stored": not entry.is_empty(), "mutations": muts,
+		"rank_up": rank_after if rank_after > rank_before else 0,
 		"creel": GameState.creel.size(), "capacity": EconomyManager.creel_capacity(),
 	}
 	_first = false
 	# Le poisson jaillit de l'eau là où se trouve le bouchon.
 	_reveal_from = Vector3(bobber.global_position.x, -0.2, bobber.global_position.z)
 	_reveal = MeshInstance3D.new()
-	_reveal.mesh = _fish_mesh(_fish)
+	_reveal.mesh = _fish_mesh(_fish, muts)
+	_reveal.material_override = Mutations.material(muts)
 	get_parent().add_child(_reveal)
 	_reveal.global_position = _reveal_from
 	var rare: bool = Rarities.rank(_fish.rarity) >= Rarities.rank(&"rare")
-	_reveal_hold = 1.5 if rare else 0.8
+	_reveal_hold = float(REVEAL_HOLD.get(_fish.rarity, 0.8)) + (0.6 if not muts.is_empty() else 0.0)
+	if rare or not muts.is_empty():
+		# Halo doux de la couleur du rang (ou de la mutation) autour du poisson présenté.
+		var halo := OmniLight3D.new()
+		halo.light_color = Mutations.color(muts[0]) if not muts.is_empty() else Rarities.color(_fish.rarity)
+		halo.light_energy = 0.45 + 0.2 * float(Rarities.rank(_fish.rarity) - 2)
+		halo.omni_range = 1.6
+		halo.shadow_enabled = false
+		halo.position = Vector3(0.0, 0.0, 0.6)
+		_reveal.add_child(halo)
 	Splash.spawn(get_parent(), bobber.global_position, 1.0 if rare else 0.7)
 	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 1.4)
 	AudioManager.play(&"eclabousse")
@@ -517,8 +531,9 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 		if u >= 0.9 and not _announced:
 			_announced = true
 			caught.emit(info)
-			var rare: bool = Rarities.rank(_fish.rarity) >= Rarities.rank(&"rare")
-			AudioManager.play(&"prise_rare" if rare else &"prise")
+			var rank: int = Rarities.rank(_fish.rarity)
+			AudioManager.play(&"prise_legendaire" if rank >= Rarities.rank(&"legendaire") else &"prise_epique"
+				if rank >= Rarities.rank(&"epique") else &"prise_rare" if rank >= Rarities.rank(&"rare") else &"prise")
 			if info["record"]:
 				AudioManager.play(&"record", -3.0, 0.0)
 		return
@@ -561,31 +576,26 @@ func _green_width() -> float:
 	return minf(GREEN_WIDTH * (1.0 + EconomyManager.line_bonus()), 0.8)
 
 
+## Rang tiré selon la table des raretés (Chance, pitié), puis espèce selon les affinités du spot.
+## La toute première prise est un gardon.
 func _choose_fish() -> FishData:
-	if _first:
-		for f: FishData in species:
-			if f.rarity == &"commun":
-				return f
-	var total: float = 0.0
-	var weights: Array[float] = []
-	for f: FishData in species:
-		var w: float = float(_spot.weights.get(f.id, 0.0))
-		if _lucky and f.rarity != &"commun":
-			w *= 1.0 + LUCKY_BONUS
-		weights.append(w)
-		total += w
-	var r: float = _rng.randf() * total
-	for i in species.size():
-		r -= weights[i]
-		if r <= 0.0:
-			return species[i]
-	return species[0]
+	if _first and EconomyManager.species.has(&"gardon"):
+		return EconomyManager.species[&"gardon"]
+	return EconomyManager.draw_fish(_spot.zone, _spot.weights, _lucky, _rng)
 
 
-func _fish_mesh(f: FishData) -> ArrayMesh:
-	if not _meshes.has(f.id):
-		_meshes[f.id] = FishMeshBuilder.build(f, hash(f.id))
-	return _meshes[f.id]
+func _fish_mesh(f: FishData, muts: Array = []) -> ArrayMesh:
+	var key: String = "%s|%s" % [f.id, ",".join(muts.filter(func(m: Variant) -> bool: return m != &"geant"))]
+	if not _meshes.has(key):
+		_meshes[key] = FishMeshBuilder.build(Mutations.looks(f, muts), hash(f.id))
+	return _meshes[key]
+
+
+## Durée de présentation selon la rareté (cahier des charges, mise en scène complète à l'étape 7).
+const REVEAL_HOLD := {
+	&"commun": 0.8, &"peu_commun": 0.8, &"rare": 1.5, &"epique": 2.0, &"legendaire": 3.0,
+	&"mythique": 4.0, &"ancestral": 4.5, &"celeste": 5.0, &"primordial": 6.0, &"secret": 8.0,
+}
 
 
 ## Échelle du modèle pour une longueur réelle donnée.

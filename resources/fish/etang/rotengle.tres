@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"rotengle"
+display_name = "Rotengle"
+rarity = &"commun"
+zone = &"etang"
+base_value = 5.0
+fight_duration = 3.0
+fight_jerkiness = 0.3
+size_min_cm = 12.0
+size_max_cm = 30.0
+weight_factor = 14
+length = 0.42
+height_ratio = 0.36
+width_ratio = 0.13
+head_bluntness = 0.5
+tail_fork = 0.65
+dorsal_size = 0.55
+dorsal_position = 0.42
+pattern = 0
+color_back = Color(0.38, 0.45, 0.32, 1)
+color_side = Color(0.85, 0.75, 0.45, 1)
+color_belly = Color(0.96, 0.92, 0.8, 1)
+color_fin = Color(0.86, 0.32, 0.25, 1)
+color_pattern = Color(0.6, 0.55, 0.4, 1)

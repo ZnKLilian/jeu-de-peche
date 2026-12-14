@@ -67,6 +67,8 @@ var _shop_rows: Dictionary = {}  # id → { button, name, effect, next }
 var _mode_buttons: Array[Button] = []
 var _buy_mode: int = 1
 var _toast: Label
+var _pity: PanelContainer
+var _pity_rows: Dictionary = {}  # rang → { row, label, bar }
 var _toast_panel: PanelContainer
 var _toast_queue: Array[Array] = []
 var _toast_busy: bool = false
@@ -81,6 +83,7 @@ func _ready() -> void:
 	_build_top()
 	_build_objectives()
 	_build_shop()
+	_build_pity()
 	_toast_panel = PanelContainer.new()
 	_toast_panel.add_theme_stylebox_override("panel", UITheme.box(_pal.panel, 20, 0.18, 14))
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,6 +99,8 @@ func _ready() -> void:
 	EventBus.objective_completed.connect(_on_objective_completed)
 	EventBus.fish_released.connect(func(_f: FishData) -> void: _refresh_creel(true))
 	EventBus.game_loaded.connect(refresh)
+	EventBus.pity_changed.connect(_refresh_pity)
+	EventBus.collection_rank_up.connect(_on_rank_up)
 	set_mode("hidden")
 
 
@@ -115,6 +120,7 @@ func set_mode(mode: String) -> void:
 	var on: bool = mode != "hidden"
 	_top.visible = on
 	_objectives.visible = on
+	_pity.visible = on and mode != "selling"
 	_shop_tab.visible = on and not _shop_open
 	if not on and _shop_open:
 		set_shop_open(false)
@@ -127,6 +133,7 @@ func refresh() -> void:
 	_refresh_creel(false)
 	_refresh_objectives()
 	_refresh_shop()
+	_refresh_pity()
 
 
 func is_shop_open() -> bool:
@@ -244,7 +251,7 @@ func _refresh_shop() -> void:
 			effect_l.text = u.describe(lvl + n)
 		var next_m: int = 0
 		for m: int in UpgradeData.MILESTONES:
-			if m > lvl:
+			if u.has_milestones and m > lvl:
 				next_m = m
 				break
 		(row["next"] as Label).text = "Effet doublé au niveau %d" % next_m if next_m > 0 else ""
@@ -269,6 +276,31 @@ func _on_upgrade_bought(id: StringName, level: int, milestone: bool) -> void:
 		celebrate("%s niveau %d : effet doublé !" % [u.display_name, level], Rarities.color(&"legendaire").darkened(0.2))
 	else:
 		AudioManager.play(&"achat", -2.0)
+
+
+func _on_rank_up(fish: FishData, rank: int) -> void:
+	if rank < 2:
+		return  # le premier rang (Bronze) est annoncé par « Nouvelle espèce » sur la carte de prise
+	AudioManager.play(&"collection", -3.0, 0.0)
+	celebrate("Aquapédia : %s passe %s" % [fish.display_name, CatchTable.RANK_NAMES[rank]],
+		CatchTable.RANK_COLORS[rank].darkened(0.35))
+
+
+func _refresh_pity() -> void:
+	for r: StringName in _pity_rows:
+		var row: Dictionary = _pity_rows[r]
+		var unlocked: bool = EconomyManager.is_rank_unlocked(r)
+		(row["row"] as Control).visible = unlocked
+		if not unlocked:
+			continue
+		var n: int = int(GameState.pity.get(r, 0))
+		var limit: int = int(CatchTable.PITY[r])
+		var left: int = maxi(limit - n, 1)
+		(row["label"] as Label).text = "%s %s garanti dans %s" % [Rarities.symbol(r), Rarities.display_name(r),
+			"%d prise%s" % [left, "s" if left > 1 else ""] if left > 1 else "la prochaine prise !"]
+		var bar: FillBar = row["bar"]
+		bar.value = float(n) / float(limit)
+		bar.queue_redraw()
 
 
 func _on_objective_completed(text: String, reward: BigNumber) -> void:
@@ -377,6 +409,34 @@ func _build_objectives() -> void:
 		var progress := UITheme.make_label("", 15, 0.6)
 		line.add_child(progress)
 		_objective_rows.append({"text": text, "progress": progress, "reward": reward, "bar": bar})
+
+
+## Jauges de pitié, en bas à droite (loin du bouchon).
+func _build_pity() -> void:
+	_pity = PanelContainer.new()
+	_pity.add_theme_stylebox_override("panel", UITheme.box(Color(_pal.panel, 0.92), 18, 0.12, 12))
+	_pity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pity.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_pity.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_pity.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# Au-dessus du rappel des commandes, dans le coin inférieur droit.
+	_pity.position += Vector2(-28.0, -104.0)
+	add_child(_pity)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_pity.add_child(box)
+	for r: StringName in [&"legendaire", &"mythique", &"ancestral"]:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		box.add_child(row)
+		var l := UITheme.make_label("", 16, 0.75)
+		row.add_child(l)
+		var bar := FillBar.new()
+		bar.custom_minimum_size = Vector2(250.0, 7.0)
+		bar.color = Rarities.color(r)
+		bar.back = Color(_pal.text, 0.08)
+		row.add_child(bar)
+		_pity_rows[r] = {"row": row, "label": l, "bar": bar}
 
 
 func _build_shop() -> void:

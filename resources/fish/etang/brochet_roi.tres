@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"brochet_roi"
+display_name = "Brochet roi"
+rarity = &"mythique"
+zone = &"etang"
+base_value = 6.0
+fight_duration = 11.0
+fight_jerkiness = 0.9
+size_min_cm = 100.0
+size_max_cm = 150.0
+weight_factor = 6.5
+length = 1.2
+height_ratio = 0.2
+width_ratio = 0.11
+head_bluntness = 0.08
+tail_fork = 0.4
+dorsal_size = 0.75
+dorsal_position = 0.26
+pattern = 2
+color_back = Color(0.12, 0.3, 0.26, 1)
+color_side = Color(0.22, 0.5, 0.4, 1)
+color_belly = Color(0.86, 0.88, 0.7, 1)
+color_fin = Color(0.8, 0.6, 0.25, 1)
+color_pattern = Color(0.95, 0.8, 0.35, 1)

@@ -240,6 +240,14 @@ func show_catch(info: Dictionary) -> void:
 		top.add_child(_chip("Nouvelle espèce !", _pal.accent, _pal.panel))
 	elif info["record"]:
 		top.add_child(_chip("Record !", Rarities.color(&"legendaire"), _pal.text))
+	var muts: Array = info.get("mutations", [])
+	if not muts.is_empty():
+		var mrow := HBoxContainer.new()
+		mrow.add_theme_constant_override("separation", 8)
+		box.add_child(mrow)
+		for m: Variant in muts:
+			mrow.add_child(_chip("%s  ×%s" % [Mutations.display_name(m), fr(Mutations.multiplier_of(m), 0)],
+				Mutations.color(m), _pal.text))
 	var name_l := UITheme.make_label(fish.display_name, 46)
 	box.add_child(name_l)
 	box.add_child(UITheme.make_label("%s cm   ·   %s" % [fr(info["length_cm"], 1), weight_text(info["weight_kg"])], 28, 0.8))
@@ -252,6 +260,10 @@ func show_catch(info: Dictionary) -> void:
 		tags.add_child(_chip("Lancer parfait", Color(Rarities.color(&"legendaire"), 0.3), _pal.text))
 	if int(info["combo"]) > 1:
 		tags.add_child(_chip("Combo ×%s" % fr(info["combo_multiplier"], 2), Color(_pal.accent, 0.25), _pal.text))
+	var rank_up: int = int(info.get("rank_up", 0))
+	if rank_up > 1:
+		box.add_child(_chip("Aquapédia : rang %s !" % CatchTable.RANK_NAMES[rank_up],
+			CatchTable.RANK_COLORS[rank_up], _pal.text))
 	if info.has("value"):
 		var gold: Color = Rarities.color(&"legendaire")
 		if info.get("stored", true):

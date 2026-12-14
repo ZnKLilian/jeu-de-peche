@@ -19,7 +19,7 @@ func _ready() -> void:
 
 
 func show_hint(duration: float = 10.0) -> void:
-	show_custom("%s : se déplacer    Maj : courir    Souris : regarder    V : vue 1re / 3e personne    %s : pêcher    %s : inspecter la canne    Tab : améliorations    Échap : pause" \
+	show_custom("%s : se déplacer    Maj : courir    Souris : regarder    V : vue 1re / 3e personne    %s : pêcher    %s : inspecter la canne    Tab : améliorations    C : Aquapédia    Échap : pause" \
 		% [InputSetup.movement_label(), InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_F)], duration)
 
 

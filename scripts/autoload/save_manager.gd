@@ -87,7 +87,14 @@ func parse(text: String) -> Dictionary:
 ## Met à niveau une sauvegarde d'une version antérieure (une étape par version).
 func migrate(data: Dictionary) -> Dictionary:
 	var v: int = int(data.get("version", 1))
-	# Version 1 : format actuel. Les versions futures ajouteront ici leurs conversions.
+	if v < 2:
+		# Version 2 : pitié, prestiges et mutations des prises (rien de tout ça n'existait avant).
+		data["pity"] = {"legendaire": 0, "mythique": 0, "ancestral": 0}
+		data["prestige_count"] = 0
+		for f: Variant in data.get("creel", []):
+			if f is Dictionary:
+				(f as Dictionary)["mut"] = []
+		v = 2
 	data["version"] = maxi(v, GameState.VERSION)
 	return data
 
