@@ -74,3 +74,31 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 | `scripts/autoload/` | AudioManager (sons générés) |
 | `resources/` | palette centrale et données des poissons (.tres) |
 | `shaders/` | eau stylisée, balancement au vent |
+
+## Problèmes connus et pistes d'amélioration
+
+**À vérifier / risques**
+- Inspection en 1re personne : la canne peut traverser la caméra pendant le moulinet.
+- La canne déployée (~2 m) ne tient pas compte du décor (arbres, poteaux, ponton).
+- Possible « pas fantôme » après une téléportation (fondu, chargement).
+- Marche à 2,3 m/s peut paraître lente sur une grande carte : à juger en jeu.
+- Coût de l'anti-traversée à surveiller si d'autres personnages réutilisent le squelette.
+- Gestes d'attente actifs aussi en 1re personne (léger mouvement de caméra possible).
+- Exclure `captures/` de l'export.
+
+**Gameplay / confort**
+- Infobulle pour la touche F la première fois ; bandeau d'aide masquable.
+- Options : sensibilité souris, inversion Y, champ de vision, touches réassignables, mode daltonien.
+- Support manette et vibrations ; repères visuels pour jouer sans le son.
+- Ambiance sonore (oiseaux, vent, clapotis) et sons de pas synchronisés aux appuis.
+
+**Animation**
+- Doigts qui se ferment sur la canne, clignement des yeux, expressions.
+- Réactions de pêche (brandir la prise, hausser les épaules).
+- Mouvement secondaire du chapeau et du gilet ; posture en pente ; vrai pas de demi-tour.
+
+**Technique**
+- Découper `fisher.gd` (rig, locomotion, gestes, inspection).
+- Transformer les scénarios `--auto` en tests de non-régression.
+- Exposer les réglages avec `@export` ; niveaux de détail et options graphiques.
+- Remplacer à terme les sons générés par de vrais fichiers audio.
