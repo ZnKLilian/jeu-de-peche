@@ -16,23 +16,30 @@ class GaugeBar:
 	func _draw() -> void:
 		var pal: Palette = Palette.get_default()
 		var h: float = size.y
-		_round(Rect2(Vector2.ZERO, size), Color(pal.text, 0.14))
+		_round(Rect2(Vector2.ZERO, size), UITheme.paper3())
 		match mode:
 			0:
-				_round(Rect2(Vector2(size.x * 0.9, 0.0), Vector2(size.x * 0.1, h)), Color(Rarities.color(&"legendaire"), 0.55))
+				_round(Rect2(Vector2(size.x * 0.9, 0.0), Vector2(size.x * 0.1, h)), Color(UITheme.gold(), 0.45))
 				_round(Rect2(Vector2.ZERO, Vector2(maxf(h, size.x * value), h)),
-					Rarities.color(&"legendaire") if value >= 0.9 else pal.accent)
+					UITheme.gold() if value >= 0.9 else UITheme.coral())
+				# Repères tous les 10 %.
+				for i in range(1, 10):
+					var tx: float = size.x * float(i) / 10.0
+					draw_line(Vector2(tx, h * 0.3), Vector2(tx, h * 0.7), Color(1, 1, 1, 0.35), 2.0)
 			1:
 				var red := Color(pal.accent.darkened(0.1), 0.45 + 0.4 * danger * (0.5 + 0.5 * sin(pulse * 20.0)))
 				_round(Rect2(Vector2(size.x * 0.92, 0.0), Vector2(size.x * 0.08, h)), red)
 				var z0: float = clampf(zone_center - zone_width * 0.5, 0.0, 1.0) * size.x
 				var z1: float = clampf(zone_center + zone_width * 0.5, 0.0, 1.0) * size.x
-				_round(Rect2(Vector2(z0, 0.0), Vector2(z1 - z0, h)), pal.grass.lightened(0.15))
+				_round(Rect2(Vector2(z0, 0.0), Vector2(z1 - z0, h)), UITheme.leaf().lightened(0.25))
 				var x: float = clampf(value, 0.0, 1.0) * size.x
-				draw_rect(Rect2(Vector2(x - 3.0, -6.0), Vector2(6.0, h + 12.0)), pal.text)
-				draw_circle(Vector2(x, -8.0), 7.0, pal.text)
+				var in_zone: bool = x >= z0 and x <= z1
+				var needle: Color = UITheme.ink() if in_zone else UITheme.coral().darkened(0.15)
+				_round(Rect2(Vector2(x - 4.0, -7.0), Vector2(8.0, h + 14.0)), needle)
+				draw_circle(Vector2(x, -9.0), 8.0, needle)
+				draw_circle(Vector2(x, -9.0), 3.2, UITheme.paper())
 			2:
-				_round(Rect2(Vector2.ZERO, Vector2(maxf(h, size.x * value), h)), pal.water_shallow.darkened(0.15))
+				_round(Rect2(Vector2.ZERO, Vector2(maxf(h, size.x * value), h)), UITheme.teal())
 				# Petit poisson qui avance vers la droite (vers le pêcheur).
 				var c := Vector2(clampf(size.x * value, 14.0, size.x - 14.0), h * 0.5)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(10, 0), c + Vector2(0, -6), c + Vector2(-8, 0), c + Vector2(0, 6)]), pal.panel)
@@ -41,8 +48,9 @@ class GaugeBar:
 	func _round(r: Rect2, col: Color) -> void:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = col
-		sb.set_corner_radius_all(int(size.y * 0.5))
+		sb.set_corner_radius_all(int(minf(r.size.x, r.size.y) * 0.5))
 		sb.corner_detail = 6
+		sb.anti_aliasing_size = 0.6
 		draw_style_box(sb, r)
 
 
@@ -51,13 +59,19 @@ var _prompt: PanelContainer
 var _prompt_label: Label
 var _gauge_panel: PanelContainer
 var _gauge_title: Label
+var _gauge_icon: UIIcon
+var _gauge_left: Label
+var _gauge_right: Label
+var _fight_labels: HBoxContainer
 var _power_bar: GaugeBar
 var _progress_bar: GaugeBar
 var _tension_bar: GaugeBar
 var _bang: Label
 var _combo: PanelContainer
 var _combo_label: Label
-var _toast: Label
+var _combo_sub: Label
+var _toast: PanelContainer
+var _toast_label: Label
 var _card: PanelContainer
 var _card_tween: Tween
 var _feedback_layer: Control
@@ -77,14 +91,18 @@ func _ready() -> void:
 	_build_gauges()
 	_build_combo()
 	_build_card()
-	_bang = _outlined_label("!", 84, _pal.accent)
+	_bang = _outlined_label("!", 92, UITheme.coral())
 	_bang.visible = false
 	_bang.pivot_offset = Vector2(20.0, 50.0)
 	add_child(_bang)
-	_toast = _outlined_label("", 40, _pal.text)
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.position.y = 40.0
+	_toast = PanelContainer.new()
+	var tsb: StyleBoxFlat = UITheme.hud_box(10.0, 999)
+	tsb.content_margin_left = 24
+	tsb.content_margin_right = 24
+	_toast.add_theme_stylebox_override("panel", tsb)
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_label = UITheme.make_label("", 26, 1.0, &"black")
+	_toast.add_child(_toast_label)
 	_toast.modulate.a = 0.0
 	add_child(_toast)
 	_feedback_layer = Control.new()
@@ -131,7 +149,9 @@ func show_prompt(text: String) -> void:
 
 
 func show_spot_title(text: String) -> void:
-	_toast.text = text
+	_toast_label.text = text
+	_toast.reset_size()
+	_toast.position = Vector2((get_viewport_rect().size.x - _toast.size.x) * 0.5, 96.0)
 	var tw := create_tween()
 	tw.tween_property(_toast, "modulate:a", 1.0, 0.25)
 	tw.tween_interval(1.8)
@@ -144,12 +164,15 @@ func set_power(power: float) -> void:
 	if power < 0.0:
 		_hide_gauges()
 		return
-	_show_gauges("Puissance du lancer")
+	_show_gauges("Puissance du lancer", &"rod")
 	if not _power_bar.visible:
 		_power_bar.visible = true
 		_progress_bar.visible = false
 		_tension_bar.visible = false
+		_fight_labels.visible = false
 		_gauge_panel.reset_size()
+	_gauge_right.text = "Lancer parfait !" if power >= 0.9 else "%d %%" % roundi(power * 100.0)
+	_gauge_right.add_theme_color_override("font_color", UITheme.gold_ink() if power >= 0.9 else UITheme.ink(0.55))
 	_power_bar.value = power
 	_power_bar.queue_redraw()
 
@@ -158,12 +181,15 @@ func set_fight(tension: float, zone_center: float, zone_width: float, progress: 
 	if progress <= 0.0 and tension <= 0.0:
 		_hide_gauges()
 		return
-	_show_gauges("Garde la tension dans le vert")
+	_show_gauges("Garde la tension dans le vert", &"fish")
 	if _power_bar.visible or not _tension_bar.visible:
 		_power_bar.visible = false
 		_progress_bar.visible = true
 		_tension_bar.visible = true
+		_fight_labels.visible = true
 		_gauge_panel.reset_size()
+	_gauge_right.text = "%d %%" % roundi(progress * 100.0)
+	_gauge_right.add_theme_color_override("font_color", UITheme.teal().darkened(0.1))
 	_tension_bar.value = tension
 	_tension_bar.zone_center = zone_center
 	_tension_bar.zone_width = zone_width
@@ -186,7 +212,8 @@ func set_combo(count: int, multiplier: float) -> void:
 			tw.tween_property(_combo, "modulate:a", 0.0, 0.25)
 			tw.tween_callback(func() -> void: _combo.visible = false)
 		return
-	_combo_label.text = "Combo  ×%s   ·   %d d'affilée" % [fr(multiplier, 2), count]
+	_combo_label.text = "×%s" % fr(multiplier, 2)
+	_combo_sub.text = "%d d'affilée" % count
 	_combo.visible = true
 	_combo.modulate.a = 1.0
 	_pop_in(_combo)
@@ -197,16 +224,16 @@ func show_feedback(text: String, kind: StringName, screen_pos: Vector2, on_scree
 	var col: Color = _pal.text
 	match kind:
 		&"perfect":
-			col = Rarities.color(&"legendaire").darkened(0.1)
+			col = UITheme.gold_ink()
 		&"good":
-			col = _pal.grass.darkened(0.35)
+			col = UITheme.leaf().darkened(0.2)
 		&"bad":
-			col = _pal.accent.darkened(0.2)
+			col = UITheme.coral().darkened(0.2)
 	# Le nouveau message remplace les précédents.
 	for old: Node in _feedback_layer.get_children():
 		var oc := old as Control
 		oc.create_tween().tween_property(oc, "modulate:a", 0.0, 0.12).finished.connect(oc.queue_free)
-	var l := _outlined_label(text, 40, col)
+	var l := _outlined_label(text, 42, col)
 	_feedback_layer.add_child(l)
 	var view: Vector2 = get_viewport_rect().size
 	var at: Vector2 = screen_pos if on_screen else view * Vector2(0.5, 0.4)
@@ -223,64 +250,101 @@ func show_feedback(text: String, kind: StringName, screen_pos: Vector2, on_scree
 	tw.tween_callback(l.queue_free)
 
 
-## Carte du poisson pêché : rareté, nom, taille, poids, record, Parfait et combo. Non bloquante.
+## Carte du poisson pêché : bandeau de rareté, nom, taille, poids, mutation, bonus, valeur. Non bloquante.
 func show_catch(info: Dictionary) -> void:
 	var fish: FishData = info["fish"]
 	for c: Node in _card.get_children():
 		c.queue_free()
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	_card.add_child(box)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	box.add_child(top)
-	top.add_child(_chip("%s  %s" % [Rarities.symbol(fish.rarity), Rarities.display_name(fish.rarity)],
-		Rarities.color(fish.rarity), _pal.panel))
+	var rcol: Color = Rarities.color(fish.rarity)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 0)
+	_card.add_child(outer)
+	# Bandeau de rareté.
+	var band := PanelContainer.new()
+	var bsb := UITheme.box(rcol, 0, 0.0, 12.0)
+	bsb.corner_radius_top_left = 24
+	bsb.corner_radius_top_right = 24
+	bsb.content_margin_left = 22
+	bsb.content_margin_right = 18
+	band.add_theme_stylebox_override("panel", bsb)
+	outer.add_child(band)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 8)
+	band.add_child(brow)
+	brow.add_child(UIIcon.rarity(fish.rarity, 22, Color.WHITE))
+	var rname := UITheme.eyebrow(Rarities.display_name(fish.rarity), Color.WHITE, 15)
+	rname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brow.add_child(rname)
 	if info["first"]:
-		top.add_child(_chip("Nouvelle espèce !", _pal.accent, _pal.panel))
+		brow.add_child(UITheme.pill("NOUVELLE ESPÈCE", Color.WHITE, rcol.darkened(0.35), 12, &"eyebrow"))
 	elif info["record"]:
-		top.add_child(_chip("Record !", Rarities.color(&"legendaire"), _pal.text))
+		brow.add_child(UITheme.icon_pill(&"trophy", "Record", Color.WHITE, rcol.darkened(0.35), 13))
+	# Corps.
+	var body := MarginContainer.new()
+	for side: String in ["margin_left", "margin_right"]:
+		body.add_theme_constant_override(side, 24)
+	body.add_theme_constant_override("margin_top", 14)
+	body.add_theme_constant_override("margin_bottom", 20)
+	outer.add_child(body)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	body.add_child(box)
 	var muts: Array = info.get("mutations", [])
 	if not muts.is_empty():
 		var mrow := HBoxContainer.new()
-		mrow.add_theme_constant_override("separation", 8)
+		mrow.add_theme_constant_override("separation", 6)
 		box.add_child(mrow)
 		for m: Variant in muts:
-			mrow.add_child(_chip("%s  ×%s" % [Mutations.display_name(m), fr(Mutations.multiplier_of(m), 0)],
-				Mutations.color(m), _pal.text))
-	var name_l := UITheme.make_label(fish.display_name, 46)
-	box.add_child(name_l)
-	box.add_child(UITheme.make_label("%s cm   ·   %s" % [fr(info["length_cm"], 1), weight_text(info["weight_kg"])], 28, 0.8))
-	var tags := HBoxContainer.new()
-	tags.add_theme_constant_override("separation", 8)
-	box.add_child(tags)
+			mrow.add_child(UITheme.icon_pill(&"sparkle", "%s  ×%s" % [Mutations.display_name(m), fr(Mutations.multiplier_of(m), 0)],
+				Mutations.color(m), UITheme.ink(), 14))
+	box.add_child(UITheme.title(fish.display_name, 42))
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 18)
+	box.add_child(stats)
+	stats.add_child(_stat(&"ruler", "%s cm" % fr(info["length_cm"], 1)))
+	stats.add_child(_stat(&"weight", weight_text(info["weight_kg"])))
+	var tags := HFlowContainer.new()
+	tags.add_theme_constant_override("h_separation", 6)
+	tags.add_theme_constant_override("v_separation", 6)
+	var gold_soft := Color(UITheme.gold(), 0.25)
 	if info["perfect"]:
-		tags.add_child(_chip("Parfait  +25 %", Color(Rarities.color(&"legendaire"), 0.3), _pal.text))
+		tags.add_child(UITheme.icon_pill(&"hook", "Parfait +25 %", gold_soft, UITheme.gold_ink().darkened(0.2), 14))
 	if info["lucky"]:
-		tags.add_child(_chip("Lancer parfait", Color(Rarities.color(&"legendaire"), 0.3), _pal.text))
+		tags.add_child(UITheme.icon_pill(&"clover", "Lancer parfait", Color(UITheme.leaf(), 0.18), UITheme.leaf().darkened(0.3), 14))
 	if int(info["combo"]) > 1:
-		tags.add_child(_chip("Combo ×%s" % fr(info["combo_multiplier"], 2), Color(_pal.accent, 0.25), _pal.text))
+		tags.add_child(UITheme.icon_pill(&"flame", "Combo ×%s" % fr(info["combo_multiplier"], 2), Color(UITheme.coral(), 0.18),
+			UITheme.coral().darkened(0.3), 14))
 	var rank_up: int = int(info.get("rank_up", 0))
 	if rank_up > 1:
-		box.add_child(_chip("Aquapédia : rang %s !" % CatchTable.RANK_NAMES[rank_up],
-			CatchTable.RANK_COLORS[rank_up], _pal.text))
+		tags.add_child(UITheme.icon_pill(&"medal", "Aquapédia : %s" % CatchTable.RANK_NAMES[rank_up],
+			Color(CatchTable.RANK_COLORS[rank_up], 0.3), UITheme.ink(), 14))
+	if tags.get_child_count() > 0:
+		box.add_child(tags)
 	if info.has("value"):
-		var gold: Color = Rarities.color(&"legendaire")
+		box.add_child(UITheme.divider())
 		if info.get("stored", true):
 			var value_row := HBoxContainer.new()
-			value_row.add_theme_constant_override("separation", 10)
+			value_row.add_theme_constant_override("separation", 8)
 			box.add_child(value_row)
-			var v := UITheme.make_label("+%s pièces" % (info["value"] as BigNumber).format(), 30)
-			v.add_theme_color_override("font_color", gold.darkened(0.3))
+			value_row.add_child(UIIcon.make(&"coin", 30))
+			var v := UITheme.make_label("+%s" % (info["value"] as BigNumber).format(), 32, 1.0, &"black")
+			v.add_theme_color_override("font_color", UITheme.gold_ink())
 			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			value_row.add_child(v)
-			value_row.add_child(UITheme.make_label("Bourriche %d / %d" % [info["creel"], info["capacity"]], 20, 0.6))
+			value_row.add_child(UIIcon.make(&"creel", 20, UITheme.ink(0.5)))
+			value_row.add_child(UITheme.make_label("%d / %d" % [info["creel"], info["capacity"]], 18, 0.55, &"bold"))
 		else:
-			box.add_child(_chip("Bourriche pleine : relâché. Va vendre au comptoir !", _pal.accent, _pal.panel, 20))
+			var full := HBoxContainer.new()
+			full.add_theme_constant_override("separation", 8)
+			box.add_child(full)
+			full.add_child(UIIcon.make(&"creel", 24, UITheme.coral()))
+			var t := UITheme.make_label("Bourriche pleine : relâché.\nVa vendre au comptoir !", 18, 1.0, &"bold")
+			t.add_theme_color_override("font_color", UITheme.coral().darkened(0.25))
+			full.add_child(t)
 	_card.visible = true
 	_card.reset_size()
 	var view: Vector2 = get_viewport_rect().size
-	var rest := Vector2(view.x - _card.size.x - 48.0 - right_inset, 150.0)
+	var rest := Vector2(view.x - _card.size.x - 32.0 - right_inset, 96.0)
 	_card.position = rest + Vector2(60.0, 0.0)
 	_card.modulate.a = 0.0
 	if _card_tween != null:
@@ -291,6 +355,14 @@ func show_catch(info: Dictionary) -> void:
 	_card_tween.tween_interval(3.6)
 	_card_tween.tween_property(_card, "modulate:a", 0.0, 0.5)
 	_card_tween.tween_callback(func() -> void: _card.visible = false)
+
+
+func _stat(icon: StringName, text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.add_child(UIIcon.make(icon, 22, UITheme.ink(0.45)))
+	row.add_child(UITheme.make_label(text, 22, 0.8, &"bold"))
+	return row
 
 
 func hide_catch() -> void:
@@ -317,15 +389,16 @@ func clear_fishing() -> void:
 
 func _build_prompt() -> void:
 	_prompt = PanelContainer.new()
-	_prompt.add_theme_stylebox_override("panel", UITheme.box(_pal.panel, 22, 0.16, 14))
+	var sb: StyleBoxFlat = UITheme.hud_box(10.0, 999)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 22
+	_prompt.add_theme_stylebox_override("panel", sb)
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	_prompt.add_child(row)
-	var key := _chip(InputSetup.key_label(KEY_E), _pal.text, _pal.panel, 26)
-	key.custom_minimum_size = Vector2(46.0, 0.0)
-	row.add_child(key)
-	_prompt_label = UITheme.make_label("", 26)
+	row.add_child(UITheme.keycap(InputSetup.key_label(KEY_E), 22))
+	_prompt_label = UITheme.make_label("", 24, 1.0, &"bold")
 	row.add_child(_prompt_label)
 	add_child(_prompt)
 	# À droite du pêcheur (vue à la 3e personne), sans masquer la silhouette ni le rappel des commandes.
@@ -336,59 +409,88 @@ func _build_prompt() -> void:
 
 func _build_gauges() -> void:
 	_gauge_panel = PanelContainer.new()
-	_gauge_panel.add_theme_stylebox_override("panel", UITheme.box(_pal.panel, 22, 0.16, 18))
+	_gauge_panel.add_theme_stylebox_override("panel", UITheme.hud_box(18.0, 22))
 	_gauge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 12)
 	_gauge_panel.add_child(box)
-	_gauge_title = UITheme.make_label("", 22, 0.75)
-	_gauge_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_gauge_title)
-	_power_bar = _bar(0, 26.0)
-	_progress_bar = _bar(2, 18.0)
-	_tension_bar = _bar(1, 26.0)
-	for b: GaugeBar in [_power_bar, _progress_bar, _tension_bar]:
-		box.add_child(b)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	box.add_child(head)
+	_gauge_icon = UIIcon.make(&"rod", 20, UITheme.ink(0.55))
+	head.add_child(_gauge_icon)
+	_gauge_title = UITheme.make_label("", 19, 0.8, &"bold")
+	_gauge_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_gauge_title)
+	_gauge_right = UITheme.make_label("", 18, 0.55, &"black")
+	head.add_child(_gauge_right)
+	_power_bar = _bar(0, 24.0)
+	_progress_bar = _bar(2, 16.0)
+	_tension_bar = _bar(1, 24.0)
+	box.add_child(_power_bar)
+	box.add_child(_progress_bar)
+	box.add_child(_tension_bar)
+	_fight_labels = HBoxContainer.new()
+	box.add_child(_fight_labels)
+	var slack := UITheme.make_label("Ligne détendue", 13, 0.45, &"bold")
+	slack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fight_labels.add_child(slack)
+	var snap := UITheme.make_label("Casse !", 13, 1.0, &"bold")
+	snap.add_theme_color_override("font_color", UITheme.coral().darkened(0.15))
+	_fight_labels.add_child(snap)
 	add_child(_gauge_panel)
 	_gauge_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_gauge_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_gauge_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_gauge_panel.position.y -= 130.0
+	_gauge_panel.position.y -= 120.0
 	_gauge_panel.visible = false
 
 
 func _bar(mode: int, height: float) -> GaugeBar:
 	var b := GaugeBar.new()
 	b.mode = mode
-	b.custom_minimum_size = Vector2(520.0, height)
+	b.custom_minimum_size = Vector2(540.0, height)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
 
 func _build_combo() -> void:
 	_combo = PanelContainer.new()
-	_combo.add_theme_stylebox_override("panel", UITheme.box(_pal.panel, 20, 0.14, 12))
+	var sb: StyleBoxFlat = UITheme.hud_box(8.0, 999)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 20
+	_combo.add_theme_stylebox_override("panel", sb)
 	_combo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_combo_label = UITheme.make_label("", 24)
-	_combo.add_child(_combo_label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_combo.add_child(row)
+	row.add_child(UIIcon.make(&"flame", 26, UITheme.coral()))
+	row.add_child(UITheme.eyebrow("Combo", UITheme.ink(0.5), 13))
+	_combo_label = UITheme.make_label("", 26, 1.0, &"black")
+	_combo_label.add_theme_color_override("font_color", UITheme.coral().darkened(0.2))
+	row.add_child(_combo_label)
+	_combo_sub = UITheme.make_label("", 16, 0.55, &"bold")
+	row.add_child(_combo_sub)
 	add_child(_combo)
 	_combo.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_combo.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_combo.position.y += 110.0
+	_combo.position.y += 24.0
 	_combo.visible = false
 
 
 func _build_card() -> void:
 	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", UITheme.box(_pal.panel, 26, 0.18, 26))
+	var sb := UITheme.panel_box(0.0, 24)
+	_card.add_theme_stylebox_override("panel", sb)
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.custom_minimum_size = Vector2(400.0, 0.0)
+	_card.custom_minimum_size = Vector2(420.0, 0.0)
 	_card.visible = false
 	add_child(_card)
 
 
-func _show_gauges(title: String) -> void:
+func _show_gauges(title: String, icon: StringName) -> void:
 	_gauge_title.text = title
+	_gauge_icon.set_icon(icon, UITheme.ink(0.55))
 	if not _gauge_panel.visible:
 		_gauge_panel.visible = true
 		_pop_in(_gauge_panel)
@@ -413,7 +515,7 @@ func _chip(text: String, bg: Color, fg: Color, font_size: int = 20) -> PanelCont
 
 
 func _outlined_label(text: String, font_size: int, col: Color) -> Label:
-	var l := UITheme.make_label(text, font_size)
+	var l := UITheme.make_label(text, font_size, 1.0, &"black")
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", _pal.panel)
 	l.add_theme_constant_override("outline_size", 12)

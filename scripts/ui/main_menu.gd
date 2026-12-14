@@ -1,15 +1,17 @@
 class_name MainMenu
 extends Control
-## Menu principal, posé sur le diorama vivant de l'étang.
+## Menu principal, posé sur le diorama vivant de l'étang : voile dégradé à gauche, grand titre, boutons à icône.
 
 signal new_game_requested
 signal continue_requested
 
-var _panel: PanelContainer
+var _panel: VBoxContainer
+var _scrim: TextureRect
 var _options_center: CenterContainer
 var _options: OptionsPanel
-var _continue: Button
-var _new_game: Button
+var _continue: IconButton
+var _continue_info: Label
+var _new_game: IconButton
 var _confirm_center: CenterContainer
 
 
@@ -18,9 +20,27 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = UITheme.get_theme()
 
+	# Voile dégradé : la crème du thème à gauche, le diorama reste visible à droite.
+	_scrim = TextureRect.new()
+	var grad := Gradient.new()
+	grad.set_color(0, Color(UITheme.paper(), 0.92))
+	grad.set_color(1, Color(UITheme.paper(), 0.0))
+	grad.add_point(0.45, Color(UITheme.paper(), 0.7))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 256
+	tex.height = 4
+	_scrim.texture = tex
+	_scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	_scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	_scrim.offset_right = 1050.0
+	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_scrim)
+
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 120)
+	margin.add_theme_constant_override("margin_left", 130)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 	var column := VBoxContainer.new()
@@ -28,30 +48,54 @@ func _ready() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(column)
 
-	_panel = PanelContainer.new()
+	_panel = VBoxContainer.new()
+	_panel.add_theme_constant_override("separation", 14)
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	_panel.add_child(box)
-	box.add_child(UITheme.make_label("Jeu de pêche", 68))
-	box.add_child(UITheme.make_label("Un étang, une canne, et tout le temps du monde.", 22, 0.6))
+	var badge := HBoxContainer.new()
+	badge.add_theme_constant_override("separation", 10)
+	_panel.add_child(badge)
+	badge.add_child(UIIcon.make(&"hook", 22, UITheme.coral()))
+	badge.add_child(UITheme.eyebrow("Pêche tranquille  ·  incrémental", UITheme.coral().darkened(0.1), 15))
+	var title := UITheme.title("Jeu de pêche", 92)
+	title.add_theme_constant_override("line_spacing", -12)
+	_panel.add_child(title)
+	_panel.add_child(UITheme.make_label("Un étang, une canne, et tout le temps du monde.", 24, 0.6, &"bold"))
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 12.0)
-	box.add_child(spacer)
+	spacer.custom_minimum_size = Vector2(0.0, 22.0)
+	_panel.add_child(spacer)
 
-	_continue = UITheme.make_button("Continuer")
+	_continue = UITheme.icon_button(&"play", "Continuer", 420.0, &"Primary", 22, 24)
+	_continue.custom_minimum_size.y = 72.0
 	_continue.pressed.connect(func() -> void: continue_requested.emit())
-	box.add_child(_continue)
-	_new_game = UITheme.make_button("Nouvelle partie")
+	_panel.add_child(_continue)
+	_continue_info = UITheme.make_label("", 16, 0.55, &"bold")
+	_panel.add_child(_continue_info)
+	_new_game = UITheme.icon_button(&"plus", "Nouvelle partie", 420.0, &"Secondary", 22, 22)
 	_new_game.pressed.connect(_on_new_game)
-	box.add_child(_new_game)
-	var options := UITheme.make_button("Options")
+	_panel.add_child(_new_game)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_panel.add_child(row)
+	var options := UITheme.icon_button(&"gear", "Options", 204.0, &"Secondary", 22, 22)
 	options.pressed.connect(_open_options)
-	box.add_child(options)
-	var quit := UITheme.make_button("Quitter")
+	row.add_child(options)
+	var quit := UITheme.icon_button(&"exit", "Quitter", 204.0, &"Ghost", 22, 22)
 	quit.pressed.connect(func() -> void: get_tree().quit())
-	box.add_child(quit)
+	row.add_child(quit)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	foot.position += Vector2(130.0, -40.0)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(foot)
+	foot.add_child(UITheme.keycap("Échap", 13))
+	foot.add_child(UITheme.make_label("pause en jeu", 15, 0.5))
+	var dot := UITheme.make_label("·", 15, 0.35)
+	foot.add_child(dot)
+	foot.add_child(UITheme.make_label("Sauvegarde automatique", 15, 0.5))
 
 	_options_center = CenterContainer.new()
 	_options_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -69,6 +113,21 @@ func _refresh_continue() -> void:
 	var has_save: bool = SaveManager.has_save()
 	_continue.disabled = not has_save
 	_continue.tooltip_text = "" if has_save else "Aucune partie sauvegardée pour l'instant."
+	_continue_info.visible = has_save
+	_continue_info.text = ""
+	if has_save:
+		var info: Dictionary = SaveManager.peek()
+		if not info.is_empty():
+			_continue_info.text = "%s pièces  ·  %d prises  ·  %s de jeu" % [info.get("gold", "0"), int(info.get("catches", 0)),
+				play_time_text(float(info.get("play_time", 0.0)))]
+		_continue_info.visible = _continue_info.text != ""
+
+
+static func play_time_text(seconds: float) -> String:
+	var minutes: int = int(seconds / 60.0)
+	if minutes < 60:
+		return "%d min" % maxi(minutes, 1)
+	return "%d h %02d" % [minutes / 60, minutes % 60]
 
 
 func show_menu(animated: bool = true) -> void:
@@ -77,12 +136,13 @@ func show_menu(animated: bool = true) -> void:
 	_options_center.visible = false
 	_confirm_center.visible = false
 	_panel.visible = true
+	_scrim.visible = true
 	if animated:
 		modulate.a = 0.0
 		_panel.position.x -= 60.0
 		var tw := create_tween().set_parallel(true)
 		tw.tween_property(self, "modulate:a", 1.0, 0.35)
-		tw.tween_property(_panel, "position:x", _panel.position.x + 60.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_panel, "position:x", _panel.position.x + 60.0, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
 		modulate.a = 1.0
 	(_new_game if _continue.disabled else _continue).grab_focus()
@@ -143,26 +203,42 @@ func _build_confirm() -> void:
 	add_child(_confirm_center)
 	var panel := PanelContainer.new()
 	panel.name = "Panel"
+	panel.add_theme_stylebox_override("panel", UITheme.panel_box(32.0, 28))
 	_confirm_center.add_child(panel)
 	var box := VBoxContainer.new()
 	box.name = "Box"
 	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
-	box.add_child(UITheme.make_label("Commencer une nouvelle partie ?", 36))
-	var info := UITheme.make_label("Ta partie en cours sera remplacée : or, bourriche et améliorations repartent de zéro.", 22, 0.7)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	box.add_child(head)
+	var tile := PanelContainer.new()
+	tile.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.coral(), 0.16), 16, 0.0, 0.0))
+	tile.custom_minimum_size = Vector2(60.0, 60.0)
+	var tc := CenterContainer.new()
+	tile.add_child(tc)
+	tc.add_child(UIIcon.make(&"plus", 30, UITheme.coral()))
+	head.add_child(tile)
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", 0)
+	head.add_child(titles)
+	titles.add_child(UITheme.eyebrow("Nouvelle partie", UITheme.coral().darkened(0.1)))
+	titles.add_child(UITheme.title("Repartir de zéro ?", 34))
+	var info := UITheme.make_label("Ta partie en cours sera remplacée : or, bourriche, améliorations et Aquapédia repartent de zéro.", 20, 0.7)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(560.0, 0.0)
 	box.add_child(info)
 	var row := HBoxContainer.new()
 	row.name = "Buttons"
 	row.add_theme_constant_override("separation", 14)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(row)
-	var cancel := UITheme.make_button("Annuler", 260.0)
+	var cancel := UITheme.icon_button(&"arrow_right", "Garder ma partie", 270.0, &"Secondary", 18, 20)
 	cancel.name = "Annuler"
+	cancel.set_icon_name(&"")
 	cancel.pressed.connect(_close_confirm)
 	row.add_child(cancel)
-	var replace := UITheme.make_button("Nouvelle partie", 260.0)
+	var replace := UITheme.icon_button(&"plus", "Nouvelle partie", 270.0, &"Primary", 20, 20)
 	replace.pressed.connect(func() -> void:
 		_confirm_center.visible = false
 		new_game_requested.emit())

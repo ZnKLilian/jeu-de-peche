@@ -110,7 +110,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 | Dossier | Contenu |
 |---|---|
 | `scenes/` | une scène par système (zone, éclairage, pêcheur, bouchon, ligne, menus, joueur) |
-| `scripts/ui/` | thème, menu principal, pause, options, rappel des commandes |
+| `scripts/ui/` | thème (`ui_theme.gd` : couleurs, polices, boutons à relief, pastilles, touches), icônes dessinées en code (`ui_icon.gd`, aucune image), boutons à icône, HUD, boutique, comptoir, Aquapédia, menus, rappel des commandes |
 | `scripts/player/` | déplacement et caméra de balade |
 | `scripts/meshes/` | générateurs low-poly (formes biseautées, poissons) |
 | `scripts/world/` | étang, eau, éclairage, comptoir et marchand |

@@ -68,6 +68,21 @@ func load_game() -> bool:
 	return false
 
 
+## Résumé de la sauvegarde sur le disque, sans la charger (or formaté, prises, temps de jeu) ; vide sinon.
+func peek() -> Dictionary:
+	for path: String in [PATH, BACKUP_PATH]:
+		var data: Dictionary = parse(_read(_path(path)))
+		if data.is_empty():
+			continue
+		var stats: Dictionary = data.get("stats", {}) if data.get("stats", {}) is Dictionary else {}
+		return {
+			"gold": BigNumber.from_save(data.get("gold", 0)).format(),
+			"catches": float(stats.get("catches", 0)),
+			"play_time": float(stats.get("play_time", 0)),
+		}
+	return {}
+
+
 ## Analyse et migre un texte de sauvegarde ; dictionnaire vide si invalide.
 func parse(text: String) -> Dictionary:
 	if text.is_empty():

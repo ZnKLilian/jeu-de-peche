@@ -1,0 +1,307 @@
+class_name UIIcon
+extends Control
+## Icônes dessinées en formes pleines, dans le style mat et arrondi du jeu (grille de 24 × 24).
+## Aucune image externe : chaque icône est tracée ici et prend la couleur demandée.
+
+var icon: StringName = &"coin"
+var color: Color = Color.WHITE
+
+var _k: float = 1.0
+var _o: Vector2 = Vector2.ZERO
+
+
+static func make(name: StringName, px: int = 24, col: Color = Color.WHITE) -> UIIcon:
+	var i := UIIcon.new()
+	i.icon = name
+	i.color = col
+	i.custom_minimum_size = Vector2(px, px)
+	i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	i.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return i
+
+
+## Icône du symbole d'un rang de rareté (cercle, triangle, losange, étoile, couronne…).
+static func rarity(id: StringName, px: int = 20, col: Color = Color(0, 0, 0, 0)) -> UIIcon:
+	return make(StringName("r_" + String(id)), px, col if col.a > 0.0 else Rarities.color(id))
+
+
+func set_icon(name: StringName, col: Color) -> void:
+	icon = name
+	color = col
+	queue_redraw()
+
+
+func _p(x: float, y: float) -> Vector2:
+	return _o + Vector2(x, y) * _k
+
+
+func _poly(pts: Array, col: Color) -> void:
+	var arr := PackedVector2Array()
+	for v: Vector2 in pts:
+		arr.append(_p(v.x, v.y))
+	draw_colored_polygon(arr, col)
+
+
+func _line(a: Vector2, b: Vector2, w: float, col: Color) -> void:
+	draw_line(_p(a.x, a.y), _p(b.x, b.y), col, w * _k, true)
+	draw_circle(_p(a.x, a.y), w * 0.5 * _k, col)
+	draw_circle(_p(b.x, b.y), w * 0.5 * _k, col)
+
+
+func _circle(c: Vector2, r: float, col: Color) -> void:
+	draw_circle(_p(c.x, c.y), r * _k, col)
+
+
+func _ring(c: Vector2, r: float, w: float, col: Color, from: float = 0.0, to: float = TAU) -> void:
+	draw_arc(_p(c.x, c.y), r * _k, from, to, 32, col, w * _k, true)
+
+
+func _rect(a: Vector2, b: Vector2, col: Color, radius: float = 0.0) -> void:
+	if radius <= 0.0:
+		draw_rect(Rect2(_p(a.x, a.y), (b - a) * _k), col)
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(int(radius * _k))
+	sb.corner_detail = 6
+	sb.anti_aliasing_size = 0.6
+	draw_style_box(sb, Rect2(_p(a.x, a.y), (b - a) * _k))
+
+
+func _star(c: Vector2, r_out: float, r_in: float, points: int, col: Color, rot: float = -PI * 0.5) -> void:
+	var pts: Array = []
+	for i in points * 2:
+		var r: float = r_out if i % 2 == 0 else r_in
+		var a: float = rot + PI * float(i) / float(points)
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	_poly(pts, col)
+
+
+func _draw() -> void:
+	_k = minf(size.x, size.y) / 24.0
+	_o = (size - Vector2(24.0, 24.0) * _k) * 0.5
+	var c: Color = color
+	var dark: Color = c.darkened(0.28)
+	var light: Color = c.lightened(0.45)
+	match icon:
+		&"coin":
+			var g := UITheme.gold()
+			_circle(Vector2(12, 13.2), 10.0, g.darkened(0.3))
+			_circle(Vector2(12, 12), 10.0, g)
+			_ring(Vector2(12, 12), 6.6, 1.6, Color(g.darkened(0.3), 0.55))
+			_ring(Vector2(12, 12), 8.2, 1.4, Color(1, 1, 1, 0.65), -2.7, -1.7)
+		&"creel":
+			_ring(Vector2(12, 9.5), 5.5, 2.0, dark, PI, TAU)
+			_poly([Vector2(4, 10), Vector2(20, 10), Vector2(18, 21), Vector2(6, 21)], c)
+			_rect(Vector2(3, 8.6), Vector2(21, 11.2), dark, 1.2)
+			for y: float in [14.0, 17.5]:
+				_line(Vector2(5.2, y), Vector2(18.8, y), 1.0, Color(dark, 0.6))
+		&"rod":
+			_line(Vector2(4, 21), Vector2(18, 3.5), 2.2, c)
+			_circle(Vector2(8.2, 15.8), 3.0, dark)
+			_circle(Vector2(8.2, 15.8), 1.2, c)
+			draw_polyline(PackedVector2Array([_p(18, 3.5), _p(19.5, 7), _p(20, 11), _p(20, 13.5)]), Color(c, 0.75), 1.0 * _k, true)
+			_circle(Vector2(20, 15), 1.9, c)
+		&"bait":
+			var pts := PackedVector2Array()
+			for i in 13:
+				var t: float = float(i) / 12.0
+				pts.append(_p(4.0 + 16.0 * t, 13.0 + sin(t * TAU * 1.1) * 4.0 - t * 2.0))
+			draw_polyline(pts, c, 3.6 * _k, true)
+			draw_circle(pts[0], 1.8 * _k, c)
+			draw_circle(pts[pts.size() - 1], 1.8 * _k, c)
+			_circle(Vector2(19.2, 10.2), 0.7, dark)
+		&"line":
+			_rect(Vector2(5, 3.5), Vector2(19, 6.5), dark, 1.2)
+			_rect(Vector2(5, 17.5), Vector2(19, 20.5), dark, 1.2)
+			_rect(Vector2(7.5, 6.5), Vector2(16.5, 17.5), c)
+			for y: float in [9.0, 12.0, 15.0]:
+				_line(Vector2(8, y), Vector2(16, y - 1.0), 0.9, light)
+		&"reel":
+			_rect(Vector2(9.5, 2.5), Vector2(13.5, 7), dark, 1.0)
+			_circle(Vector2(11.5, 13.5), 7.5, c)
+			_circle(Vector2(11.5, 13.5), 3.0, light)
+			_line(Vector2(11.5, 13.5), Vector2(19.5, 8), 2.0, dark)
+			_circle(Vector2(19.5, 8), 2.4, dark)
+		&"hook":
+			_ring(Vector2(11, 14), 5.0, 2.3, c, 0.0, PI)
+			_line(Vector2(16, 14), Vector2(16, 5), 2.3, c)
+			_ring(Vector2(16, 3.6), 1.7, 1.4, c)
+			_line(Vector2(6, 14), Vector2(6, 10.5), 2.3, c)
+			_poly([Vector2(6, 8.2), Vector2(8.8, 12.2), Vector2(5.2, 11.6)], c)
+		&"clover":
+			_line(Vector2(12, 12), Vector2(15.5, 21.5), 1.8, dark)
+			for d: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				_circle(Vector2(12, 11) + d * 3.3, 3.7, c)
+			_circle(Vector2(12, 11), 1.6, light)
+		&"book":
+			_poly([Vector2(2.5, 6), Vector2(11.4, 7.6), Vector2(11.4, 20.5), Vector2(2.5, 18.8)], c)
+			_poly([Vector2(21.5, 6), Vector2(12.6, 7.6), Vector2(12.6, 20.5), Vector2(21.5, 18.8)], c.darkened(0.12))
+			for y: float in [10.5, 13.5, 16.5]:
+				_line(Vector2(4.8, y - 0.6), Vector2(9.4, y + 0.2), 1.0, light)
+				_line(Vector2(14.6, y + 0.2), Vector2(19.2, y - 0.6), 1.0, Color(light, 0.8))
+		&"target":
+			_ring(Vector2(12, 12), 8.5, 2.2, c)
+			_ring(Vector2(12, 12), 4.5, 2.2, c)
+			_circle(Vector2(12, 12), 1.6, c)
+		&"star":
+			_star(Vector2(12, 12.8), 10.0, 4.4, 5, c)
+		&"star_outline":
+			var pts2 := PackedVector2Array()
+			for i in 11:
+				var r: float = 9.4 if i % 2 == 0 else 4.2
+				var a: float = -PI * 0.5 + PI * float(i) / 5.0
+				pts2.append(_p(12.0 + cos(a) * r, 12.8 + sin(a) * r))
+			draw_polyline(pts2, c, 1.8 * _k, true)
+		&"check":
+			_line(Vector2(5, 12.5), Vector2(10, 17.5), 3.0, c)
+			_line(Vector2(10, 17.5), Vector2(19, 7), 3.0, c)
+		&"close":
+			_line(Vector2(6.5, 6.5), Vector2(17.5, 17.5), 2.6, c)
+			_line(Vector2(17.5, 6.5), Vector2(6.5, 17.5), 2.6, c)
+		&"lock":
+			_ring(Vector2(12, 10.5), 4.6, 2.3, c, PI, TAU)
+			_line(Vector2(7.4, 10.5), Vector2(7.4, 12), 2.3, c)
+			_line(Vector2(16.6, 10.5), Vector2(16.6, 12), 2.3, c)
+			_rect(Vector2(5, 11.5), Vector2(19, 21), c, 2.5)
+			_circle(Vector2(12, 15.4), 1.6, light)
+		&"arrow_right":
+			_line(Vector2(5, 12), Vector2(18, 12), 2.4, c)
+			_line(Vector2(13, 7), Vector2(18, 12), 2.4, c)
+			_line(Vector2(13, 17), Vector2(18, 12), 2.4, c)
+		&"arrow_up":
+			_line(Vector2(12, 19), Vector2(12, 6), 2.6, c)
+			_line(Vector2(7, 11), Vector2(12, 6), 2.6, c)
+			_line(Vector2(17, 11), Vector2(12, 6), 2.6, c)
+		&"plus":
+			_line(Vector2(12, 5), Vector2(12, 19), 3.0, c)
+			_line(Vector2(5, 12), Vector2(19, 12), 3.0, c)
+		&"play":
+			_poly([Vector2(8, 4.5), Vector2(19.5, 12), Vector2(8, 19.5)], c)
+		&"pause":
+			_rect(Vector2(6.5, 5), Vector2(10.5, 19), c, 1.5)
+			_rect(Vector2(13.5, 5), Vector2(17.5, 19), c, 1.5)
+		&"gear":
+			for i in 8:
+				var a: float = TAU * float(i) / 8.0
+				var d := Vector2(cos(a), sin(a))
+				_line(Vector2(12, 12) + d * 6.5, Vector2(12, 12) + d * 9.2, 4.4, c)
+			_circle(Vector2(12, 12), 7.6, c)
+			_circle(Vector2(12, 12), 3.0, light)
+		&"home":
+			_poly([Vector2(12, 3.5), Vector2(21, 11.5), Vector2(3, 11.5)], c)
+			_rect(Vector2(5.5, 11), Vector2(18.5, 20.5), c, 1.5)
+			_rect(Vector2(10, 14), Vector2(14, 20.5), light, 1.0)
+		&"exit":
+			_rect(Vector2(4, 3.5), Vector2(13, 20.5), c, 1.5)
+			_circle(Vector2(10.5, 12.5), 0.9, light)
+			_line(Vector2(12, 12), Vector2(20.5, 12), 2.2, c)
+			_line(Vector2(17.5, 8.8), Vector2(20.5, 12), 2.2, c)
+			_line(Vector2(17.5, 15.2), Vector2(20.5, 12), 2.2, c)
+		&"copy":
+			_rect(Vector2(8, 3), Vector2(20, 16), Color(c, 0.55), 2.0)
+			_rect(Vector2(4, 8), Vector2(16, 21), c, 2.0)
+		&"paste":
+			_rect(Vector2(4.5, 5), Vector2(19.5, 21.5), c, 2.0)
+			_rect(Vector2(8.5, 3), Vector2(15.5, 7.5), dark, 1.2)
+			for y: float in [11.0, 14.5, 18.0]:
+				_line(Vector2(8, y), Vector2(16, y), 1.2, light)
+		&"fish":
+			_poly([Vector2(3, 7), Vector2(7.5, 12), Vector2(3, 17)], dark)
+			var body: Array = []
+			for i in 16:
+				var a: float = TAU * float(i) / 16.0
+				body.append(Vector2(13.5 + cos(a) * 8.0, 12.0 + sin(a) * 5.4))
+			_poly(body, c)
+			_circle(Vector2(17.6, 10.6), 1.2, light)
+		&"ruler":
+			_poly([Vector2(2, 15), Vector2(15, 2), Vector2(22, 9), Vector2(9, 22)], c)
+			for i in 5:
+				var t: float = 4.6 + float(i) * 2.6
+				var a := Vector2(t, 17.0 - t + 2.0)
+				var d: float = 3.0 if i % 2 == 0 else 1.8
+				_line(a, a + Vector2(d, d), 1.1, light)
+		&"weight":
+			_ring(Vector2(12, 7.5), 3.6, 2.2, c, PI, TAU)
+			_line(Vector2(8.4, 7.5), Vector2(8.4, 10), 2.2, c)
+			_line(Vector2(15.6, 7.5), Vector2(15.6, 10), 2.2, c)
+			_poly([Vector2(6.5, 9.5), Vector2(17.5, 9.5), Vector2(20.5, 21), Vector2(3.5, 21)], c)
+		&"trophy":
+			_ring(Vector2(5.8, 9), 3.2, 1.8, c, PI * 0.5, PI * 1.5)
+			_ring(Vector2(18.2, 9), 3.2, 1.8, c, -PI * 0.5, PI * 0.5)
+			_poly([Vector2(5.5, 4), Vector2(18.5, 4), Vector2(17, 11), Vector2(12, 14.5), Vector2(7, 11)], c)
+			_rect(Vector2(10.8, 14), Vector2(13.2, 18), c)
+			_rect(Vector2(7, 18), Vector2(17, 21), dark, 1.2)
+		&"sparkle", &"r_mythique":
+			_star(Vector2(12, 12), 10.5, 2.8, 4, c)
+			if icon == &"sparkle":
+				_star(Vector2(19, 5), 3.6, 1.1, 4, Color(c, 0.75))
+		&"medal":
+			_poly([Vector2(7, 2.5), Vector2(11.5, 2.5), Vector2(13.5, 9), Vector2(10, 10)], UITheme.coral())
+			_poly([Vector2(17, 2.5), Vector2(12.5, 2.5), Vector2(10.5, 9), Vector2(14, 10)], UITheme.teal())
+			_circle(Vector2(12, 15), 6.5, dark)
+			_circle(Vector2(12, 14.4), 6.2, c)
+			_star(Vector2(12, 14.6), 3.4, 1.5, 5, light)
+		&"flame":
+			var fl: Array = []
+			for i in 24:
+				var t: float = TAU * float(i) / 24.0
+				var r: float = 7.0
+				var x: float = 12.0 + sin(t) * r * 0.85
+				var y: float = 14.0 - cos(t) * r
+				if cos(t) > 0.0:
+					x = 12.0 + sin(t) * r * 0.85 * (1.0 - cos(t) * 0.75)
+					y = 14.0 - cos(t) * (r + 5.0)
+				fl.append(Vector2(x, y))
+			_poly(fl, c)
+			_circle(Vector2(12, 16.4), 3.2, light)
+		&"bag":
+			_poly([Vector2(8, 3.5), Vector2(16, 3.5), Vector2(14, 7.5), Vector2(10, 7.5)], dark)
+			var bag: Array = []
+			for i in 20:
+				var a: float = TAU * float(i) / 20.0
+				bag.append(Vector2(12 + cos(a) * 8.0, 14.5 + sin(a) * 7.0))
+			_poly(bag, c)
+			_rect(Vector2(9, 7), Vector2(15, 9), dark, 1.0)
+			_circle(Vector2(12, 14.5), 3.2, light)
+		&"clock":
+			_circle(Vector2(12, 12), 9.5, c)
+			_line(Vector2(12, 12), Vector2(12, 6.5), 2.0, light)
+			_line(Vector2(12, 12), Vector2(15.5, 14), 2.0, light)
+		&"r_commun":
+			_circle(Vector2(12, 12), 7.5, c)
+		&"r_peu_commun":
+			_poly([Vector2(12, 3.5), Vector2(21, 19.5), Vector2(3, 19.5)], c)
+		&"r_rare":
+			_poly([Vector2(12, 2.5), Vector2(20.5, 12), Vector2(12, 21.5), Vector2(3.5, 12)], c)
+		&"r_epique":
+			_star(Vector2(12, 12.8), 10.5, 4.6, 5, c)
+		&"r_legendaire":
+			_poly([Vector2(3, 7), Vector2(8, 12), Vector2(12, 4), Vector2(16, 12), Vector2(21, 7), Vector2(19, 19),
+				Vector2(5, 19)], c)
+			_rect(Vector2(5, 17.5), Vector2(19, 20.5), dark, 1.0)
+		&"r_ancestral":
+			var hx: Array = []
+			for i in 6:
+				var a: float = PI / 6.0 + TAU * float(i) / 6.0
+				hx.append(Vector2(12, 12) + Vector2(cos(a), sin(a)) * 10.0)
+			_poly(hx, c)
+		&"r_celeste":
+			var moon: Array = []
+			for i in 19:
+				var a: float = PI * 0.5 + PI * float(i) / 18.0
+				moon.append(Vector2(13, 12) + Vector2(cos(a), sin(a)) * 9.0)
+			for i in 19:
+				var a: float = PI * 1.5 - PI * float(i) / 18.0
+				moon.append(Vector2(15.5, 12) + Vector2(cos(a) * 5.0, sin(a) * 9.0))
+			_poly(moon, c)
+		&"r_primordial":
+			_ring(Vector2(12, 12), 7.5, 3.4, c)
+			_circle(Vector2(12, 12), 2.6, c)
+		&"r_secret":
+			_ring(Vector2(12, 9), 4.6, 2.8, c, PI, TAU * 1.05)
+			_line(Vector2(16.4, 10.2), Vector2(12, 14), 2.8, c)
+			_line(Vector2(12, 14), Vector2(12, 15.2), 2.8, c)
+			_circle(Vector2(12, 20), 1.8, c)
+		_:
+			_circle(Vector2(12, 12), 6.0, c)

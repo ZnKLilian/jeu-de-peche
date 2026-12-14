@@ -26,7 +26,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player_controller
 const ENTER_DURATION: float = 2.3
 const SIT_DURATION: float = 1.35
 const STAND_DURATION: float = 1.6
-const FISHING_HINT := "Maintenir clic ou Espace : lancer     Clic quand le bouchon plonge : ferrer     Maintenir : tendre la ligne     Tab : améliorations     C : Aquapédia     %s ou Échap : se lever"
+const FISHING_HINT := "Clic / Espace : lancer (maintenir), ferrer, tendre la ligne    Tab : améliorations    C : Aquapédia    %s / Échap : se lever"
 
 @onready var zone: PondZone = $PondZone
 @onready var fisher: Fisher = $Fisher
@@ -106,6 +106,9 @@ func _build_ui() -> void:
 	layer.add_child(_sell)
 	_econ = EconomyHUD.new()
 	_econ.shop_toggled.connect(_on_shop_toggled)
+	_econ.aquapedia_requested.connect(func() -> void:
+		if state in [State.EXPLORING, State.FISHING] and not _aquapedia.visible:
+			_open_aquapedia())
 	layer.add_child(_econ)
 	_aquapedia = AquapediaPanel.new()
 	_aquapedia.closed.connect(_on_aquapedia_closed)
@@ -727,6 +730,9 @@ func _run_debug(delta: float) -> void:
 				_player.set_first_person(not _player.first_person)
 			"pause":
 				_pause_game()
+			"options":
+				if _menu.visible:
+					_menu._open_options()
 			"menu":
 				_return_to_menu()
 			"pecher1", "pecher2", "pecher3":
