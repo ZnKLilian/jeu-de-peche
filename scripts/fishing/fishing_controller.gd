@@ -458,7 +458,10 @@ func _land() -> void:
 	combo += 1
 	combo_changed.emit(combo, combo_multiplier())
 	var u: float = pow(_rng.randf(), 1.7)
-	var muts: Array[StringName] = [] if _first else EconomyManager.roll_mutations(_rng)
+	# La toute première prise (tutoriel) n'a jamais de mutation.
+	var muts: Array[StringName] = []
+	if not _first:
+		muts = EconomyManager.roll_mutations(_rng)
 	var cm: float = lerpf(_fish.size_min_cm, _fish.size_max_cm, u)
 	if &"geant" in muts:
 		cm *= Mutations.GIANT_SIZE
