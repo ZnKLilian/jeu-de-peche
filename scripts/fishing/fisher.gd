@@ -556,7 +556,7 @@ func _apply_pose(delta: float) -> void:
 		(_lean.x - pel_pitch) * 0.35 + 0.05 * sin(_time * 0.31) * look_idle,
 		-(up_rot.y - _o_upper.y + pel_yaw) * 0.85 + idle_yaw * look_idle,
 		-(up_rot.z - _o_upper.z + pel_roll + _bank) * 0.7)
-	_head_rot = AnimMath.damp_v(_head_rot, sit_head.lerp(stand_head, p) + _o_head, 12.0, delta)
+	_head_rot = AnimMath.damp_v(_head_rot, sit_head.lerp(stand_head, p) + _o_head, 7.0, delta)
 	_head.rotation = _head_rot
 	_build_proxies()
 	if _inspect_w > 0.0 and _ins_push_w > 0.0:
@@ -577,7 +577,7 @@ func _apply_pose(delta: float) -> void:
 			sx * (0.08 + 0.1 * g * _stride + 0.012 * breath),
 			lerpf(0.2, 1.45, g * _stride) + 0.3 * maxf(0.0, swing) * (1.0 - g)]
 		for j in 3:
-			_arm_springs[i * 3 + j] = AnimMath.spring(_arm_springs[i * 3 + j], targets[j], 3.8, 0.6, delta)
+			_arm_springs[i * 3 + j] = AnimMath.spring(_arm_springs[i * 3 + j], targets[j], 3.1, 0.72, delta)
 		var fk_sh := Basis.from_euler(Vector3(lerpf(_arm_springs[i * 3].x, 0.78 + rod_swing * 0.45, hold), 0.0,
 			lerpf(_arm_springs[i * 3 + 1].x, -sx * 0.32, hold)))
 		var fk_el := Basis(Vector3.RIGHT, lerpf(_arm_springs[i * 3 + 2].x, 0.72, hold))
