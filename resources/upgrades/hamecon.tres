@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+id = &"hamecon"
+display_name = "Hameçon"
+effect_text = "%s de fenêtre de ferrage"
+icon = "↯"
+base_cost = 100.0
+cost_growth = 1.15
+effect_per_level = 0.01
+kind = 0
+effect_cap = 1.0
+max_level = 0
+sort_order = 6

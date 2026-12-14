@@ -2,13 +2,32 @@
 
 Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 
-## État actuel : étape 4, boucle de pêche
+## État actuel : étape 5 (1re partie), comptoir, économie et sauvegarde
+
+**Économie**
+- **Or** en haut à gauche. Les grands nombres s'écrivent 1,25 K, 3,4 M, puis B, T, aa, ab…
+- **Bourriche** : 10 places au départ. Chaque prise y entre avec sa valeur. Quand elle est pleine, le poisson est relâché (la carte le dit) : il faut aller vendre.
+- **Valeur d'une prise** : valeur de l'espèce × rareté × taille (×0,8 pour la plus petite, ×1,5 pour la plus grande) × bonus de canne × 1,25 si « Parfait » × combo.
+- **Comptoir de l'étang**, près du ponton, avec son marchand : « E : Vendre ». Tout vendre, par rareté ou par espèce. L'étoile garde un poisson : il n'est jamais vendu.
+- **Améliorations (Tab)**, accessibles partout, panneau repliable à droite : canne (valeur), bourriche (+2 places), appât (attente plus courte), ligne (zone verte plus large), moulinet (remontée plus rapide), hameçon (fenêtre de ferrage « Parfait » plus large). Achat ×1, ×10, ×100 ou Max. Le coût monte de 15 % par niveau. Aux niveaux 10, 25, 50 et 100, l'effet total double.
+- **Objectifs** à gauche : un pour tout de suite, un pour bientôt, un pour plus tard, avec une récompense en or. Les premiers servent de tutoriel, puis ils continuent sans fin.
+
+**Sauvegarde**
+- Automatique toutes les 30 s, à l'entrée en jeu, au retour au menu et à la fermeture. « Continuer » reprend la partie ; « Nouvelle partie » demande confirmation si une sauvegarde existe.
+- Écriture sûre : fichier temporaire relu, puis l'ancienne sauvegarde passe en copie de secours (`.bak`), utilisée si le fichier principal est abîmé.
+- Fichier versionné (prêt pour les migrations). Une horloge reculée est détectée et n'apporte rien.
+- **Options > Sauvegarde** : exporter (copie un texte dans le presse-papiers) ou importer (le colle).
+- Emplacement : `%APPDATA%\Godot\app_userdata\<nom du projet>\sauvegarde.json`.
+
+Pas encore là : chances de rareté et pitié, collection, automatisation, nouvelles zones, prestige (suite de l'étape 5).
+
+## Boucle de pêche (étape 4)
 
 - **Trois spots** signalés par un panneau : le bout du ponton, le gros rocher plat et le petit ponton de la roselière. Chacun a ses propres chances d'espèces (le brochet est plus fréquent dans la roselière).
 - **S'installer :** approche-toi d'un spot, « E : Pêcher ici » apparaît. Le pêcheur s'assoit, sort sa canne et la caméra passe en vue de pêche 3/4. **E** ou **Échap** pour se relever.
 - **Lancer :** maintiens le clic gauche (ou Espace), la jauge fait des allers-retours ; relâche. La zone dorée (90 à 100 %) donne « Lancer parfait » : +10 % de chance sur les espèces plus rares.
 - **Attendre :** 2 à 6 s. Petites touches sur le bouchon, l'ombre du poisson approche.
-- **Ferrer :** le bouchon frémit (0,25 s, petit « tic »), puis plonge avec un « ! ». Clique dans les 0,8 s ; en moins de 0,35 s c'est « Parfait » (+25 % de valeur, utilisé à l'étape économie).
+- **Ferrer :** le bouchon frémit (0,25 s, petit « tic »), puis plonge avec un « ! ». Clique dans les 0,8 s ; en moins de 0,35 s c'est « Parfait » (+25 % de valeur).
 - **Combat :** maintiens pour tendre la ligne, relâche pour la détendre ; garde le curseur dans la zone verte pour faire avancer le poisson. Tension au maximum 0,5 s : la ligne casse ; à zéro 1,5 s : le poisson se décroche. La canne plie, la ligne rougit près de la casse.
 - **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra ; sa carte indique rareté, taille, poids, « Nouvelle espèce » ou « Record ». Un clic passe la présentation.
 - **Combo :** +5 % par prise consécutive (jusqu'à ×2), remis à zéro sur un ferrage raté, une casse ou une fuite.
@@ -29,8 +48,6 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
   - Bouger annule l'inspection en douceur.
 - Marche à 2,3 m/s et course à 6,2 m/s (Maj), pour que la cadence des pas reste naturelle.
 
-Pas encore là (étape 5) : vente, bourriche, or, sauvegarde. Les records ne durent que le temps de la partie.
-
 ### Lancer
 
 1. Ouvrir Godot 4.8, « Importer », choisir `project.godot` dans ce dossier.
@@ -48,11 +65,20 @@ Pas encore là (étape 5) : vente, bourriche, or, sauvegarde. Les records ne dur
 | Maj | courir |
 | Souris | regarder |
 | V | vue 1re / 3e personne |
-| E | s'installer à un spot / se relever |
+| E | s'installer à un spot / se relever / vendre au comptoir |
+| Tab | améliorations (ouvrir / fermer) |
 | F | inspecter la canne |
 | Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
 | Échap | pause (en balade) ou se relever (en pêche) |
 | F1 (au menu, débogage) | changer de point de vue |
+
+### Tests de l'économie et de la sauvegarde
+
+```powershell
+& "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --headless --path "C:\Users\lilia\Desktop\Jeu de peche" res://tests/test_runner.tscn
+```
+
+Grands nombres, formules des améliorations, valeur des prises, bourriche et vente, objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, horloge reculée, version inconnue). Les tests écrivent dans un dossier à part.
 
 ### Tests automatiques par captures
 
@@ -60,7 +86,7 @@ Pas encore là (étape 5) : vente, bourriche, or, sauvegarde. Les records ne dur
 & "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), profil / face / cameranormale (caméra de contrôle sur le pêcheur). Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver. Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 
@@ -70,10 +96,13 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 | `scripts/ui/` | thème, menu principal, pause, options, rappel des commandes |
 | `scripts/player/` | déplacement et caméra de balade |
 | `scripts/meshes/` | générateurs low-poly (formes biseautées, poissons) |
-| `scripts/world/` | étang, eau, éclairage |
+| `scripts/world/` | étang, eau, éclairage, comptoir et marchand |
 | `scripts/fishing/` | pêcheur, bouchon, ligne, poissons, contrôleur de la boucle de pêche |
-| `scripts/autoload/` | AudioManager (sons générés) |
-| `resources/` | palette centrale et données des poissons (.tres) |
+| `scripts/autoload/` | EventBus (signaux), GameState (état sauvegardé), EconomyManager (or, bourriche, améliorations, objectifs), SaveManager, AudioManager (sons générés) |
+| `scripts/core/` | BigNumber (grands nombres), touches |
+| `scripts/data/` | raretés, améliorations, objectifs |
+| `tests/` | tests sans affichage de l'économie et de la sauvegarde |
+| `resources/` | palette centrale, données des poissons et des améliorations (.tres) |
 | `shaders/` | eau stylisée, balancement au vent |
 
 ## Problèmes connus et pistes d'amélioration

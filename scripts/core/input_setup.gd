@@ -12,6 +12,7 @@ const BINDINGS := {
 	&"interact": [KEY_E],
 	&"toggle_view": [KEY_V],
 	&"inspect": [KEY_F],
+	&"shop": [KEY_TAB],
 	&"pause": [KEY_ESCAPE],
 	&"fish_action": [KEY_SPACE],
 }

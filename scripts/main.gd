@@ -7,8 +7,10 @@ extends Node3D
 ##   F1 au menu : change de point de vue.
 ##   godot --path . -- --shots=2.5:actuel,4:poissons --auto=1.0:entrer,4.0:avancer,6.0:stop,6.5:vue
 ##   --auto=…,3.5:pecher1,4.0:bot  s'installe au spot 1 (2, 3) et laisse le joueur automatique pêcher.
+##   --auto=…,vendre,toutvendre,fermer,boutique,or,acheter  comptoir, boutique et or de test.
+##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
-enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING }
+enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, SELLING }
 
 const POND_FISH: Array[FishData] = [
 	preload("res://resources/fish/etang/gardon.tres"),
@@ -24,7 +26,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player_controller
 const ENTER_DURATION: float = 2.3
 const SIT_DURATION: float = 1.35
 const STAND_DURATION: float = 1.6
-const FISHING_HINT := "Maintenir clic ou Espace : lancer     Clic quand le bouchon plonge : ferrer     Maintenir : tendre la ligne     %s ou Échap : se lever"
+const FISHING_HINT := "Maintenir clic ou Espace : lancer     Clic quand le bouchon plonge : ferrer     Maintenir : tendre la ligne     Tab : améliorations     %s ou Échap : se lever"
 
 @onready var zone: PondZone = $PondZone
 @onready var fisher: Fisher = $Fisher
@@ -54,6 +56,9 @@ var _near_spot: FishingSpot
 var _fish_time: float = 0.0
 var _fish_look: Vector3
 var _camera_sides: Dictionary = {}
+var _econ: EconomyHUD
+var _sell: SellPanel
+var _near_stand: bool = false
 
 
 func _ready() -> void:
@@ -85,11 +90,21 @@ func _build_ui() -> void:
 	layer.name = "Interface"
 	add_child(layer)
 	_menu = MAIN_MENU_SCENE.instantiate() as MainMenu
-	_menu.new_game_requested.connect(_start_game)
-	_menu.continue_requested.connect(_start_game)
+	_menu.new_game_requested.connect(_start_game.bind(false))
+	_menu.continue_requested.connect(_start_game.bind(true))
 	layer.add_child(_menu)
 	_hud = FishingHUD.new()
 	layer.add_child(_hud)
+	# Le comptoir passe sous l'interface d'économie : l'or et la boutique restent visibles pendant la vente.
+	_sell = SellPanel.new()
+	_sell.closed.connect(_close_sell)
+	_sell.sold.connect(func(amount: BigNumber, at: Vector2) -> void:
+		_econ.fly_gold(amount, at)
+		zone.stand.cheer())
+	layer.add_child(_sell)
+	_econ = EconomyHUD.new()
+	_econ.shop_toggled.connect(_on_shop_toggled)
+	layer.add_child(_econ)
 	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
 	layer.add_child(_hint)
 	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
@@ -105,6 +120,7 @@ func _build_ui() -> void:
 
 func _process(delta: float) -> void:
 	fisher.fidgets_enabled = state == State.EXPLORING and not _player.first_person
+	zone.stand.watch_target = fisher.global_position if state in [State.EXPLORING, State.SELLING] else Vector3.INF
 	match state:
 		State.MENU:
 			_menu_time += delta
@@ -115,8 +131,11 @@ func _process(delta: float) -> void:
 			var blend: float = smoothstep(0.0, 1.0, _cam_blend)
 			camera.global_transform = _menu_camera_transform(_menu_time).interpolate_with(_player.get_camera_transform(), blend)
 		State.EXPLORING:
-			_near_spot = zone.spot_near(fisher.global_position)
-			_hud.show_prompt(null if fisher.is_inspecting() else _near_spot)
+			_update_prompt()
+		State.SELLING:
+			# La caméra se cale doucement derrière l'épaule du pêcheur, face au marchand.
+			camera.global_transform = camera.global_transform.interpolate_with(_player.get_camera_transform(),
+				1.0 - exp(-4.0 * delta))
 		State.SITTING:
 			_fish_time += delta
 			camera.global_transform = _cam_from.interpolate_with(_fishing_camera_transform(_spot, _fish_time, delta),
@@ -130,6 +149,13 @@ func _process(delta: float) -> void:
 	_run_debug(delta)
 
 
+## Tab ouvre la boutique partout en jeu, avant que l'interface ne l'utilise pour changer de bouton.
+func _input(event: InputEvent) -> void:
+	if state in [State.EXPLORING, State.FISHING, State.SELLING] and event.is_action_pressed(&"shop"):
+		_econ.toggle_shop()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	match state:
 		State.ENTERING:
@@ -138,8 +164,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				_transition.custom_step(ENTER_DURATION + 1.0)
 				get_viewport().set_input_as_handled()
 		State.EXPLORING:
-			if event.is_action_pressed(&"pause"):
-				_pause_game()
+			if event.is_action_pressed(&"shop"):
+				_econ.toggle_shop()
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"pause"):
+				if _econ.is_shop_open():
+					_econ.set_shop_open(false)
+				else:
+					_pause_game()
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"interact") and _near_stand:
+				fisher.cancel_inspect()
+				_open_sell()
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed(&"interact") and _near_spot != null:
 				fisher.cancel_inspect()
@@ -149,8 +185,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				fisher.start_inspect()
 				get_viewport().set_input_as_handled()
 		State.FISHING:
-			if event.is_action_pressed(&"interact") or event.is_action_pressed(&"pause"):
+			if event.is_action_pressed(&"shop"):
+				_econ.toggle_shop()
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"pause") and _econ.is_shop_open():
+				_econ.set_shop_open(false)
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"interact") or event.is_action_pressed(&"pause"):
 				_stand()
+				get_viewport().set_input_as_handled()
+		State.SELLING:
+			if event.is_action_pressed(&"shop"):
+				_econ.toggle_shop()
 				get_viewport().set_input_as_handled()
 		State.PAUSED:
 			if event.is_action_pressed(&"pause"):
@@ -176,9 +222,13 @@ func _menu_camera_transform(t: float) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, from).looking_at(to, Vector3.UP)
 
 
-func _start_game() -> void:
+## Nouvelle partie (`resume` faux) ou reprise de la sauvegarde.
+func _start_game(resume: bool) -> void:
 	if state != State.MENU:
 		return
+	if not resume or not SaveManager.load_game():
+		SaveManager.new_game()
+	EconomyManager.playing = true
 	state = State.ENTERING
 	_debug_view = false
 	_showcase.visible = false
@@ -224,12 +274,17 @@ func _begin_exploring() -> void:
 	_player.active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_hint.show_hint()
+	_econ.set_mode("explore")
+	EconomyManager.check_objectives()
+	SaveManager.enabled = true
+	SaveManager.save_game()
 
 
 # --- Pause et retour au menu ------------------------------------------------
 
 func _pause_game() -> void:
 	state = State.PAUSED
+	_econ.set_shop_open(false)
 	_player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_hint.hide_hint()
@@ -250,6 +305,10 @@ func _return_to_menu() -> void:
 		return
 	state = State.LEAVING
 	_pause.close()
+	SaveManager.save_game()
+	SaveManager.enabled = false
+	EconomyManager.playing = false
+	_econ.set_mode("hidden")
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", 1.0, 0.35)
 	tw.tween_callback(_reset_to_menu)
@@ -268,7 +327,7 @@ func _reset_to_menu() -> void:
 	bobber.floating = true
 	_set_line_visible(true)
 	_hud.clear_fishing()
-	_hud.show_prompt(null)
+	_hud.show_prompt("")
 	_menu_time = 0.0
 	camera.global_transform = _menu_camera_transform(0.0)
 	state = State.MENU
@@ -285,6 +344,7 @@ func _setup_fishing() -> void:
 	_fishing.line = fishing_line
 	_fishing.zone = zone
 	_fishing.species = POND_FISH
+	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse()
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
@@ -303,7 +363,7 @@ func _sit(spot: FishingSpot) -> void:
 	_near_spot = null
 	_player.active = false
 	_hint.hide_hint()
-	_hud.show_prompt(null)
+	_hud.show_prompt("")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	fisher.set_head_visible(true)
 	_cam_from = camera.global_transform
@@ -335,6 +395,9 @@ func _begin_fishing() -> void:
 	fisher.rod_stow = 0.0
 	_fishing.start(_spot)
 	_hud.set_combo(_fishing.combo, _fishing.combo_multiplier())
+	_econ.set_mode("fishing")
+	GameState.add_stat("sits")
+	EconomyManager.check_objectives()
 	_hud.show_spot_title(_spot.display_name)
 	_hint.show_custom(FISHING_HINT % InputSetup.key_label(KEY_E), 14.0)
 
@@ -380,7 +443,8 @@ func _end_standing() -> void:
 	fisher.pose = 1.0
 	_player.set_first_person(_player.first_person)
 	_player.active = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _econ.is_shop_open() else Input.MOUSE_MODE_CAPTURED
+	_econ.set_mode("explore")
 
 
 ## Vue de pêche 3/4 : derrière l'épaule du pêcheur, côté terre, l'eau devant ; suit un peu le bouchon en combat.
@@ -421,6 +485,57 @@ func _track_bobber() -> void:
 	var p: Vector3 = bobber.global_position + Vector3(0.0, 0.3, 0.0)
 	var on_screen: bool = bobber.visible and not camera.is_position_behind(p)
 	_hud.track_bobber(camera.unproject_position(p) if on_screen else Vector2(-1000.0, -1000.0), on_screen)
+
+
+# --- Comptoir, boutique et invites ------------------------------------------------
+
+## Invite « E » : le comptoir s'il est tout proche, sinon le spot de pêche le plus proche.
+func _update_prompt() -> void:
+	var p: Vector3 = fisher.global_position
+	var a: Vector3 = zone.stand.approach
+	_near_stand = Vector2(p.x - a.x, p.z - a.z).length() < 1.9
+	_near_spot = null if _near_stand else zone.spot_near(p)
+	var text: String = ""
+	if fisher.is_inspecting():
+		text = ""
+	elif _near_stand:
+		text = "Vendre  ·  %s" % zone.stand.display_name
+	elif _near_spot != null:
+		text = "Pêcher ici  ·  %s" % _near_spot.display_name
+	_hud.show_prompt(text)
+
+
+func _open_sell() -> void:
+	state = State.SELLING
+	_player.active = false
+	_hud.show_prompt("")
+	_hint.hide_hint()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	zone.stand.greet()
+	# Le pêcheur se tourne vers le marchand.
+	var to: Vector3 = zone.stand.global_position - fisher.global_position
+	var yaw: float = atan2(-to.x, -to.z)
+	var from_yaw: float = fisher.rotation.y
+	create_tween().tween_method(func(u: float) -> void: fisher.rotation.y = lerp_angle(from_yaw, yaw, u),
+		0.0, 1.0, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_sell.open()
+	_econ.set_mode("selling")
+
+
+func _close_sell() -> void:
+	if state != State.SELLING:
+		return
+	state = State.EXPLORING
+	_player.active = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _econ.is_shop_open() else Input.MOUSE_MODE_CAPTURED
+	_econ.set_mode("explore")
+
+
+## Boutique ouverte pendant la balade : la souris se libère, on peut toujours marcher au clavier.
+func _on_shop_toggled(open: bool) -> void:
+	_hud.right_inset = _econ.right_inset()
+	if state == State.EXPLORING:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 
 
 # --- Diorama : poissons et vues de débogage ---------------------------------
@@ -493,6 +608,10 @@ func _parse_debug_args() -> void:
 	if not OS.is_debug_build():
 		return
 	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--auto=") or arg.begins_with("--shots="):
+			# Les essais automatiques ne touchent jamais la vraie sauvegarde.
+			SaveManager.base_dir = "user://debug"
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://debug"))
 		for prefix: String in ["--shots=", "--auto="]:
 			if not arg.begins_with(prefix):
 				continue
@@ -510,7 +629,25 @@ func _run_debug(delta: float) -> void:
 		var action: String = _auto.pop_front()[1]
 		match action:
 			"entrer":
-				_start_game()
+				_start_game(false)
+			"continuer":
+				_start_game(true)
+			"vendre":
+				if state == State.EXPLORING:
+					fisher.global_position = zone.stand.approach
+					_open_sell()
+			"toutvendre":
+				_sell.debug_sell_all()
+			"fermer":
+				_sell.close_panel()
+			"boutique":
+				_econ.toggle_shop()
+			"or":
+				EconomyManager.debug_add_gold(500.0)
+			"acheter":
+				EconomyManager.buy(&"canne", 1)
+			"sauver":
+				SaveManager.save_game()
 			"avancer":
 				Input.action_press(&"move_forward")
 			"gauche":

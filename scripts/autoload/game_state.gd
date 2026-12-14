@@ -1,0 +1,132 @@
+extends Node
+## État sérialisable de la partie : or, bourriche, améliorations, records et statistiques.
+## Aucune règle de jeu ici (voir EconomyManager) : seulement les données et leur (dé)sérialisation.
+
+const VERSION: int = 1
+
+var gold: BigNumber = BigNumber.new()
+## Or gagné depuis le début de la partie (ventes et objectifs) : servira au prestige.
+var gold_earned: BigNumber = BigNumber.new()
+## Prises gardées : { uid, id, cm, kg, value: BigNumber, perfect, fav }.
+var creel: Array[Dictionary] = []
+## Niveaux des améliorations : identifiant → niveau.
+var upgrades: Dictionary = {}
+## Records de taille : identifiant d'espèce → longueur (cm).
+var records: Dictionary = {}
+## Nombre de prises par espèce.
+var caught: Dictionary = {}
+## Statistiques : prises, ventes, Parfaits, meilleur combo, installations, temps de jeu…
+var stats: Dictionary = {}
+## Avancement des trois objectifs : palier → index de l'objectif courant.
+var objective_index: Dictionary = {}
+## Horodatage (Unix) de la dernière sauvegarde, pour la garde contre l'horloge reculée.
+var saved_at: int = 0
+## Vrai si l'horloge système a reculé depuis la dernière sauvegarde (aucun gain hors ligne).
+var clock_rewound: bool = false
+
+var _next_uid: int = 1
+
+
+func _ready() -> void:
+	reset()
+
+
+func reset() -> void:
+	gold = BigNumber.new()
+	gold_earned = BigNumber.new()
+	creel.clear()
+	upgrades.clear()
+	records.clear()
+	caught.clear()
+	stats = {
+		"catches": 0, "sold": 0, "perfects": 0, "best_combo": 0, "sits": 0,
+		"upgrades_bought": 0, "released": 0, "play_time": 0.0,
+	}
+	objective_index = {"secondes": 0, "minutes": 0, "heures": 0}
+	saved_at = 0
+	clock_rewound = false
+	_next_uid = 1
+
+
+func stat(key: String) -> float:
+	return float(stats.get(key, 0))
+
+
+func add_stat(key: String, amount: float = 1.0) -> void:
+	_set_stat(key, stat(key) + amount)
+
+
+## Les compteurs restent entiers ; seul le temps de jeu est un nombre à virgule.
+func _set_stat(key: String, v: float) -> void:
+	stats[key] = v if key == "play_time" else roundi(v)
+
+
+func new_uid() -> int:
+	_next_uid += 1
+	return _next_uid - 1
+
+
+func to_dict() -> Dictionary:
+	var fish: Array = []
+	for f: Dictionary in creel:
+		fish.append({
+			"uid": f["uid"], "id": String(f["id"]), "cm": f["cm"], "kg": f["kg"],
+			"value": (f["value"] as BigNumber).to_save(), "perfect": f["perfect"], "fav": f["fav"],
+		})
+	return {
+		"version": VERSION,
+		"saved_at": saved_at,
+		"gold": gold.to_save(),
+		"gold_earned": gold_earned.to_save(),
+		"creel": fish,
+		"upgrades": _string_keys(upgrades),
+		"records": _string_keys(records),
+		"caught": _string_keys(caught),
+		"stats": stats.duplicate(),
+		"objectives": objective_index.duplicate(),
+		"next_uid": _next_uid,
+	}
+
+
+## Charge un dictionnaire de sauvegarde (déjà migré à la version courante). Les champs absents gardent
+## leur valeur par défaut, les valeurs aberrantes sont ignorées.
+func from_dict(d: Dictionary) -> void:
+	reset()
+	saved_at = int(d.get("saved_at", 0))
+	gold = BigNumber.from_save(d.get("gold", 0))
+	gold_earned = BigNumber.from_save(d.get("gold_earned", 0))
+	for raw: Variant in d.get("creel", []):
+		if not raw is Dictionary:
+			continue
+		var f: Dictionary = raw
+		creel.append({
+			"uid": int(f.get("uid", 0)), "id": StringName(String(f.get("id", ""))),
+			"cm": float(f.get("cm", 0.0)), "kg": float(f.get("kg", 0.0)),
+			"value": BigNumber.from_save(f.get("value", 0)),
+			"perfect": bool(f.get("perfect", false)), "fav": bool(f.get("fav", false)),
+		})
+	for k: Variant in (d.get("upgrades", {}) as Dictionary):
+		upgrades[StringName(str(k))] = maxi(int(d["upgrades"][k]), 0)
+	for k: Variant in (d.get("records", {}) as Dictionary):
+		records[StringName(str(k))] = float(d["records"][k])
+	for k: Variant in (d.get("caught", {}) as Dictionary):
+		caught[StringName(str(k))] = int(d["caught"][k])
+	var s: Variant = d.get("stats", {})
+	if s is Dictionary:
+		for k: Variant in s:
+			if s[k] is float or s[k] is int:
+				_set_stat(str(k), float(s[k]))
+	var o: Variant = d.get("objectives", {})
+	if o is Dictionary:
+		for k: Variant in o:
+			objective_index[str(k)] = maxi(int(o[k]), 0)
+	_next_uid = maxi(int(d.get("next_uid", 1)), 1)
+	for f: Dictionary in creel:
+		_next_uid = maxi(_next_uid, int(f["uid"]) + 1)
+
+
+static func _string_keys(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for k: Variant in src:
+		out[String(k)] = src[k]
+	return out

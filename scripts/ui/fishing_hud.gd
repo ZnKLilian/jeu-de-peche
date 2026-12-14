@@ -64,6 +64,8 @@ var _feedback_layer: Control
 var _bobber_screen: Vector2 = Vector2(-1000.0, -1000.0)
 var _bobber_visible: bool = false
 var _time: float = 0.0
+## Largeur occupée à droite par d'autres panneaux (boutique) : la carte de prise se décale.
+var right_inset: float = 0.0
 
 
 func _ready() -> void:
@@ -109,12 +111,20 @@ func track_bobber(screen_pos: Vector2, on_screen: bool) -> void:
 
 # --- Balade -------------------------------------------------------------------
 
-func show_prompt(spot: FishingSpot) -> void:
-	if spot == null:
+## Invite « E » (texte vide pour la masquer).
+func show_prompt(text: String) -> void:
+	if text.is_empty():
 		if _prompt.visible:
 			_prompt.visible = false
 		return
-	_prompt_label.text = "Pêcher ici  ·  %s" % spot.display_name
+	if _prompt_label.text != text:
+		_prompt_label.text = text
+		_prompt.reset_size()
+	# À droite du pêcheur, ou à sa gauche quand la boutique occupe le côté droit.
+	var view: Vector2 = get_viewport_rect().size
+	var right_x: float = view.x * 0.5 + 150.0
+	_prompt.position = Vector2(right_x if right_x + _prompt.size.x < view.x - right_inset - 24.0
+		else view.x * 0.5 - 150.0 - _prompt.size.x, view.y * 0.5 + 60.0 - _prompt.size.y * 0.5)
 	if not _prompt.visible:
 		_prompt.visible = true
 		_pop_in(_prompt)
@@ -242,10 +252,23 @@ func show_catch(info: Dictionary) -> void:
 		tags.add_child(_chip("Lancer parfait", Color(Rarities.color(&"legendaire"), 0.3), _pal.text))
 	if int(info["combo"]) > 1:
 		tags.add_child(_chip("Combo ×%s" % fr(info["combo_multiplier"], 2), Color(_pal.accent, 0.25), _pal.text))
+	if info.has("value"):
+		var gold: Color = Rarities.color(&"legendaire")
+		if info.get("stored", true):
+			var value_row := HBoxContainer.new()
+			value_row.add_theme_constant_override("separation", 10)
+			box.add_child(value_row)
+			var v := UITheme.make_label("+%s pièces" % (info["value"] as BigNumber).format(), 30)
+			v.add_theme_color_override("font_color", gold.darkened(0.3))
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			value_row.add_child(v)
+			value_row.add_child(UITheme.make_label("Bourriche %d / %d" % [info["creel"], info["capacity"]], 20, 0.6))
+		else:
+			box.add_child(_chip("Bourriche pleine : relâché. Va vendre au comptoir !", _pal.accent, _pal.panel, 20))
 	_card.visible = true
 	_card.reset_size()
 	var view: Vector2 = get_viewport_rect().size
-	var rest := Vector2(view.x - _card.size.x - 48.0, 150.0)
+	var rest := Vector2(view.x - _card.size.x - 48.0 - right_inset, 150.0)
 	_card.position = rest + Vector2(60.0, 0.0)
 	_card.modulate.a = 0.0
 	if _card_tween != null:

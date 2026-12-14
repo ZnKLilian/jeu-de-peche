@@ -43,7 +43,10 @@ func _ready() -> void:
 	menu.pressed.connect(func() -> void: main_menu_requested.emit())
 	box.add_child(menu)
 	var quit := UITheme.make_button("Quitter le jeu")
-	quit.pressed.connect(func() -> void: get_tree().quit())
+	quit.pressed.connect(func() -> void:
+		if SaveManager.enabled:
+			SaveManager.save_game()
+		get_tree().quit())
 	box.add_child(quit)
 
 	_options_center = CenterContainer.new()

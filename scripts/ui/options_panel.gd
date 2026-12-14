@@ -9,6 +9,7 @@ var _fullscreen: CheckButton
 var _first_person: CheckButton
 var _invert: CheckButton
 var _sensitivity: HSlider
+var _save_status: Label
 
 
 func _ready() -> void:
@@ -47,6 +48,25 @@ func _ready() -> void:
 		_commit())
 	row.add_child(_sensitivity)
 
+	# Sauvegarde : export et import par copier-coller.
+	box.add_child(UITheme.make_label("Sauvegarde", 26))
+	var save_row := HBoxContainer.new()
+	save_row.add_theme_constant_override("separation", 12)
+	box.add_child(save_row)
+	var export_b := UITheme.make_button("Exporter (copier)", 270.0)
+	export_b.custom_minimum_size.y = 52.0
+	export_b.add_theme_font_size_override("font_size", 21)
+	export_b.pressed.connect(_export_save)
+	save_row.add_child(export_b)
+	var import_b := UITheme.make_button("Importer (coller)", 270.0)
+	import_b.custom_minimum_size.y = 52.0
+	import_b.add_theme_font_size_override("font_size", 21)
+	import_b.pressed.connect(_import_save)
+	save_row.add_child(import_b)
+	_save_status = UITheme.make_label("", 18, 0.65)
+	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_save_status)
+
 	var back := UITheme.make_button("Retour", 240.0)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func() -> void: closed.emit())
@@ -55,6 +75,8 @@ func _ready() -> void:
 
 
 func refresh() -> void:
+	if _save_status != null:
+		_save_status.text = ""
 	_fullscreen.set_pressed_no_signal(GameOptions.fullscreen)
 	_first_person.set_pressed_no_signal(GameOptions.first_person)
 	_invert.set_pressed_no_signal(GameOptions.invert_y)
@@ -72,3 +94,19 @@ func _commit() -> void:
 	GameOptions.apply()
 	GameOptions.save_options()
 	changed.emit()
+
+
+func _export_save() -> void:
+	if not SaveManager.enabled and not SaveManager.load_game():
+		_save_status.text = "Aucune partie à exporter pour l'instant."
+		return
+	DisplayServer.clipboard_set(SaveManager.export_text())
+	_save_status.text = "Sauvegarde copiée dans le presse-papiers. Garde-la précieusement !"
+
+
+func _import_save() -> void:
+	if SaveManager.import_text(DisplayServer.clipboard_get()):
+		_save_status.text = "Partie importée et sauvegardée."
+		changed.emit()
+	else:
+		_save_status.text = "Le presse-papiers ne contient pas de sauvegarde valide."

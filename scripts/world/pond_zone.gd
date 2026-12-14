@@ -42,6 +42,9 @@ var _piers: Array = []                 # [racine: Vector2, bout: Vector2, demi-l
 var _rock_spot: Transform3D            # dalle du gros rocher (origine au centre, -Z vers l'eau)
 var _signs: Array[Transform3D] = []    # panneaux des spots
 var _reed_spots: Array[Vector2] = []   # touffes de roseaux imposées
+## Comptoir de vente de l'étang, à quelques pas du ponton.
+var stand: MarketStand
+var _stand_xform: Transform3D
 
 
 func _ready() -> void:
@@ -58,6 +61,7 @@ func _ready() -> void:
 	_build_pier(_dock_root, _dock_end, dock_width, deck_height)
 	_build_pier(_piers[1][0], _piers[1][1], 1.6, _piers[1][3])
 	_build_spot_props()
+	_build_stand()
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
@@ -198,6 +202,20 @@ func _compute_spots() -> void:
 	for k: float in [-1.0, 1.0]:
 		_reed_spots.append(pshore + pside * k * 2.7 - pdir * 0.6)
 		_reed_spots.append(pshore + pside * k * 4.2 - pdir * 0.3)
+	# Comptoir de l'étang : sur la rive, à quelques pas de l'entrée du ponton, tourné vers le chemin.
+	var sside: Vector2 = Vector2(-dir.y, dir.x)
+	var spos: Vector2 = _dock_root + dir * 5.5 - sside * 4.2
+	var path: Vector2 = _dock_root + dir * 2.5
+	var face: Vector3 = Vector3(path.x - spos.x, 0.0, path.y - spos.y).normalized()
+	_stand_xform = Transform3D(Basis.looking_at(face, Vector3.UP), Vector3(spos.x, ground_height(spos), spos.y))
+	_insert(_placed, spos, 5.0)
+	for local: Vector3 in [Vector3(-0.85, 0.0, 0.45), Vector3(0.0, 0.0, 0.45), Vector3(0.85, 0.0, 0.45),
+			Vector3(-0.6, 0.0, 1.2), Vector3(0.6, 0.0, 1.2)]:
+		var w: Vector3 = _stand_xform * local
+		_insert(_obstacles, Vector2(w.x, w.z), 0.75)
+	for local: Vector3 in [Vector3(-1.75, 0.0, -0.5), Vector3(1.75, 0.0, -0.45)]:
+		var w2: Vector3 = _stand_xform * local
+		_insert(_obstacles, Vector2(w2.x, w2.z), 0.45)
 	for t: Transform3D in _signs:
 		_insert(_obstacles, Vector2(t.origin.x, t.origin.z), 0.25)
 		_insert(_placed, Vector2(t.origin.x, t.origin.z), 0.6)
@@ -433,6 +451,13 @@ func _build_spot_props() -> void:
 	for t: Transform3D in _signs:
 		_signpost(b, t)
 	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+
+
+func _build_stand() -> void:
+	stand = MarketStand.new()
+	stand.name = "Comptoir"
+	add_child(stand)
+	stand.global_transform = _stand_xform
 
 
 ## Poteau surmonté d'une planchette peinte d'un poisson ; la face peinte regarde vers -Z de `t`.

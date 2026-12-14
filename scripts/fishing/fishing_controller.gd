@@ -41,11 +41,11 @@ var zone: PondZone
 var species: Array[FishData] = []
 ## Débogage : joue tout seul (lancer parfait, ferrage, tension), pour les captures automatiques.
 var debug_bot: bool = false
+## Renvoie vrai quand la souris est occupée par l'interface (boutique) : les clics ne pêchent pas.
+var input_blocker: Callable = Callable()
 
 var phase: Phase = Phase.OFF
 var combo: int = 0
-var records: Dictionary = {}              # identifiant → longueur record (cm)
-var catches: int = 0
 
 var _spot: FishingSpot
 var _rng := RandomNumberGenerator.new()
@@ -91,6 +91,7 @@ func _ready() -> void:
 
 func start(spot: FishingSpot) -> void:
 	_spot = spot
+	_first = GameState.stat("catches") <= 0  # la toute première prise de la partie ne peut pas échouer
 	_held = Input.is_action_pressed(&"fish_action")  # un bouton déjà enfoncé n'enclenche rien
 	bobber.floating = false
 	bobber.dip = 0.0
@@ -128,6 +129,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	_t += delta
 	var pressed: bool = Input.is_action_pressed(&"fish_action")
+	if input_blocker.is_valid() and input_blocker.call() and not _held:
+		pressed = false
 	if debug_bot:
 		pressed = _bot_pressed()
 	var just_pressed: bool = pressed and not _held
@@ -168,7 +171,7 @@ func _process(delta: float) -> void:
 			_update_shadow(1.0)
 			if just_pressed:
 				_hook(_t)
-			elif _t > HOOK_WINDOW and not _first:
+			elif _t > _hook_window() and not _first:
 				_miss("Raté… il a filé")
 		Phase.FIGHT:
 			_update_fight(delta, pressed)
@@ -243,7 +246,8 @@ func _update_cast() -> void:
 
 func _begin_wait() -> void:
 	_fish = _choose_fish()
-	_wait = FIRST_WAIT if _first else _rng.randf_range(WAIT_MIN, WAIT_MAX)
+	_wait = FIRST_WAIT if _first else maxf(EconomyManager.MIN_WAIT,
+		_rng.randf_range(WAIT_MIN, WAIT_MAX) * EconomyManager.wait_factor())
 	_nibbles.clear()
 	if _wait > 2.6:
 		for k in _rng.randi_range(1, 3):
@@ -309,7 +313,7 @@ func _plunge() -> void:
 
 func _hook(reaction: float) -> void:
 	bite_window.emit(false)
-	_perfect = reaction <= PERFECT_HOOK
+	_perfect = reaction <= PERFECT_HOOK * (1.0 + EconomyManager.hook_bonus())
 	if _perfect:
 		feedback.emit("Parfait !  +25 % de valeur", &"perfect", bobber.global_position)
 		AudioManager.play(&"parfait")
@@ -346,9 +350,10 @@ func _update_fight(delta: float, pressed: bool) -> void:
 		_tension = clampf(_tension, 0.1, 0.9)
 	else:
 		_tension = clampf(_tension, 0.0, 1.0)
-	var in_zone: bool = absf(_tension - _zone_center) <= GREEN_WIDTH * 0.5
+	var green: float = _green_width()
+	var in_zone: bool = absf(_tension - _zone_center) <= green * 0.5
 	if in_zone or _first:
-		_progress += delta / _fight_duration
+		_progress += delta / _fight_duration * (1.0 + EconomyManager.reel_bonus())
 	else:
 		_progress = maxf(0.0, _progress - delta * 0.05)
 	_at_max = _at_max + delta if _tension >= 0.999 else 0.0
@@ -379,7 +384,7 @@ func _update_fight(delta: float, pressed: bool) -> void:
 	fisher.rod_bend = 0.25 + _tension * 0.9
 	line.tension = _tension
 	line.sag = 1.0
-	fight_changed.emit(_tension, _zone_center, GREEN_WIDTH, _progress, danger)
+	fight_changed.emit(_tension, _zone_center, green, _progress, danger)
 
 	if _progress >= 1.0:
 		_land()
@@ -415,7 +420,7 @@ func _miss(text: String) -> void:
 
 
 func _end_fight_visuals() -> void:
-	fight_changed.emit(0.0, 0.5, GREEN_WIDTH, 0.0, 0.0)
+	fight_changed.emit(0.0, 0.5, _green_width(), 0.0, 0.0)
 	create_tween().tween_property(fisher, "rod_bend", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	line.tension = 0.0
 	bobber.shake = 0.0
@@ -450,20 +455,23 @@ func _update_reel() -> void:
 func _land() -> void:
 	_end_fight_visuals()
 	_clear_shadow()
-	catches += 1
 	combo += 1
 	combo_changed.emit(combo, combo_multiplier())
 	var u: float = pow(_rng.randf(), 1.7)
 	var cm: float = lerpf(_fish.size_min_cm, _fish.size_max_cm, u)
 	var kg: float = _fish.weight_factor * pow(cm / 100.0, 3.0)
-	var previous: float = records.get(_fish.id, 0.0)
+	var previous: float = GameState.records.get(_fish.id, 0.0)
 	var first_of_species: bool = previous <= 0.0
 	var record: bool = not first_of_species and cm > previous
 	if cm > previous:
-		records[_fish.id] = cm
+		GameState.records[_fish.id] = cm
+	var value: BigNumber = EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier())
+	var entry: Dictionary = EconomyManager.register_catch(_fish, cm, kg, _perfect, combo, combo_multiplier())
 	_reveal_info = {
 		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
 		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
+		"value": value, "stored": not entry.is_empty(),
+		"creel": GameState.creel.size(), "capacity": EconomyManager.creel_capacity(),
 	}
 	_first = false
 	# Le poisson jaillit de l'eau là où se trouve le bouchon.
@@ -522,17 +530,36 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 		_reveal.global_transform = Transform3D(face * wob, present + Vector3(0.0, sin(_time * 2.0) * 0.03, 0.0)) \
 			.scaled_local(Vector3.ONE * scale_f)
 		return
-	# Le poisson file dans la musette du pêcheur.
-	var v: float = clampf((_t - hold_end) / LEAVE, 0.0, 1.0)
-	var bag: Vector3 = fisher.global_position + Vector3(0.0, 0.5, 0.0)
-	var pos2: Vector3 = present.lerp(bag, v * v)
-	_reveal.global_transform = Transform3D(face, pos2).scaled_local(Vector3.ONE * scale_f * (1.0 - v * 0.9))
+	var v: float = clampf((_t - hold_end) / (LEAVE if info.get("stored", true) else 0.65), 0.0, 1.0)
+	if info.get("stored", true):
+		# Le poisson file dans la bourriche, posée près du pêcheur.
+		var bag: Vector3 = fisher.global_position + Vector3(0.0, 0.5, 0.0)
+		var pos2: Vector3 = present.lerp(bag, v * v)
+		_reveal.global_transform = Transform3D(face, pos2).scaled_local(Vector3.ONE * scale_f * (1.0 - v * 0.9))
+	else:
+		# Bourriche pleine : le poisson est relâché et replonge dans l'étang.
+		var water_at: Vector3 = Vector3(_reveal_from.x, 0.0, _reveal_from.z).lerp(Vector3(fisher.global_position.x, 0.0, fisher.global_position.z), 0.3)
+		var pos3: Vector3 = present.lerp(water_at, v) + Vector3(0.0, sin(v * PI) * 0.6, 0.0)
+		var dive := Basis(Vector3.BACK, -PI * 0.5 * v)
+		_reveal.global_transform = Transform3D(face * dive, pos3).scaled_local(Vector3.ONE * scale_f)
+		if v >= 1.0:
+			Splash.spawn(get_parent(), water_at, 0.5)
+			Ripple.spawn(get_parent(), water_at + Vector3(0.0, 0.02, 0.0), 0.9)
+			AudioManager.play(&"plouf", -4.0)
 	if v >= 1.0:
 		_clear_reveal()
 		_set_phase(Phase.READY)
 
 
 # --- Outils -------------------------------------------------------------------
+
+func _hook_window() -> float:
+	return HOOK_WINDOW * (1.0 + EconomyManager.hook_bonus())
+
+
+func _green_width() -> float:
+	return minf(GREEN_WIDTH * (1.0 + EconomyManager.line_bonus()), 0.8)
+
 
 func _choose_fish() -> FishData:
 	if _first:
