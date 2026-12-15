@@ -100,13 +100,14 @@ func _ready() -> void:
 	_creel = CreelBasket.new()
 	_creel.name = "Bourriche"
 	add_child(_creel)
+	EventBus.round_started.connect(_on_round_started)
 
 
 # --- Entrée et sortie d'un spot ----------------------------------------------
 
 func start(spot: FishingSpot) -> void:
 	_spot = spot
-	_first = GameState.stat("catches") <= 0  # la toute première prise de la partie ne peut pas échouer
+	_first = RunState.first_catch_pending()  # la première prise de la run ne peut pas échouer
 	_held = Input.is_action_pressed(&"fish_action")  # un bouton déjà enfoncé n'enclenche rien
 	bobber.floating = false
 	bobber.dip = 0.0
@@ -115,6 +116,13 @@ func start(spot: FishingSpot) -> void:
 	line.visible = true
 	_creel.place_at(spot.seat)
 	_set_phase(Phase.READY)
+
+
+## Nouvelle manche (ou nouvelle run) : le combo repart de zéro, la première prise de la run est garantie.
+func _on_round_started(_round: int) -> void:
+	_reset_combo()
+	if phase != Phase.OFF:
+		_first = RunState.first_catch_pending()
 
 
 func stop() -> void:
@@ -132,7 +140,7 @@ func stop() -> void:
 	_set_phase(Phase.OFF)
 
 
-## Une amélioration a changé : la bourriche prend sa nouvelle allure.
+## Une amélioration a changé : la bourriche se redessine.
 func refresh_gear() -> void:
 	_creel.refresh()
 
@@ -177,7 +185,10 @@ func _process(delta: float) -> void:
 			_dangle()
 			fisher.rod_swing = move_toward(fisher.rod_swing, 0.0, delta * 2.0)
 			if just_pressed:
-				_set_phase(Phase.CHARGING)
+				if RunState.can_cast():
+					_set_phase(Phase.CHARGING)
+				else:
+					feedback.emit("Plus de lancers", &"info", fisher.rod_tip.global_position)
 		Phase.CHARGING:
 			_dangle()
 			var x: float = fmod(_t / (CHARGE_PERIOD * 0.5), 2.0)
@@ -221,6 +232,11 @@ func is_idle() -> bool:
 	return phase == Phase.OFF or (phase == Phase.READY and _t > IDLE_AFTER)
 
 
+## Vrai quand aucun lancer n'est en jeu : ligne rentrée (la prise peut encore être brandie).
+func is_settled() -> bool:
+	return phase in [Phase.OFF, Phase.READY, Phase.CHARGING]
+
+
 func _set_phase(p: Phase) -> void:
 	phase = p
 	_t = 0.0
@@ -241,6 +257,10 @@ func _dangle() -> void:
 # --- Lancer -----------------------------------------------------------------
 
 func _cast() -> void:
+	if not RunState.use_cast():
+		power_changed.emit(-1.0)
+		_set_phase(Phase.READY)
+		return
 	_lucky = _power >= PERFECT_CAST
 	var f: Vector3 = _spot.facing()
 	var side: Vector3 = f.cross(Vector3.UP).normalized()
@@ -518,14 +538,13 @@ func _land() -> void:
 	var record: bool = not first_of_species and cm > previous
 	var value: BigNumber = EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier(), muts)
 	var rank_before: int = EconomyManager.collection_rank(_fish)
-	var entry: Dictionary = EconomyManager.register_catch(_fish, cm, kg, _perfect, combo, combo_multiplier(), muts)
+	EconomyManager.register_catch(_fish, cm, _perfect, combo, value, muts)
 	var rank_after: int = EconomyManager.collection_rank(_fish)
 	_reveal_info = {
 		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
 		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
-		"value": value, "stored": not entry.is_empty(), "auto_sold": bool(entry.get("auto_sold", false)), "mutations": muts,
+		"value": value, "mutations": muts,
 		"rank_up": rank_after if rank_after > rank_before else 0,
-		"creel": GameState.creel.size(), "capacity": EconomyManager.creel_capacity(),
 	}
 	_first = false
 	# Le poisson jaillit de l'eau là où se trouve le bouchon.
@@ -696,7 +715,7 @@ func _fish_mesh(f: FishData, muts: Array = []) -> ArrayMesh:
 ## Durée de présentation selon la rareté (cahier des charges, mise en scène complète à l'étape 7).
 const REVEAL_HOLD := {
 	&"commun": 0.8, &"peu_commun": 0.8, &"rare": 1.5, &"epique": 2.0, &"legendaire": 3.0,
-	&"mythique": 4.0, &"ancestral": 4.5, &"celeste": 5.0, &"primordial": 6.0, &"secret": 8.0,
+	&"mythique": 4.0,
 }
 
 

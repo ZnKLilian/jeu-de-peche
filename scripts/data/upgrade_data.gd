@@ -4,8 +4,7 @@ extends Resource
 ## Effet avec paliers non rétroactifs : effet(n) = effet_par_niveau × Σ_{l=1..n} 2^P(l),
 ## où P(l) est le nombre de paliers (10, 25, 50, 100) atteints au niveau l.
 
-## RATE : prises automatiques (effet / `interval` = prises par seconde). UNLOCK : achat unique qui débloque une fonction.
-enum Kind { PERCENT_UP, PERCENT_DOWN, FLAT, RATE, UNLOCK }
+enum Kind { PERCENT_UP, PERCENT_DOWN, FLAT }
 
 const MILESTONES: Array[int] = [10, 25, 50, 100]
 
@@ -24,10 +23,6 @@ const MILESTONES: Array[int] = [10, 25, 50, 100]
 ## Faux pour une amélioration sans paliers (la Chance, pour ne pas écraser la table des raretés).
 @export var has_milestones: bool = true
 @export var sort_order: int = 0
-## Aides automatiques : durée (s) d'une prise au niveau 1 (0 = ce n'est pas une aide).
-@export var interval: float = 0.0
-## Achat à posséder avant que celui-ci apparaisse dans la boutique (vide = aucun).
-@export var requires: StringName = &""
 
 
 func effect_at(level: int) -> float:
@@ -61,19 +56,6 @@ func cost_of(level: int, count: int) -> BigNumber:
 	return cost_at(level).times((pow(g, count) - 1.0) / (g - 1.0))
 
 
-## Plus grand nombre de niveaux achetables avec `gold` (≥ 0), borné par le niveau maximal.
-func max_affordable(level: int, gold: BigNumber) -> int:
-	var first: BigNumber = cost_at(level)
-	if not gold.ge(first):
-		return 0
-	var g: float = cost_growth
-	var r: float = gold.ratio(first)
-	var n: int = floori(log(r * (g - 1.0) + 1.0) / log(g) + 1e-9)
-	while n > 1 and not gold.ge(cost_of(level, n)):
-		n -= 1
-	return mini(n, remaining(level))
-
-
 func remaining(level: int) -> int:
 	return 1 << 30 if max_level <= 0 else maxi(max_level - level, 0)
 
@@ -99,13 +81,6 @@ func amount_text(level: int) -> String:
 			return "+%s %%" % _num(v * 100.0)
 		Kind.PERCENT_DOWN:
 			return "−%s %%" % _num(v * 100.0)
-		Kind.RATE:
-			var rate: float = v / maxf(interval, 0.001)
-			if rate <= 0.0:
-				return "0"
-			return "1 / %s s" % _num(1.0 / rate) if rate < 1.0 else "%s / s" % _num(rate)
-		Kind.UNLOCK:
-			return "Acquis" if level > 0 else "Achat unique"
 	return "+%s" % _num(v)
 
 

@@ -6,7 +6,7 @@
 script = ExtResource("1_fish")
 id = &"carpe_etoiles"
 display_name = "Carpe des étoiles"
-rarity = &"celeste"
+rarity = &"mythique"
 zone = &"etang"
 base_value = 6.0
 fight_duration = 12.0

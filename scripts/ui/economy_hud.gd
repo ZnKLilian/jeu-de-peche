@@ -1,41 +1,24 @@
 class_name EconomyHUD
 extends Control
-## Interface de l'économie : barre de ressources (or, bourriche) en haut à gauche, objectifs dessous,
-## raccourcis en haut à droite, boutique des améliorations en tiroir (Tab), jauges de pitié en bas à droite,
-## et célébrations (objectifs, paliers, rangs d'Aquapédia).
+## Interface de l'économie : or et manche en cours (quota, lancers) en haut à gauche, objectifs dessous,
+## raccourcis en haut à droite,
+## boutique des améliorations en tiroir (Tab), et célébrations (objectifs, paliers, rangs d'Aquapédia).
 ## Les objectifs se replient seuls sur le premier ; ils se déplient quand l'un est rempli et avec la boutique.
 
 signal shop_toggled(open: bool)
 signal aquapedia_requested
-signal quick_sell_requested
 signal travel_requested
 
 const SHOP_WIDTH: float = 500.0
-const BUY_MODES: Array[int] = [1, 10, 100, 0]  # 0 = max
 ## Couleur de la tuile de chaque amélioration.
 const TILE_COLORS := {
-	&"canne": Color("#E07A5F"), &"bourriche": Color("#B98A5E"), &"appat": Color("#D97BA0"),
+	&"canne": Color("#E07A5F"), &"appat": Color("#D97BA0"),
 	&"ligne": Color("#3E8A9C"), &"moulinet": Color("#5B6F9A"), &"hamecon": Color("#7C8794"),
 	&"chance": Color("#5E9A4C"),
-	&"pecheur": Color("#C98A3C"), &"moulinet_auto": Color("#5B6F9A"), &"nasse": Color("#9A7B4F"),
-	&"bateau": Color("#3E8A9C"), &"drone": Color("#7C8794"), &"vivier": Color("#4C9A8C"),
-	&"vente_rapide": Color("#E07A5F"), &"vente_auto": Color("#8A6BB0"),
 }
 const TILE_ICONS := {
-	&"canne": &"rod", &"bourriche": &"creel", &"appat": &"bait", &"ligne": &"line", &"moulinet": &"reel",
+	&"canne": &"rod", &"appat": &"bait", &"ligne": &"line", &"moulinet": &"reel",
 	&"hamecon": &"hook", &"chance": &"clover",
-	&"pecheur": &"helper", &"moulinet_auto": &"reel", &"nasse": &"trap", &"bateau": &"boat", &"drone": &"drone",
-	&"vivier": &"fish", &"vente_rapide": &"bag", &"vente_auto": &"gear",
-}
-## Annonce du premier achat de chaque aide.
-const FIRST_LINES := {
-	&"pecheur": "Le pêcheur engagé s'installe sur son radeau",
-	&"moulinet_auto": "Ton moulinet auto attend au bout du ponton",
-	&"nasse": "La nasse est posée près de la rive",
-	&"bateau": "Le bateau part en tournée sur l'étang",
-	&"drone": "Le drone décolle",
-	&"vente_rapide": "Vente rapide : touche R, où que tu sois",
-	&"vente_auto": "Vente automatique : choisis les raretés au comptoir",
 }
 ## Durée (s) pendant laquelle les trois objectifs restent dépliés.
 const UNFOLD_TIME: float = 9.0
@@ -84,15 +67,14 @@ var _top: PanelContainer
 var _gold_label: Label
 var _gold_shown: float = 0.0
 var _gold_tween: Tween
-var _creel_icon: UIIcon
-var _creel_label: Label
-var _creel_full: PanelContainer
-var _creel_bar: FillBar
-var _tank_box: HBoxContainer
-var _tank_label: Label
-var _tank_income: Label
-var _tank_full: PanelContainer
-var _tank_bar: FillBar
+var _run_box: HBoxContainer
+var _round_label: Label
+var _boss_pill: PanelContainer
+var _quota_label: Label
+var _quota_bar: FillBar
+var _casts_label: Label
+var _casts_icon: UIIcon
+var _end_hint: HBoxContainer
 var _objectives: PanelContainer
 var _objective_rows: Array[Dictionary] = []
 var _more_clip: Control
@@ -103,23 +85,16 @@ var _unfolded: float = 1.0
 var _shortcuts: HBoxContainer
 var _shop_chip: Button
 var _book_chip: Button
-var _sell_chip: Button
 var _travel_chip: Button
 var _shop: PanelContainer
 var _shop_open: bool = false
 var _shop_gold: Label
 var _shop_rows: Dictionary = {}
-var _mode_buttons: Array[Button] = []
-var _tab_buttons: Array[Button] = []
-var _tab_lists: Array[VBoxContainer] = []
-var _buy_mode: int = 1
 var _toast: PanelContainer
 var _toast_icon: UIIcon
 var _toast_label: Label
 var _toast_queue: Array[Array] = []
 var _toast_busy: bool = false
-var _pity: PanelContainer
-var _pity_rows: Dictionary = {}
 var _time: float = 0.0
 
 
@@ -132,40 +107,37 @@ func _ready() -> void:
 	_build_objectives()
 	_build_shortcuts()
 	_build_shop()
-	_build_pity()
 	_build_toast()
 	EventBus.gold_changed.connect(func(_g: BigNumber) -> void: _refresh_gold(true))
-	EventBus.tank_changed.connect(_refresh_tank)
-	EventBus.creel_changed.connect(func(_c: int, _cap: int) -> void: _refresh_creel(true))
 	EventBus.upgrade_bought.connect(_on_upgrade_bought)
 	EventBus.objectives_changed.connect(_refresh_objectives)
 	EventBus.objective_completed.connect(_on_objective_completed)
-	EventBus.fish_released.connect(func(_f: FishData) -> void: _refresh_creel(true))
 	EventBus.game_loaded.connect(refresh)
-	EventBus.pity_changed.connect(_refresh_pity)
 	EventBus.collection_rank_up.connect(_on_rank_up)
+	EventBus.run_started.connect(_refresh_run)
+	EventBus.round_started.connect(func(_r: int) -> void: _refresh_run())
+	EventBus.round_ended.connect(func(_report: Dictionary) -> void: _refresh_run())
+	EventBus.casts_changed.connect(func(_left: int) -> void:
+		_refresh_run()
+		_bump(_casts_label))
 	set_mode("hidden")
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_fold_objectives(delta)
-	if _creel_full.visible:
-		_creel_full.modulate.a = 1.0 if GameOptions.reduce_flashes else 0.85 + 0.15 * sin(_time * 3.0)
-	if _tank_full.visible:
-		_tank_full.modulate.a = 1.0 if GameOptions.reduce_flashes else 0.85 + 0.15 * sin(_time * 3.0)
 
 
 # --- API ---------------------------------------------------------------------------
 
-## "hidden" (menu), "explore", "fishing" ou "selling".
+## "hidden" (menu), "explore" ou "fishing".
 func set_mode(mode: String) -> void:
 	var on: bool = mode != "hidden"
 	if on and _mode == "hidden":
 		_unfold_left = UNFOLD_TIME  # début de partie : tout est montré un moment
 	_mode = mode
 	_top.visible = on
-	_objectives.visible = on and mode != "selling"
+	_objectives.visible = on
 	if not on and _shop_open:
 		set_shop_open(false)
 	_refresh_shortcuts()
@@ -176,11 +148,9 @@ func set_mode(mode: String) -> void:
 func refresh() -> void:
 	_gold_shown = GameState.gold.to_float()
 	_refresh_gold(false)
-	_refresh_creel(false)
-	_refresh_tank()
+	_refresh_run()
 	_refresh_objectives()
 	_refresh_shop()
-	_refresh_pity()
 	_refresh_shortcuts()
 
 
@@ -223,7 +193,7 @@ func right_inset() -> float:
 	return SHOP_WIDTH + 24.0 if _shop_open else 0.0
 
 
-## Montant qui s'envole vers le compteur d'or (après une vente).
+## Montant qui s'envole vers le compteur d'or.
 func fly_gold(amount: BigNumber, from: Vector2) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -281,10 +251,10 @@ func _refresh_gold(animate: bool) -> void:
 		# Les chiffres défilent jusqu'au nouveau montant.
 		_gold_tween = create_tween()
 		_gold_tween.tween_method(_set_gold_text, _gold_shown, target, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if not EconomyManager.quiet_gain:
-			_bump(_gold_label)
+		_bump(_gold_label)
 	else:
 		_set_gold_text(target)
+	_refresh_run()
 	if _shop_open:
 		_refresh_shop()
 
@@ -296,40 +266,28 @@ func _set_gold_text(v: float) -> void:
 		_shop_gold.text = _gold_label.text
 
 
-func _refresh_creel(animate: bool) -> void:
-	var count: int = GameState.creel.size()
-	var cap: int = EconomyManager.creel_capacity()
-	var full: bool = count >= cap
-	_creel_label.text = "%d / %d" % [count, cap]
-	_creel_bar.value = float(count) / float(maxi(cap, 1))
-	_creel_bar.segments = cap if cap <= 24 else 0
-	_creel_bar.color = UITheme.coral() if full else UITheme.teal()
-	_creel_bar.queue_redraw()
-	_creel_full.visible = full
-	_creel_icon.set_icon(&"creel", UITheme.coral() if full else UITheme.ink(0.8))
-	if animate:
-		_bump(_creel_label)
-
-
-## Vivier des aides : contenu, place et gain moyen par seconde. Caché tant qu'on n'a aucune aide.
-func _refresh_tank() -> void:
-	var count: int = GameState.tank_count()
-	var cap: int = EconomyManager.tank_capacity()
-	var full: bool = EconomyManager.tank_full()
-	_tank_box.visible = count > 0 or EconomyManager.has_helpers()
-	_tank_label.text = "%s / %s" % [BigNumber.of(count).format(), BigNumber.of(cap).format()]
-	_tank_income.text = "+%s / s" % income_text(EconomyManager.auto_income())
-	_tank_income.visible = not EconomyManager.helpers_blocked()
-	_tank_full.visible = full
-	_tank_bar.value = clampf(float(count) / float(maxi(cap, 1)), 0.0, 1.0)
-	_tank_bar.color = UITheme.coral() if full else UITheme.leaf()
-	_tank_bar.queue_redraw()
-	if not _tank_box.visible:
+## Manche en cours : numéro, quota (or en poche / quota), lancers restants. Cachée hors run.
+func _refresh_run() -> void:
+	if _run_box == null:
+		return
+	_run_box.visible = RunState.active
+	if not RunState.active:
 		_top.reset_size()
-
-
-static func income_text(v: float) -> String:
-	return FishingHUD.fr(v, 1) if v < 10.0 else BigNumber.of(v).format()
+		return
+	_round_label.text = "Manche %s" % RunState.round_label(RunState.current_round)
+	_boss_pill.visible = RunState.is_boss_round(RunState.current_round)
+	var quota: BigNumber = RunState.quota
+	_quota_label.text = "%s / %s" % [GameState.gold.format(), quota.format()]
+	var reached: bool = GameState.gold.ge(quota)
+	_quota_bar.value = 1.0 if quota.is_zero() else clampf(GameState.gold.ratio(quota), 0.0, 1.0)
+	_quota_bar.color = UITheme.leaf() if reached else UITheme.gold()
+	_quota_bar.queue_redraw()
+	var left: int = RunState.casts_left
+	_casts_label.text = "%d lancer%s" % [left, "s" if left > 1 else ""]
+	var low: bool = RunState.round_open and left <= 2
+	_casts_label.add_theme_color_override("font_color", UITheme.coral().darkened(0.2) if low else UITheme.ink())
+	_casts_icon.set_icon(&"rod", UITheme.coral() if low else UITheme.ink(0.8))
+	_end_hint.visible = RunState.round_open and left > 0
 
 
 func _refresh_objectives() -> void:
@@ -349,25 +307,18 @@ func _refresh_objectives() -> void:
 
 
 func _refresh_shop() -> void:
-	var all: Array[UpgradeData] = []
-	all.append_array(EconomyManager.upgrades)
-	all.append_array(EconomyManager.fleet)
-	for u: UpgradeData in all:
+	for u: UpgradeData in EconomyManager.upgrades:
 		if not _shop_rows.has(u.id):
 			continue
 		var row: Dictionary = _shop_rows[u.id]
-		(row["card"] as Control).visible = u.requires == &"" or EconomyManager.level(u.requires) > 0
-		var once: bool = u.kind == UpgradeData.Kind.UNLOCK
 		var lvl: int = EconomyManager.level(u.id)
-		var n: int = EconomyManager.purchase_count(u.id, _buy_mode)
 		(row["level"] as Label).text = "Niv. %d" % lvl
-		(row["level"] as Label).visible = not once
 		var maxed: bool = u.is_maxed(lvl)
 		(row["now"] as Label).text = u.amount_text(lvl)
-		(row["arrow"] as Control).visible = not maxed and not once
-		(row["next"] as Label).visible = not maxed and not once
-		(row["next"] as Label).text = u.amount_text(lvl + n)
-		(row["subject"] as Label).text = u.effect_subject() + (" (maximum)" if maxed and not once else "")
+		(row["arrow"] as Control).visible = not maxed
+		(row["next"] as Label).visible = not maxed
+		(row["next"] as Label).text = u.amount_text(lvl + 1)
+		(row["subject"] as Label).text = u.effect_subject() + (" (maximum)" if maxed else "")
 		# Prochain palier (effet doublé).
 		var next_m: int = 0
 		var prev_m: int = 0
@@ -384,30 +335,12 @@ func _refresh_shop() -> void:
 			mb.value = float(lvl - prev_m) / float(maxi(next_m - prev_m, 1))
 			mb.queue_redraw()
 		var b: IconButton = row["button"]
-		var cost: BigNumber = EconomyManager.purchase_cost(u.id, _buy_mode)
-		b.set_label(cost.format() if not maxed else "Acquis" if once else "Max")
-		b.disabled = not EconomyManager.can_buy(u.id, _buy_mode)
-		(row["count"] as Label).text = "×%d" % n
-		(row["count"] as Label).visible = n > 1 and not maxed  # « ×1 » n'apprend rien
+		var cost: BigNumber = EconomyManager.purchase_cost(u.id)
+		b.set_label(cost.format() if not maxed else "Max")
+		b.disabled = not EconomyManager.can_buy(u.id)
 		var missing: Label = row["missing"]
 		missing.visible = b.disabled and not maxed
 		missing.text = "Il manque %s" % cost.minus(GameState.gold).format()
-
-
-func _refresh_pity() -> void:
-	for r: StringName in _pity_rows:
-		var row: Dictionary = _pity_rows[r]
-		var unlocked: bool = EconomyManager.is_rank_unlocked(r)
-		(row["row"] as Control).visible = unlocked
-		if not unlocked:
-			continue
-		var n: int = int(GameState.pity.get(r, 0))
-		var limit: int = int(CatchTable.PITY[r])
-		var left: int = maxi(limit - n, 1)
-		(row["count"] as Label).text = "dans %d" % left if left > 1 else "prochaine prise !"
-		var bar: FillBar = row["bar"]
-		bar.value = float(n) / float(limit)
-		bar.queue_redraw()
 
 
 func _refresh_shortcuts() -> void:
@@ -415,8 +348,6 @@ func _refresh_shortcuts() -> void:
 		_shortcuts.visible = _mode != "hidden" and not _shop_open
 		_book_chip.visible = _mode in ["explore", "fishing"]
 		_travel_chip.visible = _mode == "explore"
-		_sell_chip.visible = _mode in ["explore", "fishing"] and EconomyManager.can_sell_anywhere()
-		_pity.visible = _mode in ["explore", "fishing"] and not _shop_open
 
 
 # --- Événements ------------------------------------------------------------------
@@ -430,10 +361,6 @@ func _on_upgrade_bought(id: StringName, level: int, milestone: bool) -> void:
 	if milestone:
 		AudioManager.play(&"record", 0.0, 0.0)
 		celebrate("%s niveau %d : effet doublé !" % [u.display_name, level], UITheme.gold_ink(), &"star")
-	elif level == 1 and (u.interval > 0.0 or u.kind == UpgradeData.Kind.UNLOCK):
-		AudioManager.play(&"objectif", -2.0, 0.0)
-		celebrate(FIRST_LINES.get(id, u.display_name), UITheme.teal().darkened(0.15), TILE_ICONS.get(id, &"star"))
-		_refresh_shortcuts()
 	else:
 		AudioManager.play(&"achat", -2.0)
 
@@ -471,7 +398,7 @@ func _next_toast() -> void:
 	_toast.reset_size()
 	var view: Vector2 = get_viewport_rect().size
 	# En pêche, l'annonce passe sous la pastille de combo au lieu de la recouvrir.
-	var top: float = 88.0 if _mode == "fishing" or _tank_box.visible else 22.0
+	var top: float = 88.0 if _mode == "fishing" else 22.0
 	_toast.position = Vector2((view.x - _toast.size.x) * 0.5, top - 14.0)
 	_toast.pivot_offset = _toast.size * 0.5
 	_toast.scale = Vector2(0.85, 0.85)
@@ -508,61 +435,53 @@ func _build_top() -> void:
 	_gold_label = UITheme.make_label("0", 32, 1.0, &"black")
 	_gold_label.custom_minimum_size = Vector2(96.0, 0.0)
 	row.add_child(_gold_label)
+	# Manche en cours : quota à atteindre avec l'or en poche, lancers restants.
+	_run_box = HBoxContainer.new()
+	_run_box.add_theme_constant_override("separation", 12)
+	_run_box.visible = false
+	row.add_child(_run_box)
 	var sep := ColorRect.new()
 	sep.color = UITheme.line()
 	sep.custom_minimum_size = Vector2(2.0, 30.0)
 	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(sep)
-	_creel_icon = UIIcon.make(&"creel", 30, UITheme.ink(0.8))
-	row.add_child(_creel_icon)
-	var creel := VBoxContainer.new()
-	creel.add_theme_constant_override("separation", 3)
-	creel.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(creel)
+	_run_box.add_child(sep)
+	_run_box.add_child(UIIcon.make(&"target", 28, UITheme.ink(0.8)))
+	var quota := VBoxContainer.new()
+	quota.add_theme_constant_override("separation", 3)
+	quota.alignment = BoxContainer.ALIGNMENT_CENTER
+	_run_box.add_child(quota)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
-	creel.add_child(line)
-	line.add_child(UITheme.eyebrow("Bourriche", UITheme.ink(0.5), 12))
-	_creel_label = UITheme.make_label("", 18, 1.0, &"bold")
-	line.add_child(_creel_label)
-	_creel_full = UITheme.pill("PLEINE", UITheme.coral(), Color.WHITE, 11, &"eyebrow")
-	_creel_full.visible = false
-	line.add_child(_creel_full)
-	_creel_bar = FillBar.new()
-	_creel_bar.custom_minimum_size = Vector2(190.0, 8.0)
-	_creel_bar.back = UITheme.paper3()
-	creel.add_child(_creel_bar)
-	# Vivier des aides : apparaît avec la première d'entre elles.
-	_tank_box = HBoxContainer.new()
-	_tank_box.add_theme_constant_override("separation", 12)
-	_tank_box.visible = false
-	row.add_child(_tank_box)
+	quota.add_child(line)
+	_round_label = UITheme.eyebrow("Manche", UITheme.ink(0.5), 12)
+	line.add_child(_round_label)
+	_boss_pill = UITheme.pill("BOSS", UITheme.coral(), Color.WHITE, 11, &"eyebrow")
+	_boss_pill.visible = false
+	line.add_child(_boss_pill)
+	_quota_label = UITheme.make_label("", 18, 1.0, &"bold")
+	line.add_child(_quota_label)
+	_quota_bar = FillBar.new()
+	_quota_bar.custom_minimum_size = Vector2(190.0, 8.0)
+	_quota_bar.back = UITheme.paper3()
+	quota.add_child(_quota_bar)
 	var sep2 := ColorRect.new()
 	sep2.color = UITheme.line()
 	sep2.custom_minimum_size = Vector2(2.0, 30.0)
 	sep2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_tank_box.add_child(sep2)
-	_tank_box.add_child(UIIcon.make(&"fish", 30, UITheme.ink(0.8)))
-	var tank := VBoxContainer.new()
-	tank.add_theme_constant_override("separation", 3)
-	tank.alignment = BoxContainer.ALIGNMENT_CENTER
-	_tank_box.add_child(tank)
-	var tank_line := HBoxContainer.new()
-	tank_line.add_theme_constant_override("separation", 8)
-	tank.add_child(tank_line)
-	tank_line.add_child(UITheme.eyebrow("Vivier", UITheme.ink(0.5), 12))
-	_tank_label = UITheme.make_label("", 18, 1.0, &"bold")
-	tank_line.add_child(_tank_label)
-	_tank_income = UITheme.make_label("", 15, 1.0, &"bold")
-	_tank_income.add_theme_color_override("font_color", UITheme.gold_ink())
-	tank_line.add_child(_tank_income)
-	_tank_full = UITheme.pill("PLEIN", UITheme.coral(), Color.WHITE, 11, &"eyebrow")
-	_tank_full.visible = false
-	tank_line.add_child(_tank_full)
-	_tank_bar = FillBar.new()
-	_tank_bar.custom_minimum_size = Vector2(190.0, 8.0)
-	_tank_bar.back = UITheme.paper3()
-	tank.add_child(_tank_bar)
+	_run_box.add_child(sep2)
+	_casts_icon = UIIcon.make(&"rod", 28, UITheme.ink(0.8))
+	_run_box.add_child(_casts_icon)
+	var casts := VBoxContainer.new()
+	casts.add_theme_constant_override("separation", 2)
+	casts.alignment = BoxContainer.ALIGNMENT_CENTER
+	_run_box.add_child(casts)
+	_casts_label = UITheme.make_label("", 18, 1.0, &"bold")
+	casts.add_child(_casts_label)
+	_end_hint = HBoxContainer.new()
+	_end_hint.add_theme_constant_override("separation", 6)
+	casts.add_child(_end_hint)
+	_end_hint.add_child(UITheme.keycap("Entrée", 11))
+	_end_hint.add_child(UITheme.make_label("finir la manche", 13, 0.55))
 
 
 func _build_objectives() -> void:
@@ -657,9 +576,6 @@ func _build_shortcuts() -> void:
 	_travel_chip = _shortcut(&"pin", "Voyager", "T")
 	_travel_chip.pressed.connect(func() -> void: travel_requested.emit())
 	_shortcuts.add_child(_travel_chip)
-	_sell_chip = _shortcut(&"bag", "Vendre", "R")
-	_sell_chip.pressed.connect(func() -> void: quick_sell_requested.emit())
-	_shortcuts.add_child(_sell_chip)
 	_book_chip = _shortcut(&"book", "Aquapédia", "C")
 	_book_chip.pressed.connect(func() -> void: aquapedia_requested.emit())
 	_shortcuts.add_child(_book_chip)
@@ -728,7 +644,7 @@ func _build_shop() -> void:
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close.pressed.connect(set_shop_open.bind(false))
 	head.add_child(close)
-	# Or disponible et mode d'achat.
+	# Or disponible.
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 12)
 	box.add_child(bar)
@@ -741,61 +657,16 @@ func _build_shop() -> void:
 	wrow.add_child(UIIcon.make(&"coin", 26))
 	_shop_gold = UITheme.make_label("0", 22, 1.0, &"black")
 	wrow.add_child(_shop_gold)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(spacer)
-	var seg := PanelContainer.new()
-	seg.add_theme_stylebox_override("panel", UITheme.box(UITheme.paper3(), 14, 0.0, 4.0))
-	bar.add_child(seg)
-	var modes := HBoxContainer.new()
-	modes.add_theme_constant_override("separation", 2)
-	seg.add_child(modes)
-	for m: int in BUY_MODES:
-		var mb := Button.new()
-		mb.theme_type_variation = &"Segment"
-		mb.text = "×%d" % m if m > 0 else "Max"
-		mb.toggle_mode = true
-		mb.focus_mode = Control.FOCUS_NONE
-		mb.custom_minimum_size = Vector2(62.0, 40.0)
-		mb.button_pressed = m == _buy_mode
-		mb.pressed.connect(_set_buy_mode.bind(m))
-		modes.add_child(mb)
-		_mode_buttons.append(mb)
-	# Deux onglets : le matériel du pêcheur, puis ses aides et la vente.
-	var tabs_box := PanelContainer.new()
-	tabs_box.add_theme_stylebox_override("panel", UITheme.box(UITheme.paper3(), 14, 0.0, 4.0))
-	box.add_child(tabs_box)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 2)
-	tabs_box.add_child(tabs)
-	for i in 2:
-		var tb := Button.new()
-		tb.theme_type_variation = &"Segment"
-		tb.text = ["Matériel", "Flotte et vente"][i]
-		tb.toggle_mode = true
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.custom_minimum_size = Vector2(0.0, 40.0)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.pressed.connect(_set_tab.bind(i))
-		tabs.add_child(tb)
-		_tab_buttons.append(tb)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
-	var lists := VBoxContainer.new()
-	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(lists)
-	for tab in 2:
-		var wares: Array[UpgradeData] = EconomyManager.upgrades if tab == 0 else EconomyManager.fleet
-		var list := VBoxContainer.new()
-		list.add_theme_constant_override("separation", 10)
-		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lists.add_child(list)
-		_tab_lists.append(list)
-		for u: UpgradeData in wares:
-			list.add_child(_shop_row(u))
-	_set_tab(0)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for u: UpgradeData in EconomyManager.upgrades:
+		list.add_child(_shop_row(u))
 	var hint := HBoxContainer.new()
 	hint.add_theme_constant_override("separation", 8)
 	hint.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -862,56 +733,18 @@ func _shop_row(u: UpgradeData) -> Control:
 	buy_col.add_theme_constant_override("separation", 2)
 	buy_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(buy_col)
-	var count := UITheme.eyebrow("", UITheme.ink(0.5), 13)
-	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	buy_col.add_child(count)
 	var buy := UITheme.icon_button(&"coin", "", 130.0, &"Primary", 20, 19)
 	buy.focus_mode = Control.FOCUS_NONE
 	buy.custom_minimum_size = Vector2(130.0, 52.0)
-	buy.pressed.connect(func() -> void: EconomyManager.buy(u.id, _buy_mode))
+	buy.pressed.connect(func() -> void: EconomyManager.buy(u.id))
 	buy_col.add_child(buy)
 	var missing := UITheme.make_label("", 13, 0.6, &"bold")
 	missing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buy_col.add_child(missing)
 	_shop_rows[u.id] = {"card": card, "tile": tile, "button": buy, "level": level, "now": now, "arrow": arrow,
 		"next": next, "subject": subject, "mile_box": mile_box, "mile": mile, "mile_bar": mile_bar,
-		"count": count, "missing": missing}
+		"missing": missing}
 	return card
-
-
-## Jauges de pitié, en bas à droite (loin du bouchon), au-dessus du rappel des commandes.
-func _build_pity() -> void:
-	_pity = PanelContainer.new()
-	_pity.add_theme_stylebox_override("panel", UITheme.hud_box(14.0, 18))
-	_pity.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pity.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_pity.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_pity.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_pity.position += Vector2(-24.0, -100.0)
-	add_child(_pity)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	_pity.add_child(box)
-	box.add_child(UITheme.eyebrow("Garanti au plus tard", UITheme.ink(0.6), 12))
-	for r: StringName in [&"legendaire", &"mythique", &"ancestral"]:
-		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
-		box.add_child(row)
-		var top := HBoxContainer.new()
-		top.add_theme_constant_override("separation", 6)
-		row.add_child(top)
-		top.add_child(UIIcon.rarity(r, 16))
-		var name_l := UITheme.make_label(Rarities.display_name(r), 15, 1.0, &"bold")
-		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(name_l)
-		var count := UITheme.make_label("", 14, 0.55, &"bold")
-		top.add_child(count)
-		var bar := FillBar.new()
-		bar.custom_minimum_size = Vector2(230.0, 6.0)
-		bar.color = Rarities.color(r)
-		bar.back = UITheme.paper3()
-		row.add_child(bar)
-		_pity_rows[r] = {"row": row, "count": count, "bar": bar}
 
 
 func _build_toast() -> void:
@@ -927,15 +760,3 @@ func _build_toast() -> void:
 	_toast_label = UITheme.make_label("", 22, 1.0, &"bold")
 	row.add_child(_toast_label)
 
-
-func _set_tab(index: int) -> void:
-	for i in _tab_lists.size():
-		_tab_lists[i].visible = i == index
-		_tab_buttons[i].set_pressed_no_signal(i == index)
-
-
-func _set_buy_mode(m: int) -> void:
-	_buy_mode = m
-	for i in _mode_buttons.size():
-		_mode_buttons[i].set_pressed_no_signal(BUY_MODES[i] == m)
-	_refresh_shop()

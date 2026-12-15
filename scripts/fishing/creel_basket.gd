@@ -1,6 +1,6 @@
 class_name CreelBasket
 extends Node3D
-## Bourriche d'osier posée à gauche du pêcheur assis : elle grandit avec l'amélioration et se remplit avec les prises.
+## Bourriche d'osier posée à gauche du pêcheur assis : simple décor, elle se remplit avec les prises de la séance.
 
 ## Place par rapport au siège (mètres) : derrière la hanche gauche, sur le plat du ponton comme du rocher.
 const OFFSET := Vector3(-0.55, 0.0, 0.48)
@@ -10,6 +10,8 @@ var _mesh: MeshInstance3D
 var _tier: int = -1
 var _shown_fish: int = -1
 var _height: float = 0.2
+## Prises tombées dedans depuis que le pêcheur s'est installé.
+var _caught: int = 0
 var _tween: Tween
 
 
@@ -26,6 +28,7 @@ func mouth() -> Vector3:
 
 func place_at(seat: Transform3D) -> void:
 	global_transform = Transform3D(seat.basis.orthonormalized(), seat * OFFSET)
+	_caught = 0
 	refresh()
 	visible = true
 	_pop(0.2)
@@ -42,6 +45,7 @@ func put_away() -> void:
 
 ## Une prise vient d'y tomber.
 func receive() -> void:
+	_caught += 1
 	refresh()
 	if visible:
 		_pop(0.86)
@@ -49,9 +53,8 @@ func receive() -> void:
 
 ## Reconstruit la bourriche seulement si son allure ou son remplissage a changé.
 func refresh() -> void:
-	var tier: int = GearLook.tier(EconomyManager.level(&"bourriche"))
-	var fill: float = float(GameState.creel.size()) / float(maxi(EconomyManager.creel_capacity(), 1))
-	var fish: int = clampi(ceili(fill * MAX_FISH), 0, MAX_FISH)
+	var tier: int = 0
+	var fish: int = clampi(ceili(_caught * 0.5), 0, MAX_FISH)
 	if tier == _tier and fish == _shown_fish:
 		return
 	_tier = tier

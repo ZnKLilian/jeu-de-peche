@@ -323,26 +323,14 @@ func show_catch(info: Dictionary) -> void:
 		box.add_child(tags)
 	if info.has("value"):
 		box.add_child(UITheme.divider())
-		if info.get("stored", true):
-			var value_row := HBoxContainer.new()
-			value_row.add_theme_constant_override("separation", 8)
-			box.add_child(value_row)
-			value_row.add_child(UIIcon.make(&"coin", 30))
-			var v := UITheme.make_label("+%s" % (info["value"] as BigNumber).format(), 32, 1.0, &"black")
-			v.add_theme_color_override("font_color", UITheme.gold_ink())
-			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			value_row.add_child(v)
-			var sold: bool = info.get("auto_sold", false)
-			value_row.add_child(UIIcon.make(&"bag" if sold else &"creel", 20, UITheme.ink(0.5)))
-			value_row.add_child(UITheme.make_label("Vendu" if sold else "%d / %d" % [info["creel"], info["capacity"]], 18, 0.55, &"bold"))
-		else:
-			var full := HBoxContainer.new()
-			full.add_theme_constant_override("separation", 8)
-			box.add_child(full)
-			full.add_child(UIIcon.make(&"creel", 24, UITheme.coral()))
-			var t := UITheme.make_label("Bourriche pleine : relâché.\nVa vendre au comptoir !", 18, 1.0, &"bold")
-			t.add_theme_color_override("font_color", UITheme.coral().darkened(0.25))
-			full.add_child(t)
+		var value_row := HBoxContainer.new()
+		value_row.add_theme_constant_override("separation", 8)
+		box.add_child(value_row)
+		value_row.add_child(UIIcon.make(&"coin", 30))
+		var v := UITheme.make_label("+%s" % (info["value"] as BigNumber).format(), 32, 1.0, &"black")
+		v.add_theme_color_override("font_color", UITheme.gold_ink())
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value_row.add_child(v)
 	_card.visible = true
 	_card.reset_size()
 	var view: Vector2 = get_viewport_rect().size

@@ -33,13 +33,12 @@ func _notification(what: int) -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(_path(PATH)) or FileAccess.file_exists(_path(BACKUP_PATH))
+	return not peek().is_empty()
 
 
 ## Écrit l'état courant. Renvoie vrai si la sauvegarde est sur le disque.
 func save_game() -> bool:
-	GameState.saved_at = int(Time.get_unix_time_from_system())
-	var text: String = JSON.stringify(GameState.to_dict(), "\t")
+	var text: String = JSON.stringify(snapshot(), "\t")
 	if not _write(_path(TEMP_PATH), text):
 		return false
 	# Vérification : le fichier écrit se relit à l'identique avant de remplacer quoi que ce soit.
@@ -68,15 +67,16 @@ func load_game() -> bool:
 	return false
 
 
-## Résumé de la sauvegarde sur le disque, sans la charger (or formaté, prises, temps de jeu) ; vide sinon.
+## Résumé de la sauvegarde sur le disque, sans la charger (manche en cours, prises, temps de jeu) ; vide sinon.
 func peek() -> Dictionary:
 	for path: String in [PATH, BACKUP_PATH]:
 		var data: Dictionary = parse(_read(_path(path)))
 		if data.is_empty():
 			continue
 		var stats: Dictionary = data.get("stats", {}) if data.get("stats", {}) is Dictionary else {}
+		var run: Dictionary = data.get("run", {}) if data.get("run", {}) is Dictionary else {}
 		return {
-			"gold": BigNumber.from_save(data.get("gold", 0)).format(),
+			"run": RunState.round_label(int(run.get("round", 1))) if not run.is_empty() else "",
 			"catches": float(stats.get("catches", 0)),
 			"play_time": float(stats.get("play_time", 0)),
 		}
@@ -94,56 +94,41 @@ func parse(text: String) -> Dictionary:
 	if not parsed is Dictionary:
 		return {}
 	var data: Dictionary = parsed
-	if not data.has("version") or int(data["version"]) > GameState.VERSION:
+	# Les sauvegardes de la version incrémentale (avant la 4) ne sont pas reprises.
+	if not data.has("version") or int(data["version"]) < GameState.FIRST_VERSION or int(data["version"]) > GameState.VERSION:
 		return {}
 	return migrate(data)
 
 
-## Met à niveau une sauvegarde d'une version antérieure (une étape par version).
+## Met à niveau une sauvegarde d'une version antérieure (une étape par version, à partir de la 4).
 func migrate(data: Dictionary) -> Dictionary:
-	var v: int = int(data.get("version", 1))
-	if v < 2:
-		# Version 2 : pitié, prestiges et mutations des prises (rien de tout ça n'existait avant).
-		data["pity"] = {"legendaire": 0, "mythique": 0, "ancestral": 0}
-		data["prestige_count"] = 0
-		for f: Variant in data.get("creel", []):
-			if f is Dictionary:
-				(f as Dictionary)["mut"] = []
-		v = 2
-	if v < 3:
-		# Version 3 : vivier et aides automatiques. De nouveaux objectifs s'intercalent dans les listes :
-		# l'avancement est décalé d'autant pour que l'objectif en cours reste le même.
-		data["tank"] = {}
-		data["auto_sell"] = {}
-		var o: Variant = data.get("objectives", {})
-		if o is Dictionary:
-			var m: int = int((o as Dictionary).get("minutes", 0))
-			o["minutes"] = m + (3 if m >= 8 else 1 if m >= 5 else 0)
-			var h: int = int((o as Dictionary).get("heures", 0))
-			o["heures"] = h + (2 if h >= 9 else 0)
-		v = 3
-	data["version"] = maxi(v, GameState.VERSION)
+	data["version"] = GameState.VERSION
 	return data
+
+
+## État complet à écrire : la partie (GameState) et la run en cours, au début de sa manche (RunState).
+func snapshot() -> Dictionary:
+	var d: Dictionary = GameState.to_dict()
+	d["run"] = RunState.to_save()
+	return d
 
 
 func apply(data: Dictionary) -> void:
 	GameState.from_dict(data)
-	var now: int = int(Time.get_unix_time_from_system())
-	# Horloge reculée : aucun gain basé sur le temps écoulé ne sera accordé.
-	GameState.clock_rewound = GameState.saved_at > 0 and now < GameState.saved_at
+	RunState.from_save(data.get("run", {}))
 	EventBus.game_loaded.emit()
 
 
 ## Nouvelle partie : état neuf (la sauvegarde existante n'est remplacée qu'à la prochaine écriture).
 func new_game() -> void:
 	GameState.reset()
+	RunState.clear()
 	EventBus.game_loaded.emit()
 
 
 ## Texte d'export (à copier-coller) de la partie en cours.
 func export_text() -> String:
-	GameState.saved_at = int(Time.get_unix_time_from_system())
-	return EXPORT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(GameState.to_dict()))
+	return EXPORT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(snapshot()))
 
 
 ## Importe un texte d'export : il devient la partie en cours et est aussitôt sauvegardé.

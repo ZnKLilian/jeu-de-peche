@@ -119,7 +119,9 @@ func _refresh_continue() -> void:
 	if has_save:
 		var info: Dictionary = SaveManager.peek()
 		if not info.is_empty():
-			_continue_info.text = "%s pièces  ·  %d prises  ·  %s de jeu" % [info.get("gold", "0"), int(info.get("catches", 0)),
+			var run: String = info.get("run", "")
+			_continue_info.text = "%s  ·  %d prises  ·  %s de jeu" % [
+				"Manche %s en cours" % run if run != "" else "Nouvelle run", int(info.get("catches", 0)),
 				play_time_text(float(info.get("play_time", 0.0)))]
 		_continue_info.visible = _continue_info.text != ""
 
@@ -226,7 +228,7 @@ func _build_confirm() -> void:
 	head.add_child(titles)
 	titles.add_child(UITheme.eyebrow("Nouvelle partie", UITheme.coral().darkened(0.1)))
 	titles.add_child(UITheme.title("Repartir de zéro ?", 34))
-	var info := UITheme.make_label("Ta partie en cours sera remplacée : or, bourriche, améliorations et Aquapédia repartent de zéro.", 20, 0.7)
+	var info := UITheme.make_label("Ta partie en cours sera remplacée : run en cours, Aquapédia et records repartent de zéro.", 20, 0.7)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(560.0, 0.0)
 	box.add_child(info)

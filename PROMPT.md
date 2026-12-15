@@ -1,16 +1,23 @@
-# Prompt : jeu de pêche incrémental 3D (Godot) — v2
+# Prompt : rogue-lite de pêche 3D (Godot) — v4
 
-> **Modifications par rapport à la v1 (PDF)** — résumé en bas de fichier, section « Journal des modifications ».
+> **v4 : le jeu n'est plus un incrémental mais un rogue-lite.** Ce qui change par rapport à la v3 est résumé en bas de fichier (« Journal des modifications v3 → v4 »).
 
 ---
 
 ## Rôle et objectif
 
-Tu es un game designer spécialiste des jeux incrémentaux, un directeur artistique low-poly et un développeur Godot expert. Crée un jeu de pêche incrémental en 3D, complet, jouable et soigné, avec **Godot 4.8 (stable)** et GDScript typé, rendu Forward+. Vérifie les API dans la documentation 4.8 et n'utilise aucune fonction dépréciée.
+Tu es un game designer spécialiste des rogue-lites, un directeur artistique low-poly et un développeur Godot expert. Crée un rogue-lite de pêche en 3D, complet, jouable et soigné, avec **Godot 4.8 (stable)** et GDScript typé, rendu Forward+. Vérifie les API dans la documentation 4.8 et n'utilise aucune fonction dépréciée.
 
 - **Plateforme :** PC, souris et clavier, 1920×1080, redimensionnable, interface en français.
-- **Priorités, dans l'ordre :** sensations du lancer et de la prise, propreté visuelle, rythme des récompenses, profondeur à long terme.
-- **Ton :** détente, lumineux, satisfaisant.
+- **Priorités, dans l'ordre :** sensations du lancer et de la prise, tension des quotas et choix de build, propreté visuelle, envie de relancer une run.
+- **Ton :** lumineux et satisfaisant, avec une montée de tension au fil des manches.
+
+## Principe du jeu
+
+- Une **run** est une suite de **manches**, à travers **8 zones**. Chaque manche donne un **nombre de lancers** et un **quota d'or** à atteindre. Quota raté : la run est perdue.
+- Chaque zone compte **une manche normale puis une manche boss**, soit 16 manches. Une run complète dure **30 à 45 minutes** (2 à 3 min par manche).
+- Entre deux manches, un **marchand** vend des améliorations, des objets à effet et des lancers. Tout ce qui est acheté pendant la run est perdu à la fin.
+- En fin de run, gagnée ou perdue, le joueur reçoit des **perles**. Il les dépense au **village**, autour de la mare de départ, dans un **arbre de talents** et en déblocages.
 
 ## Direction artistique : low-poly propre et mat
 
@@ -23,7 +30,7 @@ Le rendu évoque un diorama de figurines peintes : net, doux, lisible, sans bril
 - **Lumière :** un soleil chaud, une ambiance froide, ombres douces, SSAO discret, brouillard léger au loin, tonemapping AgX. Pas de lens flare. Glow faible, réservé aux prises rares.
 - **Eau :** mate et stylisée, vagues à facettes, couleur selon la profondeur, écume nette autour des objets, reflets quasi absents.
 - **Propreté :** MSAA 4x, aucun z-fighting, aucune intersection visible, beaucoup d'espace vide autour du bouchon.
-- **Caméra de pêche :** vue 3/4 stable, FOV 45°, pêcheur en bas à gauche, eau sur environ 60 % de l'écran. En déplacement : voir « Menu principal et exploration ».
+- **Caméra de pêche :** vue 3/4 stable, FOV 45°, pêcheur en bas à gauche, eau sur environ 60 % de l'écran.
 
 | Élément | Couleur |
 |---|---|
@@ -36,126 +43,112 @@ Le rendu évoque un diorama de figurines peintes : net, doux, lisible, sans bril
 
 Chaque zone décline cette palette. Seules les mutations à effet (Doré, Cristal, Phosphorescent, Cosmique, Gelé, Électrique, Volcanique, Fantôme, Prisme) s'écartent du mat, avec une émission douce (Doré : aspect satiné). Aucun asset externe obligatoire : modèles par ArrayMesh ou primitives combinées, effets par shaders et particules, chacun remplaçable facilement.
 
-## Menu principal et exploration
+## Menu principal, village et exploration
 
-- **Menu principal :** le diorama de l'étang (pêcheur assis au bout du ponton, en train de pêcher) sert de fond vivant au menu. Titre du jeu et boutons : Continuer (si une sauvegarde existe), Nouvelle partie, Options, Quitter.
-- **Entrée en jeu :** après Continuer ou Nouvelle partie, le menu s'efface, la caméra glisse jusqu'au pêcheur, il range sa canne et se lève (environ 2 s, passable d'un clic), puis le joueur prend le contrôle.
-- **Déplacement :** ZQSD ou WASD (détection automatique du clavier, touches modifiables), souris pour regarder, Maj pour courir, E pour interagir. Vue à la 3e personne par défaut ; V bascule en 1re personne (option mémorisée). Déplacement doux et sans saut, collisions simples, aucune chute hors de la carte.
-- **Carte :** chaque zone est une petite carte à explorer : rives, ponton, sentiers, village ou comptoir, quelques recoins (coffres, énigmes plus tard). Rien d'immense : on traverse une zone en moins d'une minute.
-- **Spots de pêche :** emplacements signalés (ponton, rochers, rives). E pour s'installer : la caméra passe en vue 3/4 de pêche ; Échap ou E pour se relever. Chaque spot peut avoir ses propres poids d'espèces.
+- **Menu principal :** le diorama de la mare (pêcheur assis au bout du ponton) sert de fond vivant. Boutons : Continuer (si une sauvegarde existe), Nouvelle partie, Options, Quitter.
+- **Entrée en jeu :** le menu s'efface, la caméra glisse jusqu'au pêcheur, il range sa canne et se lève (environ 2 s, passable d'un clic), puis le joueur prend le contrôle **au village**.
+- **Village (base entre deux runs)** : la mare de départ, entourée d'un petit village qu'on parcourt à pied :
+  - **l'arbre des talents**, où l'on dépense les perles ;
+  - **la cabane du pêcheur** : choix du pêcheur de départ ;
+  - **le musée** : Aquapédia et records ;
+  - **le tableau des défis** ;
+  - **l'atelier** : déblocages de contenu (objets, cannes, zones) ajoutés aux tirages des runs suivantes ;
+  - **le grand ponton** : départ d'une run.
+- **Déplacement :** ZQSD ou WASD (détection automatique du clavier, touches modifiables), souris pour regarder, Maj pour courir, E pour interagir. 3e personne par défaut, V pour la 1re personne. Pas de saut, collisions simples, aucune chute hors de la carte.
+- **Pendant la run :** chaque zone est une petite carte avec 2 ou 3 spots de pêche et l'étal du marchand. Le joueur arrive à pied, choisit son spot (E pour s'installer), et la caméra passe en vue de pêche. Chaque spot a ses propres poids d'espèces.
 
-## Village et stands
+## Une run
 
-- **Village central** près de l'étang : base du joueur. On y trouve les stands de vente, l'aquarium, les artisans (cannes, appâts, équipement), le tableau des contrats et les départs vers les autres zones.
-- **Comptoir dans chaque zone :** un petit hameau ou un ponton marchand avec un stand de vente et un marchand local, pour ne pas devoir revenir au village à chaque fois.
-- **Vente uniquement aux stands** au début : on parle au marchand (E), on choisit quoi vendre (tout, par rareté, par espèce ; les favoris sont protégés).
-- **Bourriche :** les prises du joueur vont dans une bourriche de capacité limitée (améliorable). Pleine, elle empêche de garder de nouvelles prises jusqu'à la prochaine vente.
-- **Vente rapide :** amélioration achetée plus tard (vers la Rivière), qui permet de vendre depuis l'inventaire partout ; une seconde amélioration débloque la vente automatique par rareté.
-- **Prises automatiques et hors ligne :** elles remplissent un vivier séparé (capacité améliorable) qu'on vend à un stand ; une fois la vente rapide achetée, il se vend aussi à distance.
-- **Marché vivant :** chaque stand a ses préférences (familles demandées, prix du jour +10 à +50 %), des commandes de pêcheurs locaux et des marchands propres à certaines zones.
+1. **Préparation (village) :** choisir le pêcheur de départ, puis partir du grand ponton. Les talents s'appliquent.
+2. **Manche :** le joueur a **N lancers** (10 par défaut, 8 en manche boss). Chaque prise ajoute sa valeur à l'or en poche. Une casse, une fuite ou un ferrage raté consomme le lancer sans rien rapporter.
+3. **Fin de manche :** quand les lancers sont épuisés (ou plus tôt, au choix du joueur), le **quota est prélevé sur l'or en poche**. S'il n'y a pas assez d'or, la run est perdue. Chaque lancer non utilisé rapporte un petit bonus d'or.
+4. **Marchand :** l'or restant se dépense chez le marchand. Garder de l'or aide à tenir le prochain quota : c'est le dilemme central.
+5. **Zone suivante** après chaque manche boss. La 8e manche boss gagnée termine la run en victoire.
 
-## Boucle de jeu
+- **Quotas :** ils montent à chaque manche (environ ×1,6) ; les montants s'écrivent en K, M, B quand ils explosent.
+- **Manche boss :** une règle spéciale propre à la zone (« les Communs ne valent rien », « courant qui fait dériver le bouchon », « une casse coûte deux lancers »…) et un poisson géant à attraper. Le boss compte fortement dans le quota et a un combat en 3 phases.
+- **Combo :** +5 % de valeur par prise consécutive dans la manche, jusqu'à ×2. Il retombe à zéro sur un échec et en début de manche.
+- **Première manche :** la première prise de la run ne peut pas échouer. Première prise en moins de 10 s après s'être installé.
+- **Sauvegarde de run :** la run est sauvegardée à chaque début de manche ; quitter puis Continuer reprend au début de la manche en cours. Abandonner une run compte comme une défaite.
+
+## Marchand de manche
+
+L'étal apparaît entre deux manches, à l'emplacement du comptoir de la zone.
+
+- **Améliorations :** canne (+valeur), appât (−attente), ligne (zone verte plus large), moulinet (remontée plus rapide), hameçon (fenêtre de ferrage), chance (raretés). Elles repartent du niveau 0 à chaque run ; leur coût augmente à chaque achat dans la run.
+- **Objets à effet :** 3 objets tirés au hasard (porte-bonheur, appâts spéciaux, flotteurs…), avec des effets qui se combinent : « ×2 sur les poissons de la roselière », « chaque prise Rare ou mieux rend un lancer », « les mutations Dorées valent ×6 »… Nombre d'emplacements d'objets limité (5 au départ).
+- **Lancers en plus** pour la manche suivante (prix croissant).
+- **Relance :** payer pour tirer 3 nouveaux objets (prix qui monte à chaque relance dans la même visite).
+- La vente d'un objet en rend la moitié du prix.
+
+## Boucle de pêche
 
 1. **Lancer :** maintenir le clic gauche (ou Espace), relâcher. La jauge oscille ; la zone 90 à 100 % donne +10 % de chance.
-2. **Attendre :** 2 à 6 s au début, jamais moins de 0,5 s après améliorations. Ombres et petites touches font monter l'attente.
-3. **Ferrer :** juste avant la plongée, le bouchon frémit brièvement (signal visuel et sonore, ~0,25 s). Cliquer en moins de 0,8 s après la plongée. Sous 0,35 s : « Parfait », +25 % de valeur.
+2. **Attendre :** 2 à 6 s, jamais moins de 0,5 s après améliorations. Ombres et petites touches font monter l'attente.
+3. **Ferrer :** juste avant la plongée, le bouchon frémit brièvement (~0,25 s). Cliquer en moins de 0,8 s après la plongée. Sous 0,35 s : « Parfait », +25 % de valeur.
 4. **Ramener :** maintenir le clic fait monter la tension, relâcher la fait descendre. La prise avance tant que la tension est dans la zone verte. Casse après 0,5 s à 100 %, fuite après 1,5 s à 0 %.
-5. **Découvrir, garder dans la bourriche, relancer** ; quand la bourriche est pleine, se lever et aller vendre au stand, améliorer, revenir pêcher.
+5. **Découvrir** la prise (sa valeur s'ajoute à l'or et au compteur du quota), puis relancer.
 
-- Combat de 3 s (Commun) à 12 s (Secret), avec des à-coups propres à chaque espèce.
-- **Combo :** +5 % de valeur par prise manuelle consécutive, jusqu'à ×2 (20 prises). Il retombe à zéro sur un ferrage raté, une casse ou une fuite. Les prises automatiques n'affectent pas le combo.
-- La première prise ne peut pas échouer (attente fixée à 2 s, combat court). Première prise en moins de 10 s après s'être installé au ponton, première vente en moins de 60 s (comptoir de l'étang à quelques pas du ponton), première amélioration en moins de 90 s.
-- Toujours trois objectifs visibles : secondes, minutes, heures.
+- Combat de 3 s (Commun) à 10 s (Mythique), avec des à-coups propres à chaque espèce ; boss en 3 phases.
 
 ## Raretés et collection
 
-| Rareté | Chance de base | Couleur | Symbole | Valeur | Déblocage |
-|---|---|---|---|---|---|
-| Commun | 60 % | gris #9AA0A6 | ● | x1 | départ |
-| Peu commun | 25 % | vert #7FB069 | ▲ | x3 | départ |
-| Rare | 10 % | bleu #5B8FD9 | ◆ | x10 | départ |
-| Épique | 4 % | violet #9B72CF | ★ | x40 | départ |
-| Légendaire | 0,9 % | or #E3B23C | ♛ | x200 | départ |
-| Mythique | 0,09 % | rouge #D9594C | ✦ | x1 500 | départ |
-| Ancestral | 0,009 % | ambre #B9783F | ⬢ | x8 000 | 1er prestige |
-| Céleste | 0,0009 % | bleu ciel #8FD0E8 | ☾ | x50 000 | 3e prestige |
-| Primordial | 0,00009 % | turquoise #2FA89A | ◎ | x400 000 | 6e prestige |
-| Secret | 0,00001 % | arc-en-ciel pastel | ? | x5 000 000 | 10e prestige |
+| Rareté | Chance de base | Couleur | Symbole | Valeur |
+|---|---|---|---|---|
+| Commun | 60 % | gris #9AA0A6 | ● | x1 |
+| Peu commun | 25 % | vert #7FB069 | ▲ | x3 |
+| Rare | 10 % | bleu #5B8FD9 | ◆ | x10 |
+| Épique | 4 % | violet #9B72CF | ★ | x40 |
+| Légendaire | 0,9 % | or #E3B23C | ♛ | x200 |
+| Mythique | 0,1 % | rouge #D9594C | ✦ | x1 500 |
 
-(Les symboles sont indicatifs : les dessiner comme icônes dans le style de l'interface.)
-
-- **Rangs verrouillés :** leur chance revient au Commun tant qu'ils ne sont pas débloqués. Ils apparaissent en « ??? » dans l'Aquapédia.
+- **Pas de pitié** : sur une run courte, la chance passe par les objets et les talents.
 - **Chance :** elle multiplie les poids de Rare et au-dessus par (1 + bonus), puis le total est renormalisé à 100 %.
-- **Triple pitié :** Légendaire ou mieux garanti à la 150e prise sans en obtenir, Mythique ou mieux à la 1 500e, Ancestral ou mieux à la 15 000e. Chaque compteur repart à zéro dès qu'une prise atteint son seuil ; il est conservé au prestige. La jauge Ancestral n'apparaît et ne compte qu'une fois ce rang débloqué. Jauges visibles.
 - **Mutations permanentes :** Doré 1,5 % (x3), Géant 1 % (x2), Albinos 0,3 % (x5), Phosphorescent 0,15 % (x8), Cristal 0,04 % (x20), Cosmique 0,01 % (x50).
-- **Mutations de circonstance** (1 % quand la condition est active) : Gelé sous la neige (x4), Électrique sous l'orage (x6), Volcanique au volcan (x10), Fantôme par nuit de brume (x15), Prisme après la pluie (x30).
-- **Cumul :** une mutation par poisson, deux après le 2e prestige. Avec deux mutations, leurs multiplicateurs s'additionnent (Doré x3 + Cristal x20 = x23).
-- **Valeur finale :** valeur de l'espèce × valeur de base de la zone × rareté × mutation × taille (0,8 à 1,5) × bonus (améliorations, perles, talents, reliques, Aquapédia, Parfait) × combo.
-- **168 espèces :** 16 par zone (4 communes, 3 peu communes, 3 rares, 2 épiques, 1 légendaire, 1 mythique, 1 ancestrale, 1 céleste), plus 5 Primordiaux et 3 Secrets. S'y ajoutent 3 espèces saisonnières par saison (12), rangées dans une page « Saisons » de l'Aquapédia.
-- **Obtention des ultra-rares :** le tirage aléatoire reste possible mais n'est qu'un bonus. Chaque Primordial a une source garantie (boss renforcé, élevage, événement rare ou expédition) ; chaque Secret est caché derrière une énigme dont la résolution garantit la prise. Les Célestes bénéficient d'un bonus de chance lié à l'Aquapédia de leur zone.
-- **Coffres repêchés :** 2 % des prises ; appâts, Coquillages ou reliques à bonus permanents. (Les perles restent exclusivement la monnaie de prestige.)
-- **Aquapédia :** records de taille, rangs Bronze, Argent, Or et Diamant par espèce, bonus permanent par rang et par page, probabilités réelles consultables. Seuils des rangs selon la rareté :
+- **Mutations de circonstance** (1 % quand la condition est active, propres à chaque zone) : Gelé sur la banquise (x4), Électrique sous l'orage (x6), Volcanique au volcan (x10), Fantôme dans les abysses (x15), Prisme après la pluie (x30).
+- Une mutation par poisson (deux avec certains objets ou talents ; leurs multiplicateurs s'additionnent).
+- **Valeur d'une prise :** valeur de l'espèce × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × objets × talents × (1,25 si Parfait) × combo.
+- **Espèces :** 14 par zone (4 communes, 3 peu communes, 3 rares, 2 épiques, 1 légendaire, 1 mythique) et un boss par zone.
+- **Coffres repêchés :** prise spéciale rare pendant une run ; contient de l'or, un objet ou un lancer.
+- **Aquapédia (musée du village) :** conservée d'une run à l'autre. Records de taille, rangs Bronze, Argent, Or et Diamant par espèce, probabilités réelles. Les rangs et les pages complètes **débloquent du contenu** (objets, appâts) et donnent quelques perles.
 
 | Rareté | Bronze | Argent | Or | Diamant |
 |---|---|---|---|---|
-| Commun à Rare | 1 | 10 | 50 | 250 |
-| Épique, Légendaire | 1 | 5 | 25 | 100 |
-| Mythique, Ancestral | 1 | 3 | 10 | 30 |
-| Céleste, Primordial, Secret | 1 | 3 | 5 | 10 |
+| Commun à Rare | 1 | 10 | 40 | 150 |
+| Épique, Légendaire | 1 | 4 | 15 | 50 |
+| Mythique, boss | 1 | 2 | 5 | 15 |
 
-| Zone | Coût d'accès | Valeur de base | Ambiance et particularité |
+## Zones de la run
+
+| # | Zone | Particularité | Règle de la manche boss (exemples) |
 |---|---|---|---|
-| Étang | gratuit | x1 | nénuphars, apprentissage |
-| Rivière | 1 000 | x8 | courant qui fait dériver le bouchon |
-| Mangrove | 10 000 | x22 | racines où la ligne s'accroche |
-| Océan | 50 000 | x60 | houle, grosses prises |
-| Banquise | 400 000 | x180 | pêche sous la glace |
-| Récif | 2,5 M | x500 | bancs de poissons |
-| Volcan | 20 M | x1 400 | eau chaude, ligne qui s'use |
-| Abysses | 150 M | x4 000 | nuit, pêche à la lanterne |
-| Cité engloutie | 1,2 B | x12 000 | ruines, reliques, énigmes |
-| Lac cosmique | 10 B | x35 000 | étoiles, faible gravité |
+| 1 | Étang (la mare du village) | apprentissage | aucune, boss facile |
+| 2 | Rivière | courant qui fait dériver le bouchon | courant deux fois plus fort |
+| 3 | Mangrove | racines où la ligne s'accroche | une casse coûte deux lancers |
+| 4 | Océan | houle, grosses prises | les Communs ne valent rien |
+| 5 | Banquise | pêche sous la glace | attente doublée |
+| 6 | Récif | bancs de poissons | seuls les Rares et mieux comptent |
+| 7 | Volcan | eau chaude, ligne qui s'use | zone verte réduite |
+| 8 | Abysses | nuit, pêche à la lanterne | le bouchon est presque invisible |
 
-## Diversité et longévité
+- **Zones à débloquer :** Cité engloutie et Lac cosmique, qui peuvent remplacer une zone de la seconde moitié de la run une fois débloquées.
 
-- **Techniques**, chacune avec son mini-jeu : ligne classique, mouche (rythme), harpon (visée), pêche sous glace (réflexes), lanterne (attirer puis ferrer), filet (tracer un banc).
-- **Comportements :** nerveux, lourd, sauteur, rusé, électrique, fuyard. Chacun change la façon de combattre.
-- **Appâts et équipement :** 20 appâts et 40 cannes, moulinets et flotteurs à collectionner, qui ciblent familles, raretés ou mutations.
-- **Boss :** un poisson géant par zone, combat en 3 phases, relique unique. Il revient en version renforcée après chaque prestige.
-- **Contrats et expéditions :** commandes de pêcheurs locaux, sorties de 1 à 8 h avec butin.
-- **Élevage :** croiser deux poissons de l'aquarium pour obtenir des mutations et des variantes.
-- **Saisons et tournois :** 4 saisons en jeu avec espèces propres, tournoi hebdomadaire local contre des rivaux simulés.
-- **Second prestige « Grand reflux » :** après 10 prestiges, débloque des constellations de bonus et des versions « ancrées dans le temps » des zones.
+## Méta-progression
 
-## Progression
-
-Le premier poisson commun de l'étang vaut 5 pièces d'or. Coût d'une amélioration : base × 1,15^niveau. Achat x1, x10, x100 et max.
-
-| Amélioration | Effet par niveau | Coût de base |
-|---|---|---|
-| Canne | +8 % de valeur | 10 |
-| Appât | −2 % d'attente | 25 |
-| Ligne | +2 % de tolérance à la tension | 50 |
-| Moulinet | +2 % de vitesse de remontée | 75 |
-| Hameçon | +1 % de fenêtre de ferrage | 100 |
-| Chance | +2 % sur les raretés | 250 |
-
-- Effet de l'amélioration doublé aux niveaux 10, 25, 50 et 100, avec une célébration. Les réductions de durée sont plafonnées.
-- **Automatisation :** pêcheur engagé (500), moulinet auto (3 000), nasse (60 000), bateau (3 M), drone (200 M) ; +40 % par niveau, 50 niveaux. Vivier (300, +20 % par niveau, +20 places), vente rapide (10 000), vente automatique (250 000). Chacun est visible dans le décor. En automatique, le bonus de Chance (améliorations, talents, reliques) est divisé par 2 ; les taux de base et la pitié restent identiques.
-- **Prestige « Nouvelle marée » :** perles = partie entière de √(or gagné pendant la partie / 1 000 000), disponible à partir de 10 perles. Chaque perle non dépensée donne +2 % de valeur. Aquapédia, reliques, Coquillages et succès sont conservés.
-- **Talents :** trois branches (Pêcheur, Flotte, Fortune) de 15 talents chacune.
-- **Activités :** 3 quêtes par jour, 250 succès, coffre toutes les 10 minutes, événements (pluie, orage, neige, brume, pleine lune, banc doré, épave) toutes les 5 à 10 minutes.
-- **Aquarium :** 12 emplacements, extensibles à 40, revenu passif selon la rareté exposée.
-- **Hors ligne :** 50 % du revenu automatique et de l'aquarium, plafonné à 8 h, avec un écran de retour.
-- **Rythme cible :** Rivière à 3 min, Océan à 15 min, premier prestige entre 2 et 3 h, Lac cosmique vers 20 h, Aquapédia complète (toutes espèces découvertes) au-delà de 150 h.
+- **Perles :** gagnées en fin de run selon les manches réussies, les boss vaincus et la victoire ; seule monnaie permanente.
+- **Arbre de talents** (au village) : trois branches, **Pêcheur** (lancer, ferrage, combat), **Fortune** (valeur, chance, mutations), **Marchand** (prix, emplacements d'objets, relances, lancers de départ). Bonus permanents **légers** : ils aident sans rendre la run triviale.
+- **Pêcheurs de départ :** plusieurs personnages à débloquer, chacun avec une canne, un objet de départ et un trait (ex. : « +2 lancers par manche, quotas +15 % »).
+- **Déblocages de contenu** (atelier) : nouveaux objets, appâts et zones ajoutés aux tirages des runs suivantes. On débloque de la variété plus que de la puissance.
+- **Défis** (tableau du village) : « attraper un silure Doré », « finir une run avec la canne en bambou », « gagner la manche boss de la rivière sans casse »… Chaque défi débloque du contenu. Pas de minuteur, pas de quêtes quotidiennes.
+- **Succès** : une liste courte, sans récompense de puissance.
 
 ## Visuels et animations
 
 - **Vie permanente :** respiration du pêcheur, herbe et arbres au vent, nuages, oiseaux, ombres de poissons, cycle jour-nuit, météo.
 - **Lancer :** anticipation, fouet de la canne, ligne courbe physique, arc du bouchon, ondulations à l'impact.
 - **Combat :** canne qui plie selon la tension, sillage, éclaboussures à facettes, ligne qui vire au rouge près de la casse.
-- **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra, puis sa carte affiche nom, rareté, poids, record et valeur.
-- **Interface :** pièces qui volent vers le compteur, chiffres qui défilent, boutons qui s'écrasent et rebondissent.
+- **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra, puis sa carte affiche nom, rareté, poids, record et valeur, qui vole vers le compteur du quota.
+- **Quota :** jauge qui se remplit, chiffres qui défilent, célébration quand le quota est atteint, mise en scène nette en cas de défaite (récapitulatif de la run).
 - **Courbes :** squash and stretch, transitions de 0,15 à 0,35 s avec Tween, aucune apparition brusque.
 
 | Rareté | Durée | Mise en scène |
@@ -165,96 +158,78 @@ Le premier poisson commun de l'étang vaut 5 pièces d'or. Coût d'une améliora
 | Épique | 2 s | ralenti, zoom, traînée (GPUParticles3D avec RibbonTrailMesh) |
 | Légendaire | 3 s | colonne de lumière, ciel assombri, fanfare |
 | Mythique | 4 s | caméra orbitale, onde sur toute l'eau |
-| Ancestral | 4,5 s | l'eau se retire, fossiles et tambours |
-| Céleste | 5 s | aurore, le poisson descend du ciel |
-| Primordial | 6 s | le monde passe en silence puis explose de couleurs mates |
-| Secret | 8 s | scène unique par espèce, musique dédiée |
+| Boss | 5 s | scène propre à chaque boss |
 
 Toute mise en scène se passe d'un clic.
 
 ## Interface et audio
 
 - **Style :** panneaux crème mats, coins arrondis, ombre douce, police ronde et lisible, icônes dessinées dans le même style.
-- **HUD :** or, revenu par seconde et remplissage de la bourriche en haut, objectifs à gauche, boutique des améliorations repliable à droite, jauges de pitié en bas. Rien ne cache le bouchon. En déplacement, HUD allégé et invite « E » près des stands et spots.
-- **Menus :** boutique, inventaire, Aquapédia, aquarium, zones, talents, quêtes, succès, statistiques, options. La boutique des améliorations reste accessible partout ; seule la vente demande un stand (jusqu'à la vente rapide).
-- **Confort :** tutoriel de moins d'une minute (s'installer, pêcher, aller vendre), infobulles avec valeur avant et après, verrouillage des favoris, Espace pour lancer, Échap pour fermer ou se relever, voyage rapide vers les spots et le village une fois découverts.
-- **Audio :** clics et moulinet doux, eau, un jingle par rareté montant en intensité, ambiance et musique calme par zone. Sons générés ou libres de droits.
-- **Options :** volumes séparés, plein écran, secousses, réduction des flashs, qualité graphique. Chaque rareté a aussi un symbole, pas seulement une couleur.
+- **HUD de run :** en haut, zone et manche (ex. 3-B), quota et or de la manche, lancers restants. À droite, les objets possédés. Rien ne cache le bouchon. Au village : HUD allégé (perles) et invite « E » près des lieux.
+- **Menus :** marchand, Aquapédia, talents, pêcheurs, défis, succès, statistiques, options ; aucun ne demande plus de 2 clics.
+- **Confort :** tutoriel de moins d'une minute pendant la première manche, infobulles avec valeur avant et après, Espace pour lancer, Échap pour fermer ou se relever, récapitulatif de fin de run.
+- **Audio :** clics et moulinet doux, eau, un jingle par rareté, montée musicale quand le quota approche ou en manche boss, ambiance par zone. Sons générés ou libres de droits.
+- **Options :** volumes séparés, plein écran, secousses, réduction des flashs, qualité graphique, champ de vision. Chaque rareté a aussi un symbole, pas seulement une couleur.
 
 ## Exigences techniques
 
 - **Dossiers :** scenes/, scripts/, resources/, shaders/, materials/, audio/, ui/, tests/.
-- **Autoloads :** GameState, EconomyManager, SaveManager, AudioManager, EventBus. Communication par signaux, une scène par système.
-- **Données :** FishData, ZoneData, RarityData, MutationData et UpgradeData en Resources (.tres).
+- **Autoloads :** GameState (méta), RunState (run en cours), SaveManager, AudioManager, EventBus. Communication par signaux, une scène par système.
+- **Données :** FishData, ZoneData, RarityData, MutationData, UpgradeData, ItemData, TalentData, FisherData, ChallengeData en Resources (.tres).
+- **Hasard :** chaque run a une graine affichée ; la même graine redonne les mêmes zones, boutiques et objets.
 - **Style centralisé :** une palette, un Theme d'interface et des matériaux partagés, sans couleurs codées en dur.
-- **Grands nombres :** classe BigNumber (mantisse et exposant), affichage K, M, B (milliard), T, puis aa, ab (convention des jeux incrémentaux).
-- **Sauvegarde :** versionnée dans user://, toutes les 30 s et à la fermeture, écriture sûre avec copie de secours, export et import. Une horloge reculée ne donne aucun gain.
+- **Grands nombres :** classe BigNumber, affichage K, M, B, T, puis aa, ab.
+- **Sauvegarde :** versionnée dans user://, méta et run séparées, écriture sûre avec copie de secours, export et import.
 - **Performance :** 60 FPS à 1080p sur un GPU intégré récent, pooling et MultiMesh.
-- **Tests headless :** probabilités sur 10 000 000 de tirages (tolérance adaptée aux rangs ultra-rares), pitié, formules, aller-retour de sauvegarde.
-- **Débogage (désactivé à l'export) :** ajouter de l'or, forcer une rareté ou une mutation, accélérer le temps.
+- **Tests headless :** probabilités, formules, quotas, boutique, effets des objets, aller-retour de sauvegarde, simulation de runs complètes pour l'équilibrage.
+- **Débogage (désactivé à l'export) :** ajouter de l'or ou des perles, forcer une rareté, une mutation ou un objet, sauter une manche.
 - Aucun achat en argent réel ni publicité.
 
 ## Méthode de travail
 
-1. Présente un plan court : arborescence, scènes, formules, risques.
-2. **Étape visuelle :** un diorama de l'étang (eau, lumière, pêcheur, 3 poissons) pour valider le style avant de continuer.
-3. **Menu principal et exploration** : diorama en fond de menu, entrée en jeu (la caméra rejoint le pêcheur qui se lève), déplacement 3e/1re personne autour de l'étang.
-4. **Boucle de pêche** aux spots de pêche, jusqu'à ce qu'elle soit agréable sans aucune progression.
-5. **Village, stands et économie**, avec la bourriche et la sauvegarde, puis **raretés et collection**, **automatisation et zones** (comptoir par zone), **prestige**.
-6. **Contenu de longévité**, dans cet ordre : comportements et boss, appâts et équipement, techniques et leurs mini-jeux, aquarium et élevage, contrats et expéditions, quêtes et succès, saisons et tournois, talents, Grand reflux, énigmes et Secrets.
-7. **Finitions** : mise en scène des raretés, audio, options, accessibilité, performance.
-8. À chaque étape : lance le projet si tu le peux, corrige les erreurs, explique comment tester et attends ma validation.
-9. Livre des fichiers complets, sans « TODO » ni code manquant, avec un README et une simulation des 3 premières heures. Chaque étape livrée doit être complète en elle-même ; les systèmes des étapes suivantes n'apparaissent pas encore dans le jeu.
+1. Présente un plan court : ce qui est gardé, transformé, supprimé ; arborescence ; formules ; risques.
+2. **Nettoyage :** retirer l'automatisation, le hors ligne, la bourriche, la vente au comptoir, la pitié, les rangs au-delà de Mythique et les objectifs à minuteur. Le jeu reste lançable.
+3. **Boucle de run minimale** à l'étang : manches, lancers, quota, défaite, victoire, récapitulatif.
+4. **Marchand de manche** : améliorations remises à zéro, lancers en plus, relance, premiers objets à effet.
+5. **Village et méta** : perles, arbre de talents, Aquapédia conservée, pêcheurs de départ, défis.
+6. **Zones et boss** : les 8 zones, une à une, avec leur boss et leur règle.
+7. **Contenu** : objets, mutations de circonstance, zones à débloquer.
+8. **Finitions** : mise en scène, audio, options, accessibilité, performance, équilibrage par simulation.
+9. À chaque étape : lance le projet si tu le peux, corrige les erreurs, explique comment tester et attends ma validation. Fichiers complets, sans « TODO » ; chaque étape livrée est complète en elle-même.
 
 ## Critères de réussite
 
 - Le projet s'ouvre dans Godot 4.8 et se lance sans erreur ni avertissement bloquant.
 - Une capture d'écran prise à tout moment paraît propre, mate et cohérente.
 - Lancer et attraper un poisson reste agréable après 100 répétitions.
-- Aucun menu ne demande plus de 2 clics depuis le jeu.
-- Se balader dans une zone est agréable : déplacement fluide, aucune chute hors de la carte, aucun blocage dans le décor.
-- Fermer puis rouvrir le jeu conserve toute la progression.
+- Chaque fin de manche pose un vrai choix au marchand ; deux runs ne se ressemblent pas.
+- Une défaite donne envie de relancer : on sait pourquoi on a perdu, et on a débloqué quelque chose.
+- Fermer puis rouvrir le jeu conserve la méta-progression et la run en cours.
 
 Si un détail manque, choisis l'option la plus agréable à jouer, signale-la et continue.
 
 ---
 
-## Journal des modifications (v1 → v2)
+## Journal des modifications (v3 → v4) : passage au rogue-lite
 
 Décisions validées avec toi :
-- **Périmètre :** tout le contenu est conservé ; la méthode de travail couvre maintenant toutes les fonctionnalités (étape 5) et précise que chaque étape est livrée complète.
-- **Ultra-rares :** Primordiaux et Secrets ont des sources garanties (boss, élevage, événements, énigmes) ; seuils Aquapédia adaptés à la rareté ; « Aquapédia complète » = toutes espèces découvertes.
-- **Godot 4.8** conservé.
-- **Notation :** K, M, B, T, aa… (B = milliard).
-- **Coffres :** le butin « perles » devient « Coquillages » pour ne pas se confondre avec la monnaie de prestige.
-- **Parfait :** frémissement annonciateur + fenêtre portée à 0,35 s.
-- **Automatique :** seul le bonus de Chance est divisé par 2.
+- **Run en manches** à quota, une zone différente à chaque étape ; **défaite** si le quota n'est pas atteint.
+- **8 zones**, une manche normale + une manche boss par zone, **30 à 45 min** par run.
+- **Marchand de manche** : améliorations actuelles (remises à zéro), objets à effet, lancers en plus, relance.
+- **Méta-progression** : arbre de talents, Aquapédia, déblocages de contenu, bonus permanents légers, pêcheurs de départ.
+- **Village** autour de la mare de départ : on y dépense ses perles, on y lance les runs.
+- **Prestige** remplacé par la fin de run (elle rapporte les perles) ; grands nombres conservés pour les quotas.
+- **Objectifs, quêtes, coffres** : deviennent des défis de méta ; coffres = prises spéciales pendant la run.
+- **Supprimés :** automatisation (pêcheur engagé, moulinet auto, nasse, bateau, drone), vivier, hors ligne et écran de retour, bourriche, vente au comptoir, vente rapide et automatique.
+- **Raretés :** 6 rangs (Commun → Mythique), mutations conservées, pitié supprimée.
 
 Précisions ajoutées par défaut (à contester si besoin) :
-- Formule de valeur : ajout explicite de la valeur de base de la zone et de la liste des bonus.
-- Combo : seulement en manuel, remis à zéro sur échec.
-- Pitié : reset au seuil atteint, conservée au prestige, jauge Ancestral visible seulement après déblocage.
-- Cumul de mutations : exemple chiffré de l'addition.
-- Automatisation « filet » renommée **nasse** (collision avec la technique « filet »).
-- « Trail3D » n'existe pas dans Godot → GPUParticles3D + RibbonTrailMesh.
-- « Gelé » ajouté aux mutations à effet ; « Doré satiné » unifié en « Doré ».
-- Espèces saisonnières : 3 par saison, hors des 168.
-- Boss renforcé : revient après chaque prestige.
-- Hors ligne : inclut le revenu de l'aquarium.
-- Première prise : attente fixée à 2 s pour tenir les 10 s.
-- Symbole par rareté ajouté au tableau.
-
-## Journal des modifications (v2 → v3)
-
-Décisions validées avec toi :
-- **Menu principal** : le diorama de l'étang sert de fond ; Continuer / Nouvelle partie font entrer dans la peau du pêcheur, qui se lève.
-- **Exploration** : déplacement libre dans chaque zone, 3e personne par défaut, 1re personne au choix (touche V).
-- **Pêche** : on s'installe à un spot, la caméra repasse en vue 3/4.
-- **Village central + comptoir dans chaque zone**, avec stands de vente.
-- **Vente uniquement aux stands** au début ; la vente rapide puis la vente automatique sont des améliorations à acheter.
-
-Précisions ajoutées par défaut (à contester si besoin) :
-- Bourriche à capacité limitée pour les prises du joueur, vivier séparé pour les prises automatiques et hors ligne.
-- Boutique des améliorations accessible partout (seule la vente demande un stand).
-- Objectifs de départ ajustés : première vente en moins de 60 s, première amélioration en moins de 90 s (comptoir de l'étang près du ponton).
-- Ordre des étapes : le menu et l'exploration passent avant la boucle de pêche.
+- **Quota prélevé sur l'or en poche** en fin de manche (une seule monnaie : économiser ou dépenser).
+- 10 lancers par manche, 8 en manche boss ; bonus d'or par lancer non utilisé ; quotas ×1,6 par manche.
+- Zones de run explorables à pied (2–3 spots + étal du marchand), comme la mare aujourd'hui.
+- La première zone de la run est la mare du village.
+- Branche de talents « Flotte » remplacée par « Marchand ».
+- Rangs Ancestral, Céleste, Primordial, Secret supprimés ; le dipneuste et la carpe étoilée de l'étang sont mis de côté pour les zones à débloquer.
+- Seuils de l'Aquapédia abaissés (moins de prises par run qu'en incrémental).
+- Graine de run affichée, sauvegarde en début de manche, abandon = défaite.
+- Quitter la run en cours depuis la pause ramène au village (après confirmation).

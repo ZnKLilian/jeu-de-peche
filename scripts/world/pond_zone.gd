@@ -51,8 +51,6 @@ var stand: MarketStand
 var grass: GrassField
 var life: PondLife
 var decor: PondDecor
-## Aides automatiques achetées, visibles sur l'étang.
-var fleet: FleetView
 var _cloud_mat: StandardMaterial3D
 var pads: Array[Node3D] = []           ## nénuphars
 var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
@@ -86,10 +84,6 @@ func _ready() -> void:
 	decor.name = "Lieux"
 	add_child(decor)
 	decor.build(self)
-	fleet = FleetView.new()
-	fleet.name = "Aides"
-	add_child(fleet)
-	fleet.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()

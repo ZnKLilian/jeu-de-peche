@@ -145,7 +145,7 @@ func _rebuild() -> void:
 			muts.append("%s %s %% (×%s)" % [Mutations.display_name(m), FishingHUD.fr(Mutations.chance(m) * 100.0, 2),
 				FishingHUD.fr(Mutations.multiplier_of(m), 0)])
 	_footer.text = ("Rangs Bronze, Argent, Or, Diamant : +0,5 %% de valeur chacun ; page complète : +5 %%. " +
-		"Probabilités %s, hors pitié.\nMutations : %s.") % [
+		"Probabilités %s.\nMutations : %s.") % [
 		"de ce spot" if _spot_name != "" else "moyennes de la zone", ",  ".join(muts)]
 
 
@@ -168,7 +168,6 @@ func _chip(icon: StringName, caption: String, value: String, col: Color) -> Cont
 
 func _card(f: FishData) -> Control:
 	var count: int = int(GameState.caught.get(f.id, 0))
-	var unlocked: bool = EconomyManager.is_rank_unlocked(f.rarity)
 	var known: bool = count > 0
 	var rank: int = EconomyManager.collection_rank(f)
 	var rcol: Color = Rarities.color(f.rarity)
@@ -202,8 +201,6 @@ func _card(f: FishData) -> Control:
 		var medal := UIIcon.make(&"medal", 30, CatchTable.RANK_COLORS[rank])
 		medal.tooltip_text = CatchTable.RANK_NAMES[rank]
 		badges.add_child(medal)
-	if not unlocked:
-		badges.add_child(UIIcon.make(&"lock", 24, UITheme.ink(0.45)))
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	box.add_child(name_row)
@@ -214,12 +211,6 @@ func _card(f: FishData) -> Control:
 	var tag := UITheme.icon_pill(StringName("r_" + String(f.rarity)), Rarities.display_name(f.rarity), rcol, Color.WHITE, 13)
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(tag)
-	if not unlocked:
-		var need: int = int(CatchTable.UNLOCK.get(f.rarity, 0))
-		var l := UITheme.make_label("Rang verrouillé : se débloque au %s prestige" % ("1er" if need == 1 else "%de" % need), 15, 0.55, &"bold")
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(l)
-		return card
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 14)
 	box.add_child(stats)

@@ -1,7 +1,8 @@
 extends Node
 ## Tests headless :  godot --headless --path . res://tests/test_runner.tscn
-## Grands nombres, formules (coûts, paliers, valeur), bourriche, ventes, objectifs, aller-retour de sauvegarde,
-## table des raretés (10 millions de tirages), pitié, mutations, Aquapédia, migration de sauvegarde.
+## Grands nombres, formules (coûts, paliers, valeur), prises et achats, objectifs, aller-retour de sauvegarde,
+## table des raretés (10 millions de tirages), mutations, Aquapédia, anciennes sauvegardes refusées,
+## run (manches, lancers, quota, victoire, défaite, sauvegarde au début de la manche).
 
 var _failures: int = 0
 var _checks: int = 0
@@ -9,6 +10,7 @@ var _checks: int = 0
 var GS: Node
 var EM: Node
 var SM: Node
+var RS: Node
 
 
 func _ready() -> void:
@@ -19,22 +21,25 @@ func _run() -> void:
 	GS = get_tree().root.get_node_or_null(^"GameState")
 	EM = get_tree().root.get_node_or_null(^"EconomyManager")
 	SM = get_tree().root.get_node_or_null(^"SaveManager")
-	if GS == null or EM == null or SM == null:
+	RS = get_tree().root.get_node_or_null(^"RunState")
+	if GS == null or EM == null or SM == null or RS == null:
 		printerr("Autoloads introuvables.")
 		get_tree().quit(1)
 		return
 	_test_big_number()
 	_test_upgrade_formulas()
 	_test_catch_value()
-	_test_creel_and_sale()
+	_test_catch_and_buy()
 	_test_objectives()
 	_test_save_roundtrip()
 	_test_rarity_table()
 	_test_rarity_draws()
-	_test_pity()
 	_test_mutations()
 	_test_collection()
-	_test_migration()
+	_test_old_saves()
+	_test_run_rules()
+	_test_run_rounds()
+	_test_run_save()
 	_test_run_cycle()
 	_test_fisher_animations()
 	_test_footsteps()
@@ -46,9 +51,6 @@ func _run() -> void:
 	_test_gear_looks()
 	_test_objectives_fold()
 	_test_fish_patterns()
-	_test_automation()
-	_test_offline()
-	_test_fleet_view()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -259,108 +261,16 @@ func _test_gear_looks() -> void:
 	for hook in GearLook.TIERS:
 		for bait in GearLook.TIERS:
 			_check(GearLook.tackle(pal, hook, bait).get_surface_count() == 1, "montage %d / %d" % [hook, bait])
-	GS.reset()
 	var creel := CreelBasket.new()
 	add_child(creel)
 	creel.place_at(Transform3D.IDENTITY)
 	_check(creel._shown_fish == 0 and creel.visible, "bourriche vide au départ")
-	for lvl: int in [0, 10, 25, 50, 100]:
-		GS.upgrades[&"bourriche"] = lvl
-		creel.refresh()
-	_check(creel._tier == 4, "bourriche : dernière allure au niveau 100")
+	for i in 4:
+		creel.receive()
+	_check(creel._shown_fish == 2, "bourriche : se remplit avec les prises")
 	creel.free()
-	GS.reset()
 
 
-## Aides : rythme, vivier, vente, vente automatique, pause quand le vivier est plein.
-func _test_automation() -> void:
-	GS.reset()
-	EM._reset_automation()
-	EM.playing = true
-	_check(EM.fleet.size() == 8, "boutique : huit achats dans l'onglet Flotte")
-	_check(not EM.has_helpers() and _near(EM.auto_income(), 0.0), "aucune aide au départ")
-	GS.gold = BigNumber.of(500.0)
-	_check(EM.buy(&"pecheur", 1) == 1, "pêcheur engagé : 500 pièces")
-	_check(_near(EM.helper_rate(&"pecheur"), 1.0 / 15.0), "pêcheur engagé : une prise toutes les 15 s")
-	_check(EM.upgrade(&"pecheur").amount_text(1) == "1 / 15 s", "rythme affiché")
-	for i in 151:
-		EM._run_automation(1.0)
-	_check(GS.tank_count() == 10, "dix prises en 151 s (%d)" % GS.tank_count())
-	_check(int(GS.stat("catches")) == 0 and int(GS.stat("auto_catches")) == 10, "prises des aides comptées à part")
-	_check(EM.auto_income() > 0.0, "gain par seconde")
-	var worth: BigNumber = GS.tank_value()
-	var before: BigNumber = GS.gold
-	_check(EM.sell_tank().compare(worth) == 0 and GS.gold.ge(before.plus(worth)) and GS.tank_count() == 0, "vente du vivier")
-	GS.upgrades[&"pecheur"] = 50
-	for i in 60:
-		EM._run_automation(1.0)
-	_check(GS.tank_count() == EM.tank_capacity() and EM.helpers_blocked(), "vivier plein : les aides attendent")
-	GS.upgrades[&"moulinet_auto"] = 1
-	GS.tank.clear()
-	EM.player_fishing = true
-	_check(not EM.is_helper_working(&"moulinet_auto"), "moulinet auto : attend quand le joueur pêche")
-	EM.player_fishing = false
-	_check(EM.is_helper_working(&"moulinet_auto"), "moulinet auto : prend le relais")
-	var gardon: FishData = EM.species[&"gardon"]
-	EM.set_auto_sell(&"commun", true)
-	_check(not EM.sells_alone(&"commun"), "vente automatique : il faut l'acheter")
-	GS.upgrades[&"vente_auto"] = 1
-	var held: int = GS.creel.size()
-	_check(bool(EM.register_catch(gardon, 20.0, 0.1, false, 1, 1.0).get("auto_sold", false)), "commun vendu dès la prise")
-	var golden: Array[StringName] = [&"dore"]
-	EM.register_catch(gardon, 20.0, 0.1, false, 1, 1.0, golden)
-	_check(GS.creel.size() == held + 1, "un mutant est toujours gardé")
-	GS.tank_add(&"rare", 3, BigNumber.of(150.0))
-	var copy: Dictionary = JSON.parse_string(JSON.stringify(GS.to_dict()))
-	GS.from_dict(copy)
-	_check(int(GS.tank[&"rare"]["n"]) >= 3 and GS.auto_sell.get(&"commun", false), "vivier et réglages sauvegardés")
-	EM.playing = false
-	GS.reset()
-	EM._reset_automation()
-
-
-## Absence : la moitié du rythme, 8 h au plus, rien si l'horloge a reculé.
-func _test_offline() -> void:
-	GS.reset()
-	GS.upgrades[&"pecheur"] = 1
-	GS.saved_at = 1000000
-	var r: Dictionary = EM.collect_offline(1000000 + 3600)
-	var wanted: float = 3600.0 / 15.0 * 0.5
-	_check(absf(float(r["count"]) - wanted) <= 8.0, "une heure d'absence : environ %d prises (%d)" % [int(wanted), r["count"]])
-	_check(GS.tank_count() == int(r["count"]) and not (r["value"] as BigNumber).is_zero(), "prises d'absence dans le vivier")
-	_check(EM.collect_offline(1000000 + 3600).is_empty(), "l'absence n'est comptée qu'une fois")
-	GS.tank.clear()
-	r = EM.collect_offline(1000000 + 3600 + 100 * 3600)
-	_check(absf(float(r["count"]) - 8.0 * wanted) <= 8.0, "absence plafonnée à 8 h")
-	GS.clock_rewound = true
-	_check(EM.collect_offline(99000000).is_empty(), "horloge reculée : rien")
-	_check(WelcomePanel.duration_text(3 * 3600 + 300) == "3 h 05", "durée affichée")
-	var data: Dictionary = SM.migrate({"version": 2, "objectives": {"minutes": 5, "heures": 2}})
-	_check(int(data["objectives"]["minutes"]) == 6 and int(data["objectives"]["heures"]) == 2, "objectifs décalés à la migration")
-	GS.reset()
-
-
-## Les aides n'apparaissent qu'une fois achetées, sur l'eau et hors des lignes de pêche.
-func _test_fleet_view() -> void:
-	GS.reset()
-	var zone := PondZone.new()
-	add_child(zone)
-	var fleet: FleetView = zone.fleet
-	fleet.refresh(false)
-	for id: StringName in FleetView.HELPERS:
-		_check(not (fleet._helpers[id] as FleetView.Helper).root.visible, "%s caché au départ" % id)
-		GS.upgrades[id] = 1
-	fleet.refresh(false)
-	for id: StringName in FleetView.HELPERS:
-		_check((fleet._helpers[id] as FleetView.Helper).root.visible, "%s visible une fois acheté" % id)
-	for id: StringName in [&"pecheur", &"nasse", &"bateau"]:
-		var p: Vector3 = (fleet._helpers[id] as FleetView.Helper).root.position
-		_check(zone.pond_sdf(Vector2(p.x, p.z)) < -1.0, "%s sur l'eau" % id)
-	zone.free()
-	GS.reset()
-
-
-## Chaque espèce porte un motif collé au corps, visible aussi sur son portrait, et reste légère.
 func _test_fish_patterns() -> void:
 	for id: StringName in EM.species:
 		var f: FishData = EM.species[id]
@@ -466,10 +376,6 @@ func _test_upgrade_formulas() -> void:
 	_check(_near(u.effect_at(10), 0.72 + 0.16), "palier 10 : le niveau 10 compte double (non rétroactif)")
 	_check(_near(u.effect_at(25), 0.08 * (9 + 2 * 15 + 4 * 1)), "palier 25")
 	_check(_near(u.effect_at(100), 0.08 * (9 + 2 * 15 + 4 * 25 + 8 * 50 + 16 * 1)), "palier 100")
-	var gold := BigNumber.of(1000.0)
-	var n: int = u.max_affordable(4, gold)
-	_check(gold.ge(u.cost_of(4, n)) and not gold.ge(u.cost_of(4, n + 1)), "achat max exact (%d niveaux)" % n)
-	_check(u.max_affordable(0, BigNumber.of(9.0)) == 0, "achat max impossible")
 	var cap := UpgradeData.new()
 	cap.effect_per_level = 0.02
 	cap.effect_cap = 0.9
@@ -495,29 +401,22 @@ func _test_catch_value() -> void:
 	GS.reset()
 
 
-func _test_creel_and_sale() -> void:
+func _test_catch_and_buy() -> void:
 	GS.reset()
 	EM.playing = true
 	var gardon: FishData = EM.species[&"gardon"]
-	var cap: int = EM.creel_capacity()
-	_check(cap == 10, "capacité de départ")
-	for i in cap:
-		_check(not EM.register_catch(gardon, 20.0, 0.1, false, 1, 1.0).is_empty(), "prise gardée")
-	_check(EM.register_catch(gardon, 20.0, 0.1, false, 1, 1.0).is_empty(), "bourriche pleine : prise relâchée")
-	_check(int(GS.stat("released")) == 1, "relâché compté")
-	EM.set_favorite(int(GS.creel[0]["uid"]), true)
-	var expected: BigNumber = EM.total_value(GS.creel)
-	var got: BigNumber = EM.sell(GS.creel.duplicate())
-	_check(got.compare(expected) == 0, "vente = somme des valeurs hors favoris")
-	_check(GS.creel.size() == 1 and GS.creel[0]["fav"], "le favori reste dans la bourriche")
-	_check(GS.gold.ge(got), "or crédité")
+	var value: BigNumber = EM.catch_value(gardon, 20.0, false, 1.0)
+	EM.register_catch(gardon, 20.0, false, 1, value)
+	_check(GS.gold.compare(value) == 0 and GS.gold_earned.compare(value) == 0, "la prise rapporte son or")
+	_check(int(GS.stat("catches")) == 1 and int(GS.caught[&"gardon"]) == 1, "prise comptée")
 	GS.gold = BigNumber.of(10000.0)
-	var bought: int = EM.buy(&"bourriche", 1)
-	_check(bought == 1 and EM.creel_capacity() == cap + 2, "amélioration de bourriche")
 	var before: BigNumber = GS.gold
-	var n: int = EM.buy(&"canne", 0)
-	_check(n > 1 and GS.gold.compare(before) < 0, "achat max")
-	_check(not EM.can_buy(&"canne", 1) or GS.gold.ge(EM.purchase_cost(&"canne", 1)), "coût cohérent")
+	var cost: BigNumber = EM.purchase_cost(&"canne")
+	_check(EM.buy(&"canne") == 1 and EM.level(&"canne") == 1, "achat d'un niveau")
+	_check(GS.gold.compare(before.minus(cost)) == 0, "or débité du prix")
+	GS.gold = BigNumber.of(1.0)
+	_check(not EM.can_buy(&"canne") and EM.buy(&"canne") == 0, "pas assez d'or")
+	_check(EM.upgrade(&"bourriche") == null, "plus d'amélioration de bourriche")
 	EM.playing = false
 	GS.reset()
 
@@ -545,8 +444,6 @@ func _test_save_roundtrip() -> void:
 	GS.upgrades[&"canne"] = 12
 	GS.records[&"perche"] = 31.5
 	GS.caught[&"gardon"] = 7
-	GS.creel.append({"uid": GS.new_uid(), "id": &"perche", "cm": 22.0, "kg": 0.2,
-		"value": BigNumber.of(19.5), "perfect": true, "fav": true})
 	GS.stats["catches"] = 7
 	_check(SM.save_game(), "écriture de la sauvegarde")
 	_check(SM.save_game(), "deuxième écriture (copie de secours)")
@@ -557,7 +454,7 @@ func _test_save_roundtrip() -> void:
 	_check(again == snapshot, "aller-retour identique")
 	if again != snapshot:
 		print(snapshot, "\n", again)
-	_check(GS.creel[0]["id"] == &"perche" and GS.creel[0]["fav"], "bourriche restaurée")
+	_check(_near(float(GS.records.get(&"perche", 0.0)), 31.5), "records restaurés")
 	# Fichier principal corrompu : la copie de secours prend le relais.
 	var f := FileAccess.open(dir.path_join("sauvegarde.json"), FileAccess.WRITE)
 	f.store_string("{ corrompu")
@@ -569,11 +466,6 @@ func _test_save_roundtrip() -> void:
 	GS.reset()
 	_check(SM.import_text(text) and int(GS.caught.get(&"gardon", 0)) == 7, "export puis import")
 	_check(not SM.import_text("n'importe quoi"), "import invalide refusé")
-	# Horloge reculée.
-	var future: Dictionary = GS.to_dict()
-	future["saved_at"] = int(Time.get_unix_time_from_system()) + 3600
-	SM.apply(future)
-	_check(GS.clock_rewound, "horloge reculée détectée")
 	_check(SM.parse(JSON.stringify({"version": 999})).is_empty(), "version inconnue refusée")
 	for name: String in ["sauvegarde.json", "sauvegarde.bak", "sauvegarde.tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(name)))
@@ -583,21 +475,19 @@ func _test_save_roundtrip() -> void:
 
 
 func _test_rarity_table() -> void:
-	var w0: Dictionary = CatchTable.weights(0.0, 0)
+	var w0: Dictionary = CatchTable.weights(0.0)
 	var sum: float = 0.0
 	for r: StringName in w0:
 		sum += w0[r]
 	_check(_near(sum, 1.0), "poids normalisés")
-	_check(_near(w0[&"commun"], (60.0 + 0.009 + 0.0009 + 0.00009 + 0.00001) / 100.0), "rangs verrouillés reversés au Commun")
-	_check(w0[&"ancestral"] == 0.0 and w0[&"secret"] == 0.0, "rangs verrouillés jamais tirés")
-	var all: Dictionary = CatchTable.weights(0.0, 10)
-	_check(_near(all[&"rare"], 0.10) and _near(all[&"secret"], 1e-7), "table de base complète au 10e prestige")
-	var lucky: Dictionary = CatchTable.weights(1.0, 10)
+	_check(Rarities.ORDER.size() == 6 and Rarities.ORDER[-1] == &"mythique", "six rangs, du Commun au Mythique")
+	_check(_near(w0[&"commun"], 0.60) and _near(w0[&"mythique"], 0.001), "table de base")
+	var lucky: Dictionary = CatchTable.weights(1.0)
 	_check(_near(lucky[&"rare"] / lucky[&"commun"], 2.0 * 10.0 / 60.0), "Chance +100 % : Rare et mieux ×2")
 	_check(_near(lucky[&"peu_commun"] / lucky[&"commun"], 25.0 / 60.0), "Chance sans effet sous Rare")
 	var u := EM.upgrade(&"chance") as UpgradeData
 	_check(u != null and _near(u.effect_at(10), 0.2) and _near(u.effect_at(150), 3.0), "Chance : sans palier, plafond +300 %")
-	var zone: Dictionary = EM.zone_weights(&"etang", false, false)
+	var zone: Dictionary = EM.zone_weights(&"etang", false)
 	var zsum: float = 0.0
 	for r: StringName in zone:
 		zsum += zone[r]
@@ -606,13 +496,13 @@ func _test_rarity_table() -> void:
 	for f: FishData in EM.zone_species(&"etang"):
 		psum += EM.species_chance(f, {&"gardon": 3.0})
 	_check(_near(psum, 1.0, 1e-9), "probabilités des espèces de l'étang : total 100 %")
-	_check(EM.zone_species(&"etang").size() == 16, "16 espèces dans l'étang")
+	_check(EM.zone_species(&"etang").size() == 14, "14 espèces dans l'étang")
 
 
 ## 10 millions de tirages sur la table complète : chaque rang tombe dans sa marge (5 écarts-types, au moins ±6).
 func _test_rarity_draws() -> void:
 	const N: int = 10_000_000
-	var w: Dictionary = CatchTable.weights(0.0, 10)
+	var w: Dictionary = CatchTable.weights(0.0)
 	var cum: PackedFloat64Array = CatchTable.cumulative(w)
 	var counts := PackedInt64Array()
 	counts.resize(cum.size())
@@ -630,43 +520,7 @@ func _test_rarity_draws() -> void:
 			ok = false
 			printerr("  %s : %d tirages, %.1f attendus (±%.1f)" % [Rarities.ORDER[i], counts[i], expected, tol])
 	_check(ok, "10 M de tirages conformes à la table (%d ms)" % (Time.get_ticks_msec() - start))
-	_check(CatchTable.draw(w, 0.0) == &"commun" and CatchTable.draw(w, 0.9999999999) == &"secret", "bornes du tirage")
-
-
-func _test_pity() -> void:
-	var w: Dictionary = CatchTable.weights(0.0, 0)
-	_check(CatchTable.pity_floor({&"legendaire": 148}, 0) == &"", "pas de pitié avant le seuil")
-	_check(CatchTable.pity_floor({&"legendaire": 149}, 0) == &"legendaire", "150e prise : Légendaire garanti")
-	_check(CatchTable.pity_floor({&"legendaire": 149, &"mythique": 1499}, 0) == &"mythique", "la pitié la plus haute l'emporte")
-	_check(CatchTable.pity_floor({&"ancestral": 20000}, 0) == &"", "pitié Ancestral inactive tant que le rang est verrouillé")
-	var r: Dictionary = CatchTable.restrict(w, &"legendaire")
-	_check(r[&"epique"] == 0.0 and _near(r[&"legendaire"] / r[&"mythique"], 0.9 / 0.09), "pitié : mêmes proportions au-dessus du seuil")
-	var p: Dictionary = CatchTable.next_pity({&"legendaire": 40, &"mythique": 40, &"ancestral": 0}, &"legendaire", 0)
-	_check(p[&"legendaire"] == 0 and p[&"mythique"] == 41 and p[&"ancestral"] == 0, "remise à zéro au seuil atteint")
-	# Simulation : jamais plus de 150 prises sans Légendaire, ni 1 500 sans Mythique.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var pity: Dictionary = {&"legendaire": 0, &"mythique": 0, &"ancestral": 0}
-	var gap_l: int = 0
-	var gap_m: int = 0
-	var worst_l: int = 0
-	var worst_m: int = 0
-	for i in 60000:
-		var floor_rank: StringName = CatchTable.pity_floor(pity, 0)
-		var rank: StringName = CatchTable.draw(CatchTable.restrict(w, floor_rank), rng.randf())
-		gap_l = 0 if Rarities.rank(rank) >= Rarities.rank(&"legendaire") else gap_l + 1
-		gap_m = 0 if Rarities.rank(rank) >= Rarities.rank(&"mythique") else gap_m + 1
-		worst_l = maxi(worst_l, gap_l)
-		worst_m = maxi(worst_m, gap_m)
-		pity = CatchTable.next_pity(pity, rank, 0)
-	_check(worst_l <= 149 and worst_m <= 1499, "pitié respectée sur 60 000 prises (%d, %d)" % [worst_l, worst_m])
-	GS.reset()
-	GS.pity[&"legendaire"] = 149
-	var f: FishData = EM.draw_fish(&"etang", {}, false, rng)
-	_check(Rarities.rank(f.rarity) >= Rarities.rank(&"legendaire"), "tirage de l'étang sous pitié")
-	EM.register_catch(f, f.size_min_cm, 1.0, false, 0, 1.0)
-	_check(int(GS.pity[&"legendaire"]) == 0, "pitié remise à zéro après la prise")
-	GS.reset()
+	_check(CatchTable.draw(w, 0.0) == &"commun" and CatchTable.draw(w, 0.9999999999) == &"mythique", "bornes du tirage")
 
 
 func _test_mutations() -> void:
@@ -698,33 +552,102 @@ func _test_mutations() -> void:
 
 func _test_collection() -> void:
 	_check(CatchTable.collection_rank(&"commun", 0) == 0 and CatchTable.collection_rank(&"commun", 1) == 1
-		and CatchTable.collection_rank(&"commun", 10) == 2 and CatchTable.collection_rank(&"commun", 250) == 4,
-		"rangs Commun : 1, 10, 50, 250")
-	_check(CatchTable.collection_rank(&"mythique", 3) == 2 and CatchTable.collection_rank(&"celeste", 10) == 4,
-		"rangs des grandes raretés")
-	_check(CatchTable.next_rank_target(&"epique", 6) == 25, "prochain rang Épique")
+		and CatchTable.collection_rank(&"commun", 10) == 2 and CatchTable.collection_rank(&"commun", 150) == 4,
+		"rangs Commun : 1, 10, 40, 150")
+	_check(CatchTable.collection_rank(&"mythique", 2) == 2 and CatchTable.collection_rank(&"mythique", 15) == 4,
+		"rangs Mythique : 1, 2, 5, 15")
+	_check(CatchTable.next_rank_target(&"epique", 6) == 15, "prochain rang Épique")
 	GS.reset()
 	EM.playing = true
 	var gardon: FishData = EM.species[&"gardon"]
 	for i in 10:
-		EM.register_catch(gardon, 20.0, 0.1, false, 0, 1.0)
+		EM.register_catch(gardon, 20.0, false, 0, BigNumber.of(5.0))
 	_check(EM.collection_rank(gardon) == 2, "gardon : Argent après 10 prises")
 	_check(_near(EM.collection_bonus(), 1.0 + 2.0 * EM.RANK_VALUE_BONUS), "bonus d'Aquapédia")
 	for f: FishData in EM.zone_species(&"etang"):
-		if EM.is_rank_unlocked(f.rarity):
-			GS.caught[f.id] = maxi(int(GS.caught.get(f.id, 0)), 1)
-	_check(EM.page_complete(&"etang"), "page complète sans les rangs verrouillés")
-	_check(Objectives.measure("discovered") == 14.0, "14 espèces accessibles découvertes")
+		GS.caught[f.id] = maxi(int(GS.caught.get(f.id, 0)), 1)
+	_check(EM.page_complete(&"etang"), "page complète")
+	_check(Objectives.measure("discovered") == 14.0, "14 espèces découvertes")
 	EM.playing = false
 	GS.reset()
 
 
-func _test_migration() -> void:
-	var v1: Dictionary = {"version": 1, "gold": 50, "creel": [{"uid": 3, "id": "gardon", "cm": 20.0, "kg": 0.1,
-		"value": 5, "perfect": false, "fav": false}], "caught": {"gardon": 1}}
-	var data: Dictionary = SM.parse(JSON.stringify(v1))
-	_check(not data.is_empty() and int(data["version"]) == GS.VERSION, "sauvegarde v1 migrée")
-	SM.apply(data)
-	_check(GS.pity.has(&"legendaire") and int(GS.pity[&"legendaire"]) == 0, "pitié initialisée")
-	_check((GS.creel[0]["mut"] as Array).is_empty(), "prises sans mutation")
+## Les sauvegardes de la version incrémentale (1 à 3) ne sont pas reprises.
+func _test_old_saves() -> void:
+	for v in [1, 2, 3]:
+		_check(SM.parse(JSON.stringify({"version": v, "gold": 50})).is_empty(), "sauvegarde v%d ignorée" % v)
+	_check(not SM.parse(JSON.stringify({"version": GS.VERSION, "gold": 50})).is_empty(), "sauvegarde actuelle lue")
 	GS.reset()
+
+
+func _test_run_rules() -> void:
+	_check(RS.quota_for(1).compare(BigNumber.of(60.0)) == 0, "quota de la 1re manche : 60")
+	_check(RS.quota_for(2).compare(BigNumber.of(125.0)) == 0, "quota de la manche boss : 60 × 1,6 × 1,3 ≈ 125")
+	_check(RS.casts_for(1) == 10 and RS.casts_for(2) == 8, "10 lancers, 8 en manche boss")
+	_check(RS.round_label(1) == "1-A" and RS.round_label(2) == "1-B" and RS.round_label(3) == "2-A", "noms des manches")
+	_check(not RS.is_boss_round(1) and RS.is_boss_round(2), "une manche boss sur deux")
+
+
+func _test_run_rounds() -> void:
+	SM.new_game()
+	GS.gold = BigNumber.of(999.0)
+	GS.upgrades[&"canne"] = 4
+	RS.start_run(1234)
+	_check(RS.active and RS.run_seed == 1234 and RS.current_round == 1 and RS.round_open, "run lancée à la manche 1")
+	_check(GS.gold.is_zero() and GS.upgrades.is_empty(), "or et améliorations remis à zéro")
+	_check(RS.casts_left == 10 and RS.first_catch_pending(), "10 lancers, première prise garantie")
+	var gardon: FishData = EM.species[&"gardon"]
+	EM.register_catch(gardon, 20.0, true, 1, BigNumber.of(7.0))
+	_check(int(RS.stats["catches"]) == 1 and int(RS.stats["perfects"]) == 1 and not RS.first_catch_pending(), "prise comptée dans la run")
+	_check((RS.stats["earned"] as BigNumber).compare(BigNumber.of(7.0)) == 0 and RS.stats["best"]["id"] == &"gardon", "or pêché et meilleure prise")
+	for i in 7:
+		RS.use_cast()
+	_check(RS.casts_left == 3 and RS.can_cast() and not RS.round_spent(), "trois lancers restants")
+	# Manche gagnée avec 3 lancers d'avance : +9, puis le quota est prélevé.
+	GS.gold = BigNumber.of(100.0)
+	var r: Dictionary = RS.end_round()
+	_check(bool(r["success"]) and not bool(r["last"]), "quota atteint")
+	_check((r["bonus"] as BigNumber).compare(BigNumber.of(9.0)) == 0, "bonus : 3 par lancer non utilisé")
+	_check(GS.gold.compare(BigNumber.of(49.0)) == 0, "100 + 9 − 60 = 49 en poche")
+	_check(RS.active and RS.current_round == 2 and not RS.round_open and not RS.can_cast(), "manche suivante prête, pas encore lancée")
+	_check(RS.end_round().is_empty(), "une manche ne se termine qu'une fois")
+	RS.open_round()
+	_check(RS.round_open and RS.casts_left == 8 and RS.quota.compare(BigNumber.of(125.0)) == 0, "manche boss : 8 lancers, quota 125")
+	for i in 8:
+		RS.use_cast()
+	_check(RS.round_spent() and not RS.can_cast() and not RS.use_cast(), "plus de lancers : la manche est finie")
+	GS.gold = BigNumber.of(300.0)
+	r = RS.end_round()
+	_check(bool(r["last"]) and RS.result == &"victoire" and not RS.active, "dernière manche gagnée : victoire")
+	_check(int(RS.summary()["rounds_won"]) == 2 and RS.to_save().is_empty(), "récapitulatif, run finie non sauvegardée")
+	# Défaite : pas assez d'or.
+	RS.start_run()
+	GS.gold = BigNumber.of(10.0)
+	r = RS.end_round()
+	_check(not bool(r["success"]) and RS.result == &"defaite" and not RS.active, "quota manqué : défaite")
+	_check(GS.gold.compare(BigNumber.of(40.0)) == 0, "l'or n'est pas prélevé en cas de défaite (10 + 30 de bonus)")
+	_check(RS.can_cast(), "hors run, la pêche reste libre")
+	SM.new_game()
+	_check(not RS.active and RS.current_round == 0, "nouvelle partie : plus de run")
+
+
+## La sauvegarde garde le début de la manche en cours : or, améliorations et compteurs de ce moment-là.
+func _test_run_save() -> void:
+	SM.new_game()
+	RS.start_run(77)
+	GS.gold = BigNumber.of(30.0)
+	GS.upgrades[&"canne"] = 2
+	RS.use_cast()
+	var data: Dictionary = JSON.parse_string(JSON.stringify(SM.snapshot()))
+	_check(data.has("run") and int(data["run"]["round"]) == 1, "la run est dans la sauvegarde")
+	SM.apply(SM.parse(JSON.stringify(data)))
+	_check(RS.active and RS.run_seed == 77 and RS.current_round == 1 and RS.casts_left == 10, "reprise au début de la manche 1")
+	_check(GS.gold.is_zero() and GS.upgrades.is_empty(), "or et améliorations du début de manche")
+	GS.gold = BigNumber.of(100.0)
+	RS.end_round()
+	var after: BigNumber = GS.gold
+	data = JSON.parse_string(JSON.stringify(SM.snapshot()))
+	SM.apply(SM.parse(JSON.stringify(data)))
+	_check(RS.current_round == 2 and RS.round_open and GS.gold.compare(after) == 0, "entre deux manches : reprise à la suivante")
+	_check(int(RS.stats["rounds_won"]) == 1, "manches gagnées conservées")
+	SM.new_game()
