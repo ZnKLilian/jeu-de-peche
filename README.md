@@ -39,7 +39,7 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 
 ### Mod menu (triche)
 
-Pour essayer le jeu sans tout rejouer : **Options → Triche → Mod menu**, puis **F8** en jeu (ou « Mod menu » dans la pause). Fichier : `scripts/ui/mod_menu_panel.gd`, réglages dans `scripts/core/cheats.gd`.
+Pour essayer le jeu sans tout rejouer : **Options → Essais → Mod menu**, puis **F8** en jeu (ou « Mod menu » dans la pause). Fichier : `scripts/ui/mod_menu_panel.gd`, réglages dans `scripts/core/cheats.gd`.
 
 - **Or** : +100, +10 k, +1 M, ×10, juste le quota, vider.
 - **Améliorations** : chaque niveau −, +, +10 ; tout à 0 ; tout au max (100 pour celles sans plafond).
@@ -162,6 +162,39 @@ $godot = "C:\chemin\vers\Godot_v4.8-stable_win64.exe"
 & $godot --path .
 ```
 
+### Sur un petit ordinateur
+
+Pour essayer le jeu sur une machine faible (puce graphique intégrée, vieux portable) :
+
+1. **Copier** le dossier du projet (ou le cloner depuis GitHub) et l'exécutable Godot 4.8 sur cette machine. Godot n'a pas besoin d'être installé.
+2. **Lancer le jeu sans ouvrir l'éditeur**, plus léger. La première fois, Godot importe le projet (une à deux minutes) :
+
+```powershell
+& $godot --path .
+```
+
+3. **Si la carte graphique ne gère pas Vulkan** : le jeu passe tout seul en OpenGL (`fallback_to_opengl3` dans `project.godot`). Pour forcer OpenGL, le rendu le plus léger :
+
+```powershell
+& $godot --path . --rendering-method gl_compatibility
+```
+
+4. **Options → Affichage → Qualité graphique** :
+
+| | Basse | Moyenne | Haute |
+|---|---|---|---|
+| Résolution 3D | 60 % | 80 % (FSR) | 100 % |
+| Anticrénelage (MSAA) | non | non | 4× |
+| Ombres du soleil | non | proches, un seul plan | deux plans, 140 m |
+| Occlusion ambiante (SSAO) | non | non | oui |
+| Herbe | 30 %, 3 carrés autour | 60 %, 5 carrés | tout, 6 carrés |
+
+   **Auto** (par défaut) choisit Basse en OpenGL ou sans vraie carte graphique, Moyenne sur une puce intégrée, Haute sur une carte dédiée. Le choix s'applique tout de suite, sans relancer.
+
+5. **Options → Essais → Compteur d'images** : en bas à gauche, images par seconde, qualité utilisée et pilote de rendu (vulkan, d3d12 ou opengl3). À noter pour comparer d'une machine à l'autre.
+
+Pas encore essayé : ni la qualité graphique, ni le rendu OpenGL (l'eau lit la profondeur de l'image, à vérifier dans ce rendu).
+
 ### Commandes
 
 | Touche | Action |
@@ -174,7 +207,7 @@ $godot = "C:\chemin\vers\Godot_v4.8-stable_win64.exe"
 | E | s'installer à un spot / se relever / améliorations au comptoir |
 | Tab | améliorations (ouvrir / fermer) |
 | Entrée | finir la manche tout de suite ; dans un bilan, continuer |
-| F8 | mod menu (si l'option Triche → Mod menu est cochée) |
+| F8 | mod menu (si l'option Essais → Mod menu est cochée) |
 | C | Aquapédia |
 | F | inspecter la canne |
 | Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
@@ -240,7 +273,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 - Musique calme par zone.
 
 **Technique**
-- Fluidité du rendu (herbe, eau) mesurée seulement sur une RTX 2080 Ti : à vérifier sur un GPU intégré.
+- Fluidité du rendu (herbe, eau) mesurée seulement sur une RTX 2080 Ti : à vérifier sur un GPU intégré, en qualité Basse et en OpenGL (voir « Sur un petit ordinateur »).
 - Découper `fisher.gd` (locomotion, gestes, inspection) ; les pièces du corps sont déjà dans `fisher_body.gd`.
 - Transformer les scénarios `--auto` en tests de non-régression.
 - Exposer les réglages avec `@export` ; niveaux de détail et options graphiques.

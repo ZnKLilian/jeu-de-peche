@@ -16,6 +16,8 @@ var _flashes: CheckButton
 var _moment: HSlider
 var _hints: CheckButton
 var _mod_menu: CheckButton
+var _quality: HSlider
+var _fps: CheckButton
 var _save_status: Label
 
 
@@ -61,6 +63,16 @@ func _ready() -> void:
 	_fullscreen = _check(display, "Plein écran", "")
 	_fullscreen.toggled.connect(func(on: bool) -> void:
 		GameOptions.fullscreen = on
+		_commit())
+	display.add_child(UITheme.divider())
+	_quality = _slider(display, "Qualité graphique", 0.0, 3.0, 1.0, func(v: float) -> String:
+		var i: int = roundi(v)
+		return GameOptions.QUALITY_NAMES[i] if i > 0 \
+			else "Auto (%s)" % GameOptions.QUALITY_NAMES[GameOptions.detected_level()].to_lower())
+	_quality.tooltip_text = "Basse : pour les petits ordinateurs (moins d'herbe, ni ombres ni occlusion, image moins fine).\n" \
+		+ "Moyenne : herbe allégée, ombres simples. Haute : tout. Auto choisit selon la carte graphique."
+	_quality.value_changed.connect(func(v: float) -> void:
+		GameOptions.quality = roundi(v)
 		_commit())
 	display.add_child(UITheme.divider())
 	_first_person = _check(display, "Vue à la 1re personne", "Par défaut ; la touche V bascule en jeu")
@@ -139,7 +151,12 @@ func _ready() -> void:
 	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	save.add_child(_save_status)
 
-	var cheat := _section(right, "Triche")
+	var cheat := _section(right, "Essais")
+	_fps = _check(cheat, "Compteur d'images", "En bas à gauche : images par seconde, qualité, rendu")
+	_fps.toggled.connect(func(on: bool) -> void:
+		GameOptions.show_fps = on
+		_commit())
+	cheat.add_child(UITheme.divider())
 	_mod_menu = _check(cheat, "Mod menu", "Touche F8 en jeu : or, améliorations, poissons, manches")
 	_mod_menu.toggled.connect(func(on: bool) -> void:
 		GameOptions.mod_menu = on
@@ -183,6 +200,8 @@ func refresh() -> void:
 	_flashes.set_pressed_no_signal(GameOptions.reduce_flashes)
 	_hints.set_pressed_no_signal(GameOptions.show_hints)
 	_mod_menu.set_pressed_no_signal(GameOptions.mod_menu)
+	_fps.set_pressed_no_signal(GameOptions.show_fps)
+	_set_slider(_quality, float(GameOptions.quality))
 	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
 	_set_slider(_fov, GameOptions.fov)
 	_set_slider(_moment, float(GameOptions.day_mode))

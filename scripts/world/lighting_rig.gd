@@ -75,6 +75,18 @@ func _ready() -> void:
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = env
 	add_child(world_environment)
+	_apply_quality()
+	EventBus.graphics_changed.connect(_apply_quality)
+
+
+## Qualité basse : ni ombres ni SSAO ; moyenne : ombres plus proches en un seul plan, sans SSAO.
+func _apply_quality() -> void:
+	var lvl: int = GameOptions.level()
+	sun.shadow_enabled = lvl > GameOptions.LOW
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if lvl == GameOptions.HIGH \
+		else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 140.0 if lvl == GameOptions.HIGH else 60.0
+	world_environment.environment.ssao_enabled = lvl == GameOptions.HIGH
 
 
 ## Lumière du moment, calculée par `DayCycle.state_at`.

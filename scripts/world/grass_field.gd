@@ -17,6 +17,9 @@ var _near: MultiMesh
 var _far: MultiMesh
 var _chunks: Array[MultiMeshInstance3D] = []
 var _center := Vector2i(1 << 20, 0)
+## Rayon (en carrés) de l'herbe visible et des carrés denses, selon la qualité graphique.
+var _radius: int = RADIUS
+var _near_radius: int = 3
 
 
 func setup(rng: RandomNumberGenerator, height_map: Texture2D, tint_map: Texture2D, map_span: float,
@@ -38,6 +41,20 @@ func setup(rng: RandomNumberGenerator, height_map: Texture2D, tint_map: Texture2
 			Vector3(CHUNK + 1.6, 34.0, CHUNK + 1.6))
 		add_child(mmi)
 		_chunks.append(mmi)
+	_apply_quality()
+	EventBus.graphics_changed.connect(_apply_quality)
+
+
+## Basse : herbe clairsemée et proche ; moyenne : un peu moins dense et moins loin ; haute : tout.
+func _apply_quality() -> void:
+	var lvl: int = GameOptions.level()
+	var share: float = {GameOptions.LOW: 0.3, GameOptions.MEDIUM: 0.6, GameOptions.HIGH: 1.0}[lvl]
+	_radius = {GameOptions.LOW: 3, GameOptions.MEDIUM: 5, GameOptions.HIGH: RADIUS}[lvl]
+	_near_radius = {GameOptions.LOW: 1, GameOptions.MEDIUM: 2, GameOptions.HIGH: 3}[lvl]
+	# Les touffes sont mélangées : n'afficher que les premières éclaircit l'herbe partout pareil.
+	for mm: MultiMesh in [_near, _far]:
+		mm.visible_instance_count = maxi(int(mm.instance_count * share), 1)
+	_center = Vector2i(1 << 20, 0)  # replace les carrés à la prochaine image
 
 
 func _process(_delta: float) -> void:
@@ -58,8 +75,8 @@ func _process(_delta: float) -> void:
 			# Un quart de tour différent par carré : le motif ne se répète pas.
 			var turn: int = posmod(hash(cell), 4)
 			mmi.transform = Transform3D(Basis(Vector3.UP, turn * PI * 0.5), Vector3(cell.x * CHUNK, 0.0, cell.y * CHUNK))
-			mmi.multimesh = _near if maxi(absi(dx), absi(dz)) <= 3 else _far
-			mmi.visible = dx * dx + dz * dz <= (RADIUS + 1) * (RADIUS + 1)
+			mmi.multimesh = _near if maxi(absi(dx), absi(dz)) <= _near_radius else _far
+			mmi.visible = dx * dx + dz * dz <= (_radius + 1) * (_radius + 1)
 			i += 1
 
 

@@ -17,6 +17,8 @@ signal collection_rank_up(fish: FishData, rank: int)
 signal fish_caught(fish: FishData, value: BigNumber, perfect: bool)
 ## Une run commence (or et améliorations remis à zéro).
 signal run_started
+## Qualité graphique changée (GameOptions.level()) : éclairage et herbe s'adaptent.
+signal graphics_changed
 ## Une manche commence (numéro 1, 2…).
 signal round_started(round: int)
 ## Le nombre de lancers restants a changé.

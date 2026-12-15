@@ -80,6 +80,9 @@ var _aquapedia: AquapediaPanel
 var _travel: TravelPanel
 var _run_panel: RunPanel
 var _mod: ModMenuPanel
+## Compteur d'images (option Essais → Compteur d'images).
+var _fps_label: Label
+var _fps_wait: float = 0.0
 ## Temps (s) écoulé depuis que la manche n'a plus de lancer et que la ligne est rentrée.
 var _spent_for: float = 0.0
 var _dash: DashFX
@@ -168,6 +171,13 @@ func _build_ui() -> void:
 	layer.add_child(_mod)
 	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
 	layer.add_child(_hint)
+	_fps_label = UITheme.make_label("", 15, 0.85, &"bold")
+	_fps_label.add_theme_color_override("font_outline_color", UITheme.paper())
+	_fps_label.add_theme_constant_override("outline_size", 6)
+	_fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_fps_label.position += Vector2(14.0, -34.0)
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_fps_label)
 	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
 	_pause.resume_requested.connect(_resume)
 	_pause.main_menu_requested.connect(_return_to_menu)
@@ -183,6 +193,7 @@ func _build_ui() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_fps(delta)
 	fisher.fidgets_enabled = state == State.EXPLORING and not _player.first_person
 	zone.stand.watch_target = fisher.global_position if state == State.EXPLORING else Vector3.INF
 	match state:
@@ -704,6 +715,19 @@ func _new_run() -> void:
 	RunState.start_run()
 	SaveManager.save_game()
 	_on_overlay_closed()
+
+
+## Images par seconde, qualité utilisée et rendu, deux fois par seconde.
+func _update_fps(delta: float) -> void:
+	_fps_label.visible = GameOptions.show_fps
+	if not GameOptions.show_fps:
+		return
+	_fps_wait -= delta / maxf(Engine.time_scale, 0.01)
+	if _fps_wait > 0.0:
+		return
+	_fps_wait = 0.5
+	_fps_label.text = "%d images/s  ·  qualité %s  ·  %s" % [roundi(Engine.get_frames_per_second()),
+		GameOptions.QUALITY_NAMES[GameOptions.level()].to_lower(), RenderingServer.get_current_rendering_driver_name()]
 
 
 # --- Mod menu (option « Mod menu », touche F8) ------------------------------------------
