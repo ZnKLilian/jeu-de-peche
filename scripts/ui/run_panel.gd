@@ -49,7 +49,8 @@ func show_round(report: Dictionary) -> void:
 	_box.add_child(lines)
 	var bonus: BigNumber = report["bonus"]
 	var gold_before: BigNumber = report["gold_before"]
-	lines.add_child(_line(&"coin", "Or pêché", gold_before.minus(bonus).format(), UITheme.ink()))
+	# Or en poche avant le bonus : ce qui a été pêché, plus le reste de la manche d'avant, moins les achats.
+	lines.add_child(_line(&"coin", "En poche", gold_before.minus(bonus).format(), UITheme.ink()))
 	if int(report["casts_left"]) > 0:
 		lines.add_child(_line(&"rod", "Lancers non utilisés (%d)" % int(report["casts_left"]), "+%s" % bonus.format(),
 			UITheme.leaf().darkened(0.2)))

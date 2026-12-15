@@ -35,7 +35,8 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 - **Sauvegarde** : le début de la manche en cours (or, améliorations, compteurs). Quitter puis Continuer reprend au début de cette manche ; entre deux manches, à la suivante. Une run finie n'est pas gardée. Le menu affiche « Manche 1-B en cours ».
 - La boutique des améliorations (Tab, ou E au comptoir) reste ouverte pendant la manche, en attendant le marchand entre les manches (étape 3).
 
-**Pas encore essayé dans Godot** : toute la run et le mod menu (leurs tests sont écrits mais n'ont pas été lancés), ni le nettoyage qui les a précédés.
+**Vu dans Godot (4.7.2)**, pendant les captures de la qualité graphique : une run démarre, la barre de manche s'affiche (« Manche 1-A · 0 / 60 · 10 lancers »), on s'installe au ponton, sans erreur de script dans la console.
+**Relu sans être lancé** : la fin de manche, les bilans, la reprise de sauvegarde, le mod menu et leurs tests (écrits, jamais lancés).
 
 ### Mod menu (triche)
 

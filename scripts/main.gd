@@ -404,6 +404,7 @@ func _begin_exploring() -> void:
 
 func _pause_game() -> void:
 	state = State.PAUSED
+	EconomyManager.playing = false  # ni temps de jeu ni durée de la run pendant la pause
 	_econ.set_shop_open(false)
 	_player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -417,6 +418,7 @@ func _resume() -> void:
 		return
 	_pause.close()
 	state = State.EXPLORING
+	EconomyManager.playing = true
 	_player.active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -757,7 +759,7 @@ func _on_mod_request(action: StringName, value: Variant) -> void:
 		&"win_round":
 			if RunState.active and RunState.round_open:
 				if not GameState.gold.ge(RunState.quota):
-					GameState.gold = RunState.quota
+					GameState.gold = RunState.quota.copy()
 				_end_round()
 		&"lose_round":
 			if RunState.active and RunState.round_open:

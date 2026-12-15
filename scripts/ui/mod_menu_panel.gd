@@ -86,7 +86,7 @@ func _build_gold(col: VBoxContainer) -> void:
 	row = _row(gold)
 	_small(row, "Juste le quota", func() -> void:
 		if RunState.active and GameState.gold.compare(RunState.quota) < 0:
-			GameState.gold = RunState.quota
+			GameState.gold = RunState.quota.copy()
 			EventBus.gold_changed.emit(GameState.gold)
 		_kept("Or au niveau du quota"))
 	_small(row, "Vider", func() -> void:
