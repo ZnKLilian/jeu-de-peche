@@ -125,12 +125,13 @@ static func _apply_quality() -> void:
 		return
 	var lvl: int = level()
 	var vp: Viewport = tree.root
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if lvl == LOW or is_compatibility() \
-		else Viewport.SCALING_3D_MODE_FSR
+	# FSR seulement en moyenne (image réduite à 80 %) : à 100 % il n'apporterait qu'un filtre de netteté.
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if lvl == MEDIUM and not is_compatibility() \
+		else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = {LOW: 0.6, MEDIUM: 0.8, HIGH: 1.0}[lvl]
 	vp.msaa_3d = Viewport.MSAA_4X if lvl == HIGH else Viewport.MSAA_DISABLED
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if lvl == HIGH else RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if lvl == HIGH else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	if lvl != _applied_level:
 		_applied_level = lvl
 		var bus: Node = tree.root.get_node_or_null(^"EventBus")

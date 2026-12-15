@@ -65,12 +65,13 @@ func _ready() -> void:
 		GameOptions.fullscreen = on
 		_commit())
 	display.add_child(UITheme.divider())
-	_quality = _slider(display, "Qualité graphique", 0.0, 3.0, 1.0, func(v: float) -> String:
+	var quality_text := func(v: float) -> String:
 		var i: int = roundi(v)
 		return GameOptions.QUALITY_NAMES[i] if i > 0 \
-			else "Auto (%s)" % GameOptions.QUALITY_NAMES[GameOptions.detected_level()].to_lower())
+			else "Auto · %s" % GameOptions.QUALITY_NAMES[GameOptions.detected_level()].to_lower()
+	_quality = _slider(display, "Qualité graphique", 0.0, 3.0, 1.0, quality_text, 150.0)
 	_quality.tooltip_text = "Basse : pour les petits ordinateurs (moins d'herbe, ni ombres ni occlusion, image moins fine).\n" \
-		+ "Moyenne : herbe allégée, ombres simples. Haute : tout. Auto choisit selon la carte graphique."
+		+ "Moyenne : herbe allégée, ombres moins douces, sans occlusion. Haute : tout. Auto choisit selon la carte graphique."
 	_quality.value_changed.connect(func(v: float) -> void:
 		GameOptions.quality = roundi(v)
 		_commit())
@@ -88,7 +89,7 @@ func _ready() -> void:
 		_commit())
 	display.add_child(UITheme.divider())
 	_moment = _slider(display, "Moment de la journée", 0.0, 4.0, 1.0,
-		func(v: float) -> String: return DayCycle.MODE_NAMES[roundi(v)])
+		func(v: float) -> String: return DayCycle.MODE_NAMES[roundi(v)], 64.0)
 	_moment.tooltip_text = "Cycle : le jour et la nuit se suivent, en un quart d'heure environ. Aucun effet sur la pêche."
 	_moment.value_changed.connect(func(v: float) -> void:
 		GameOptions.day_mode = roundi(v)
@@ -210,7 +211,9 @@ func refresh() -> void:
 
 
 ## Curseur avec son nom à gauche et sa valeur à droite (`format` : nombre vers texte).
-func _slider(parent: Control, text: String, from: float, to: float, step: float, format: Callable) -> HSlider:
+## `value_width` : largeur fixe du texte de la valeur, pour que le panneau ne change pas de taille.
+func _slider(parent: Control, text: String, from: float, to: float, step: float, format: Callable,
+		value_width: float = 52.0) -> HSlider:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	parent.add_child(row)
@@ -227,7 +230,7 @@ func _slider(parent: Control, text: String, from: float, to: float, step: float,
 	slider.accessibility_name = text
 	row.add_child(slider)
 	var value := UITheme.make_label("", 18, 0.6, &"bold")
-	value.custom_minimum_size = Vector2(52.0, 0.0)
+	value.custom_minimum_size = Vector2(value_width, 0.0)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
 	slider.value_changed.connect(func(v: float) -> void: value.text = format.call(v))

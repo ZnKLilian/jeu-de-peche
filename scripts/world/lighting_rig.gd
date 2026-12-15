@@ -79,13 +79,12 @@ func _ready() -> void:
 	EventBus.graphics_changed.connect(_apply_quality)
 
 
-## Qualité basse : ni ombres ni SSAO ; moyenne : ombres plus proches en un seul plan, sans SSAO.
+## Qualité basse : ni ombres ni SSAO ; moyenne : mêmes ombres (filtre moins doux, réglé dans GameOptions), sans SSAO.
+## Ne pas passer le soleil en ombre orthogonale : avec nos réglages de biais, les objets proches
+## s'ombrent eux-mêmes (pêcheur, barque, comptoir tout noirs et tachetés).
 func _apply_quality() -> void:
 	var lvl: int = GameOptions.level()
 	sun.shadow_enabled = lvl > GameOptions.LOW
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if lvl == GameOptions.HIGH \
-		else DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 140.0 if lvl == GameOptions.HIGH else 60.0
 	world_environment.environment.ssao_enabled = lvl == GameOptions.HIGH
 
 

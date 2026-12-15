@@ -185,7 +185,7 @@ Pour essayer le jeu sur une machine faible (puce graphique intégrée, vieux por
 |---|---|---|---|
 | Résolution 3D | 60 % | 80 % (FSR) | 100 % |
 | Anticrénelage (MSAA) | non | non | 4× |
-| Ombres du soleil | non | proches, un seul plan | deux plans, 140 m |
+| Ombres du soleil | non | comme en haute, bords moins doux | deux plans, 140 m |
 | Occlusion ambiante (SSAO) | non | non | oui |
 | Herbe | 30 %, 3 carrés autour | 60 %, 5 carrés | tout, 6 carrés |
 
