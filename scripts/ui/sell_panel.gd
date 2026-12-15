@@ -200,6 +200,10 @@ func _rebuild() -> void:
 	_empty.visible = creel.is_empty()
 	for f: Dictionary in creel:
 		_grid.add_child(_tile(f))
+	# Places encore libres (première page seulement) : on voit d'un coup d'œil ce que la bourriche peut contenir.
+	if not creel.is_empty():
+		for i in range(creel.size(), mini(EconomyManager.creel_capacity(), COLUMNS * 3)):
+			_grid.add_child(_free_slot())
 	var total: BigNumber = EconomyManager.total_value(creel)
 	_total.text = total.format()
 	_sell_all.disabled = total.is_zero()
@@ -253,7 +257,7 @@ func _tile(f: Dictionary) -> Control:
 	icon.muts = f.get("mut", [])
 	icon.custom_minimum_size = Vector2(0.0, 74.0)
 	well.add_child(icon)
-	# L'étoile, posée dans le coin du portrait.
+	# L'étoile, au bout de la ligne du nom : le portrait reste dégagé.
 	var star := Button.new()
 	star.toggle_mode = true
 	star.button_pressed = f["fav"]
@@ -261,8 +265,7 @@ func _tile(f: Dictionary) -> Control:
 	star.flat = true
 	star.tooltip_text = "Garder ce poisson (il ne sera pas vendu)"
 	star.custom_minimum_size = Vector2(34.0, 34.0)
-	star.size_flags_horizontal = Control.SIZE_SHRINK_END
-	star.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	star.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var star_icon := UIIcon.make(&"star" if f["fav"] else &"star_outline", 24, UITheme.gold() if f["fav"] else UITheme.ink(0.35))
 	star_icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	star.add_child(star_icon)
@@ -270,7 +273,6 @@ func _tile(f: Dictionary) -> Control:
 		EconomyManager.set_favorite(int(f["uid"]), on)
 		AudioManager.play(&"clic", -6.0, 0.05, 1.2 if on else 0.9)
 		_rebuild())
-	well.add_child(star)
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 6)
 	box.add_child(name_row)
@@ -279,6 +281,7 @@ func _tile(f: Dictionary) -> Control:
 	name_l.clip_text = true
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(name_l)
+	name_row.add_child(star)
 	var meta := HBoxContainer.new()
 	meta.add_theme_constant_override("separation", 6)
 	box.add_child(meta)
@@ -295,6 +298,19 @@ func _tile(f: Dictionary) -> Control:
 	value_l.add_theme_color_override("font_color", UITheme.gold_ink())
 	meta.add_child(value_l)
 	return card
+
+
+func _free_slot() -> Control:
+	var slot := PanelContainer.new()
+	var sb := UITheme.box(Color(UITheme.paper2(), 0.5), 16, 0.0, 10.0)
+	sb.set_border_width_all(2)
+	sb.border_color = UITheme.ink(0.07)
+	slot.add_theme_stylebox_override("panel", sb)
+	slot.custom_minimum_size = Vector2(236.0, 166.0)
+	var c := CenterContainer.new()
+	slot.add_child(c)
+	c.add_child(UIIcon.make(&"fish", 34, UITheme.ink(0.1)))
+	return slot
 
 
 func _chip_button(icon: UIIcon, text: String, value: BigNumber, entries: Array[Dictionary]) -> Button:

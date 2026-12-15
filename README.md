@@ -35,6 +35,7 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 - Écriture sûre : fichier temporaire relu, puis l'ancienne sauvegarde passe en copie de secours (`.bak`), utilisée si le fichier principal est abîmé.
 - Fichier versionné (prêt pour les migrations). Une horloge reculée est détectée et n'apporte rien.
 - **Options > Sauvegarde** : exporter (copie un texte dans le presse-papiers) ou importer (le colle).
+- **Options > Affichage** : champ de vision de 40 à 80° (balade, en 3e et en 1re personne ; la pêche garde son cadrage) et réduction des flashs (aucun clignotement, halos et fondus adoucis).
 - Emplacement : `%APPDATA%\Godot\app_userdata\<nom du projet>\sauvegarde.json`.
 
 ## Boucle de pêche (étape 4)
@@ -93,6 +94,7 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 | F | inspecter la canne |
 | Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
 | Échap | pause (en balade) ou se relever (en pêche) |
+| H | masquer ou réafficher le rappel des touches (choix retenu) |
 | F1 (au menu, débogage) | changer de point de vue |
 
 ### Tests de l'économie et de la sauvegarde
@@ -148,8 +150,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 - Exclure `captures/` de l'export.
 
 **Gameplay / confort**
-- Infobulle pour la touche F la première fois ; bandeau d'aide masquable.
-- Options : sensibilité souris, inversion Y, champ de vision, touches réassignables, mode daltonien.
+- Options : touches réassignables, mode daltonien.
 - Support manette et vibrations ; repères visuels pour jouer sans le son.
 - Ambiance sonore (oiseaux, vent, clapotis) et sons de pas synchronisés aux appuis.
 

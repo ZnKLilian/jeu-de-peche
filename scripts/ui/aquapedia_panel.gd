@@ -195,7 +195,6 @@ func _card(f: FishData) -> Control:
 	badges.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badges.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	well.add_child(badges)
-	badges.add_child(UITheme.icon_pill(StringName("r_" + String(f.rarity)), Rarities.display_name(f.rarity), rcol, Color.WHITE, 13))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	badges.add_child(spacer)
@@ -205,7 +204,16 @@ func _card(f: FishData) -> Control:
 		badges.add_child(medal)
 	if not unlocked:
 		badges.add_child(UIIcon.make(&"lock", 24, UITheme.ink(0.45)))
-	box.add_child(UITheme.make_label(f.display_name if known else "???", 22, 1.0 if known else 0.45, &"black"))
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	box.add_child(name_row)
+	var name_l := UITheme.make_label(f.display_name if known else "???", 22, 1.0 if known else 0.45, &"black")
+	name_l.clip_text = true
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(name_l)
+	var tag := UITheme.icon_pill(StringName("r_" + String(f.rarity)), Rarities.display_name(f.rarity), rcol, Color.WHITE, 13)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(tag)
 	if not unlocked:
 		var need: int = int(CatchTable.UNLOCK.get(f.rarity, 0))
 		var l := UITheme.make_label("Rang verrouillé : se débloque au %s prestige" % ("1er" if need == 1 else "%de" % need), 15, 0.55, &"bold")

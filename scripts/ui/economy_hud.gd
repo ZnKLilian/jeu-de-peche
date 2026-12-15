@@ -115,7 +115,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if _creel_full.visible:
-		_creel_full.modulate.a = 0.7 + 0.3 * sin(_time * 5.0)
+		_creel_full.modulate.a = 1.0 if GameOptions.reduce_flashes else 0.85 + 0.15 * sin(_time * 3.0)
 
 
 # --- API ---------------------------------------------------------------------------
@@ -297,7 +297,8 @@ func _refresh_shop() -> void:
 		var cost: BigNumber = EconomyManager.purchase_cost(u.id, _buy_mode)
 		b.set_label(cost.format() if not maxed else "Max")
 		b.disabled = not EconomyManager.can_buy(u.id, _buy_mode)
-		(row["count"] as Label).text = "×%d" % n if not maxed else ""
+		(row["count"] as Label).text = "×%d" % n
+		(row["count"] as Label).visible = n > 1 and not maxed  # « ×1 » n'apprend rien
 		var missing: Label = row["missing"]
 		missing.visible = b.disabled and not maxed
 		missing.text = "Il manque %s" % cost.minus(GameState.gold).format()
@@ -372,13 +373,15 @@ func _next_toast() -> void:
 	_toast.add_theme_stylebox_override("panel", sb)
 	_toast.reset_size()
 	var view: Vector2 = get_viewport_rect().size
-	_toast.position = Vector2((view.x - _toast.size.x) * 0.5, 8.0)
+	# En pêche, l'annonce passe sous la pastille de combo au lieu de la recouvrir.
+	var top: float = 88.0 if _mode == "fishing" else 22.0
+	_toast.position = Vector2((view.x - _toast.size.x) * 0.5, top - 14.0)
 	_toast.pivot_offset = _toast.size * 0.5
 	_toast.scale = Vector2(0.85, 0.85)
 	var tw := create_tween()
 	tw.tween_property(_toast, "modulate:a", 1.0, 0.15)
 	tw.parallel().tween_property(_toast, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(_toast, "position:y", 22.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_toast, "position:y", top, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(2.0 if _toast_queue.size() < 3 else 0.9)
 	tw.tween_property(_toast, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(_next_toast)
@@ -664,10 +667,10 @@ func _shop_row(u: UpgradeData) -> Control:
 	mile_box.add_theme_constant_override("separation", 6)
 	text.add_child(mile_box)
 	mile_box.add_child(UIIcon.make(&"star", 12, UITheme.gold()))
-	var mile := UITheme.make_label("", 12, 0.5, &"bold")
+	var mile := UITheme.make_label("", 13, 0.6, &"bold")
 	mile_box.add_child(mile)
 	var mile_bar := FillBar.new()
-	mile_bar.custom_minimum_size = Vector2(60.0, 5.0)
+	mile_bar.custom_minimum_size = Vector2(44.0, 5.0)
 	mile_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mile_bar.color = UITheme.gold()
 	mile_bar.back = UITheme.paper3()
@@ -676,7 +679,7 @@ func _shop_row(u: UpgradeData) -> Control:
 	buy_col.add_theme_constant_override("separation", 2)
 	buy_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(buy_col)
-	var count := UITheme.eyebrow("", UITheme.ink(0.45), 11)
+	var count := UITheme.eyebrow("", UITheme.ink(0.5), 13)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buy_col.add_child(count)
 	var buy := UITheme.icon_button(&"coin", "", 130.0, &"Primary", 20, 19)
@@ -684,7 +687,7 @@ func _shop_row(u: UpgradeData) -> Control:
 	buy.custom_minimum_size = Vector2(130.0, 52.0)
 	buy.pressed.connect(func() -> void: EconomyManager.buy(u.id, _buy_mode))
 	buy_col.add_child(buy)
-	var missing := UITheme.make_label("", 11, 0.5, &"bold")
+	var missing := UITheme.make_label("", 13, 0.6, &"bold")
 	missing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buy_col.add_child(missing)
 	_shop_rows[u.id] = {"card": card, "tile": tile, "button": buy, "level": level, "now": now, "arrow": arrow,
@@ -706,7 +709,7 @@ func _build_pity() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	_pity.add_child(box)
-	box.add_child(UITheme.eyebrow("Garanti au plus tard", UITheme.ink(0.5), 11))
+	box.add_child(UITheme.eyebrow("Garanti au plus tard", UITheme.ink(0.6), 12))
 	for r: StringName in [&"legendaire", &"mythique", &"ancestral"]:
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)

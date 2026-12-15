@@ -166,10 +166,11 @@ func _build_stall() -> void:
 	# Nom du comptoir peint sur l'enseigne.
 	var label := Label3D.new()
 	label.text = display_name
-	label.font = UITheme.get_theme().default_font
+	label.font = UITheme.font(&"black")
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	label.font_size = 64
-	label.pixel_size = 0.0024
-	label.modulate = _pal.text
+	label.pixel_size = 0.0027
+	label.modulate = _pal.panel
 	label.outline_size = 0
 	label.position = Vector3(0.0, 2.72, -0.74)
 	label.rotation.y = PI

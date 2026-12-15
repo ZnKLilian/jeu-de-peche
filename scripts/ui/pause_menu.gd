@@ -39,6 +39,7 @@ func _ready() -> void:
 	tsb.border_color = UITheme.teal().darkened(0.25)
 	tile.add_theme_stylebox_override("panel", tsb)
 	tile.custom_minimum_size = Vector2(60.0, 60.0)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var tc := CenterContainer.new()
 	tile.add_child(tc)
 	tc.add_child(UIIcon.make(&"pause", 28, Color.WHITE))

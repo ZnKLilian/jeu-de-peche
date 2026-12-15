@@ -9,6 +9,9 @@ var _fullscreen: CheckButton
 var _first_person: CheckButton
 var _invert: CheckButton
 var _sensitivity: HSlider
+var _fov: HSlider
+var _flashes: CheckButton
+var _hints: CheckButton
 var _save_status: Label
 
 
@@ -27,6 +30,7 @@ func _ready() -> void:
 	tsb.border_color = UITheme.ink()
 	tile.add_theme_stylebox_override("panel", tsb)
 	tile.custom_minimum_size = Vector2(60.0, 60.0)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var tc := CenterContainer.new()
 	tile.add_child(tc)
 	tc.add_child(UIIcon.make(&"gear", 30, Color.WHITE))
@@ -53,6 +57,18 @@ func _ready() -> void:
 	_first_person.toggled.connect(func(on: bool) -> void:
 		GameOptions.first_person = on
 		_commit())
+	display.add_child(UITheme.divider())
+	_fov = _slider(display, "Champ de vision", GameOptions.FOV_MIN, GameOptions.FOV_MAX, 1.0,
+		func(v: float) -> String: return "%d°" % roundi(v))
+	_fov.tooltip_text = "Pendant la balade. La vue de pêche garde son cadrage."
+	_fov.value_changed.connect(func(v: float) -> void:
+		GameOptions.fov = v
+		_commit())
+	display.add_child(UITheme.divider())
+	_flashes = _check(display, "Réduire les flashs", "Pas de clignotement, halos et fondus plus doux")
+	_flashes.toggled.connect(func(on: bool) -> void:
+		GameOptions.reduce_flashes = on
+		_commit())
 
 	var controls := _section(box, "Contrôles")
 	_invert = _check(controls, "Inverser l'axe vertical", "Souris : haut et bas inversés")
@@ -60,40 +76,29 @@ func _ready() -> void:
 		GameOptions.invert_y = on
 		_commit())
 	controls.add_child(UITheme.divider())
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	controls.add_child(row)
-	row.add_child(UITheme.make_label("Sensibilité de la souris", 21, 1.0, &"bold"))
-	_sensitivity = HSlider.new()
-	_sensitivity.min_value = 0.3
-	_sensitivity.max_value = 2.5
-	_sensitivity.step = 0.05
-	_sensitivity.custom_minimum_size = Vector2(200.0, 32.0)
-	_sensitivity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sensitivity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(_sensitivity)
-	var sens_value := UITheme.make_label("", 18, 0.6, &"bold")
-	sens_value.custom_minimum_size = Vector2(52.0, 0.0)
-	sens_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(sens_value)
+	_sensitivity = _slider(controls, "Sensibilité de la souris", 0.3, 2.5, 0.05,
+		func(v: float) -> String: return "×%s" % FishingHUD.fr(v, 2))
 	_sensitivity.value_changed.connect(func(v: float) -> void:
-		sens_value.text = "×%s" % FishingHUD.fr(v, 2)
 		GameOptions.mouse_sensitivity = v
 		_commit())
-	_sensitivity.set_meta(&"value_label", sens_value)
+	controls.add_child(UITheme.divider())
+	_hints = _check(controls, "Rappel des touches", "En bas de l'écran ; la touche %s bascule en jeu" % InputSetup.key_label(KEY_H))
+	_hints.toggled.connect(func(on: bool) -> void:
+		GameOptions.show_hints = on
+		_commit())
 
 	# Sauvegarde : export et import par copier-coller.
 	var save := _section(box, "Sauvegarde")
 	var save_row := HBoxContainer.new()
 	save_row.add_theme_constant_override("separation", 12)
 	save.add_child(save_row)
-	var export_b := UITheme.icon_button(&"copy", "Exporter", 0.0, &"Secondary", 20, 19)
+	var export_b := UITheme.icon_button(&"copy", "Exporter", 0.0, &"Light", 20, 19)
 	export_b.custom_minimum_size.y = 54.0
 	export_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	export_b.tooltip_text = "Copie la sauvegarde dans le presse-papiers"
 	export_b.pressed.connect(_export_save)
 	save_row.add_child(export_b)
-	var import_b := UITheme.icon_button(&"paste", "Importer", 0.0, &"Secondary", 20, 19)
+	var import_b := UITheme.icon_button(&"paste", "Importer", 0.0, &"Light", 20, 19)
 	import_b.custom_minimum_size.y = 54.0
 	import_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	import_b.tooltip_text = "Colle une sauvegarde depuis le presse-papiers"
@@ -127,8 +132,42 @@ func refresh() -> void:
 	_fullscreen.set_pressed_no_signal(GameOptions.fullscreen)
 	_first_person.set_pressed_no_signal(GameOptions.first_person)
 	_invert.set_pressed_no_signal(GameOptions.invert_y)
-	_sensitivity.set_value_no_signal(GameOptions.mouse_sensitivity)
-	(_sensitivity.get_meta(&"value_label") as Label).text = "×%s" % FishingHUD.fr(GameOptions.mouse_sensitivity, 2)
+	_flashes.set_pressed_no_signal(GameOptions.reduce_flashes)
+	_hints.set_pressed_no_signal(GameOptions.show_hints)
+	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
+	_set_slider(_fov, GameOptions.fov)
+
+
+## Curseur avec son nom à gauche et sa valeur à droite (`format` : nombre vers texte).
+func _slider(parent: Control, text: String, from: float, to: float, step: float, format: Callable) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	parent.add_child(row)
+	var name_l := UITheme.make_label(text, 21, 1.0, &"bold")
+	name_l.custom_minimum_size = Vector2(232.0, 0.0)  # les curseurs s'alignent entre eux
+	row.add_child(name_l)
+	var slider := HSlider.new()
+	slider.min_value = from
+	slider.max_value = to
+	slider.step = step
+	slider.custom_minimum_size = Vector2(200.0, 32.0)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.accessibility_name = text
+	row.add_child(slider)
+	var value := UITheme.make_label("", 18, 0.6, &"bold")
+	value.custom_minimum_size = Vector2(52.0, 0.0)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(value)
+	slider.value_changed.connect(func(v: float) -> void: value.text = format.call(v))
+	slider.set_meta(&"value_label", value)
+	slider.set_meta(&"format", format)
+	return slider
+
+
+func _set_slider(slider: HSlider, v: float) -> void:
+	slider.set_value_no_signal(v)
+	(slider.get_meta(&"value_label") as Label).text = (slider.get_meta(&"format") as Callable).call(v)
 
 
 func _check(parent: Control, text: String, sub: String) -> CheckButton:

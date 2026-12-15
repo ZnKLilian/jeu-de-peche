@@ -26,6 +26,7 @@ func _ready() -> void:
 	grad.set_color(0, Color(UITheme.paper(), 0.92))
 	grad.set_color(1, Color(UITheme.paper(), 0.0))
 	grad.add_point(0.45, Color(UITheme.paper(), 0.7))
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC  # pas de cassure visible au milieu du voile
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.width = 256
@@ -215,6 +216,7 @@ func _build_confirm() -> void:
 	var tile := PanelContainer.new()
 	tile.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.coral(), 0.16), 16, 0.0, 0.0))
 	tile.custom_minimum_size = Vector2(60.0, 60.0)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var tc := CenterContainer.new()
 	tile.add_child(tc)
 	tc.add_child(UIIcon.make(&"plus", 30, UITheme.coral()))

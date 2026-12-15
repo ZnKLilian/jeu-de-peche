@@ -26,7 +26,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player_controller
 const ENTER_DURATION: float = 2.3
 const SIT_DURATION: float = 1.35
 const STAND_DURATION: float = 1.6
-const FISHING_HINT := "Clic / Espace : lancer (maintenir), ferrer, tendre la ligne    Tab : améliorations    C : Aquapédia    %s / Échap : se lever"
+const FISHING_HINT := "Clic / Espace : lancer (maintenir), ferrer, tendre la ligne    %s / Échap : se lever    %s : masquer"
 
 @onready var zone: PondZone = $PondZone
 @onready var fisher: Fisher = $Fisher
@@ -154,7 +154,15 @@ func _process(delta: float) -> void:
 			_track_bobber()
 		State.STANDING:
 			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
+	_update_fov(delta)
 	_run_debug(delta)
+
+
+## Le champ de vision choisi vaut pendant la balade ; menu et pêche gardent le cadrage pour lequel ils sont composés.
+func _update_fov(delta: float) -> void:
+	var walking: bool = state in [State.ENTERING, State.EXPLORING, State.SELLING, State.STANDING, State.PAUSED]
+	var wanted: float = GameOptions.fov if walking else GameOptions.FOV_DEFAULT
+	camera.fov = wanted if state in [State.MENU, State.PAUSED] else lerpf(camera.fov, wanted, 1.0 - exp(-4.0 * delta))
 
 
 ## Tab ouvre la boutique partout en jeu, avant que l'interface ne l'utilise pour changer de bouton.
@@ -170,6 +178,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _aquapedia.visible:
+		return
+	if state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"toggle_hints"):
+		_toggle_hints()
+		get_viewport().set_input_as_handled()
 		return
 	match state:
 		State.ENTERING:
@@ -302,6 +314,7 @@ func _pause_game() -> void:
 	_player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_hint.hide_hint()
+	_hud.show_prompt("")
 	_pause.open()
 
 
@@ -323,6 +336,7 @@ func _return_to_menu() -> void:
 	SaveManager.enabled = false
 	EconomyManager.playing = false
 	_econ.set_mode("hidden")
+	_fade.color = Color(UITheme.ink() if GameOptions.reduce_flashes else UITheme.paper(), 0.0)
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", 1.0, 0.35)
 	tw.tween_callback(_reset_to_menu)
@@ -413,7 +427,7 @@ func _begin_fishing() -> void:
 	GameState.add_stat("sits")
 	EconomyManager.check_objectives()
 	_hud.show_spot_title(_spot.display_name)
-	_hint.show_custom(FISHING_HINT % InputSetup.key_label(KEY_E), 14.0)
+	_show_fishing_hint()
 
 
 ## Se relever : la ligne revient, la canne se range dans le dos, le pêcheur se lève et se retourne.
@@ -445,6 +459,22 @@ func _stand() -> void:
 		0.0, 1.0, 0.55).set_delay(1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_transition.tween_property(self, "_cam_blend", 1.0, STAND_DURATION - 0.1).set_delay(0.1)
 	_transition.tween_callback(_end_standing).set_delay(STAND_DURATION)
+
+
+func _show_fishing_hint() -> void:
+	_hint.show_custom(FISHING_HINT % [InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_H)], 14.0)
+
+
+## Touche H : masque le rappel des touches (le choix est retenu) ou le montre à nouveau.
+func _toggle_hints() -> void:
+	GameOptions.show_hints = not _hint.visible
+	GameOptions.save_options()
+	if _hint.visible:
+		_hint.hide_hint()
+	elif state == State.FISHING:
+		_show_fishing_hint()
+	else:
+		_hint.show_hint()
 
 
 func _end_standing() -> void:
@@ -547,6 +577,7 @@ func _close_sell() -> void:
 
 ## Aquapédia : en balade, le pêcheur s'arrête ; en pêche, la ligne attend (les clics ne lancent pas).
 func _open_aquapedia() -> void:
+	_hint.hide_hint()
 	_econ.set_shop_open(false)
 	if state == State.EXPLORING:
 		_player.active = false
@@ -732,6 +763,17 @@ func _run_debug(delta: float) -> void:
 				_player.set_first_person(not _player.first_person)
 			"pause":
 				_pause_game()
+			"champ45", "champ65", "champ80":
+				GameOptions.fov = action.right(2).to_float()
+			"sansflash":
+				GameOptions.reduce_flashes = true
+			"aide":
+				var key := InputEventKey.new()
+				key.physical_keycode = KEY_H
+				key.pressed = true
+				Input.parse_input_event(key)
+			"reprendre":
+				_resume()
 			"options":
 				if _menu.visible:
 					_menu._open_options()

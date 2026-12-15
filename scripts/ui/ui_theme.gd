@@ -286,6 +286,9 @@ static func get_theme() -> Theme:
 	_button_styles(t, "Button", paper2(), paper().darkened(0.17), ink())
 	t.set_type_variation("Secondary", "Button")
 	_button_styles(t, "Secondary", paper2(), paper().darkened(0.17), ink())
+	# Même bouton, plus clair : pour ressortir sur une carte, qui a déjà la teinte du bouton secondaire.
+	t.set_type_variation("Light", "Button")
+	_button_styles(t, "Light", paper().lightened(0.5), paper().darkened(0.17), ink())
 	t.set_type_variation("Primary", "Button")
 	_button_styles(t, "Primary", coral(), coral().darkened(0.25), Color.WHITE)
 	t.set_type_variation("Gold", "Button")
@@ -324,7 +327,7 @@ static func get_theme() -> Theme:
 	t.set_color("font_hover_pressed_color", "Segment", ink())
 	t.set_font("font", "Segment", font(&"bold"))
 	t.set_font_size("font_size", "Segment", 18)
-	for v: String in ["Button", "Secondary", "Primary", "Gold"]:
+	for v: String in ["Button", "Secondary", "Light", "Primary", "Gold"]:
 		t.set_font("font", v, font(&"bold"))
 	# Focus clavier : halo eau autour du bouton, distinct d'un état d'erreur.
 	var focus := StyleBoxFlat.new()
@@ -333,7 +336,7 @@ static func get_theme() -> Theme:
 	focus.set_border_width_all(3)
 	focus.border_color = Color(teal(), 0.85)
 	focus.set_expand_margin_all(5.0)
-	for v: String in ["Button", "Secondary", "Primary", "Gold", "Ghost"]:
+	for v: String in ["Button", "Secondary", "Light", "Primary", "Gold", "Ghost"]:
 		t.set_stylebox("focus", v, focus)
 
 	# Interrupteurs (options).

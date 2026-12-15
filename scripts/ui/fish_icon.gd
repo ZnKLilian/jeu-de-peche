@@ -24,10 +24,13 @@ func _draw() -> void:
 	# Le poisson tient dans la boîte, queue à gauche, museau à droite.
 	var tail_w: float = 0.2
 	var aspect: float = clampf(d.height_ratio, 0.14, 0.5)
-	var body_len: float = minf(size.x * (1.0 - tail_w) * 0.98, size.y / aspect * 0.8)
+	# Hauteur totale en parts de H : dos + dorsale au-dessus, queue en dessous. Rien ne dépasse du cadre.
+	var above: float = maxf(0.62, 0.5 + 0.42 * d.dorsal_size)
+	var below: float = 0.62
+	var body_len: float = minf(size.x / (1.0 + tail_w) * 0.96, size.y / (aspect * (above + below)) * 0.98)
 	var H: float = body_len * aspect
 	var x0: float = (size.x - body_len * (1.0 + tail_w)) * 0.5 + body_len * tail_w
-	var cy: float = size.y * 0.52
+	var cy: float = (size.y + (above - below) * H) * 0.5
 	var n: int = 18
 	var top := PackedVector2Array()
 	var bottom := PackedVector2Array()

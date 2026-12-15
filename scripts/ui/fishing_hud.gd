@@ -27,7 +27,8 @@ class GaugeBar:
 					var tx: float = size.x * float(i) / 10.0
 					draw_line(Vector2(tx, h * 0.3), Vector2(tx, h * 0.7), Color(1, 1, 1, 0.35), 2.0)
 			1:
-				var red := Color(pal.accent.darkened(0.1), 0.45 + 0.4 * danger * (0.5 + 0.5 * sin(pulse * 20.0)))
+				var red := Color(pal.accent.darkened(0.1), 0.45 + 0.4 * danger
+					* (0.5 if GameOptions.reduce_flashes else 0.5 + 0.5 * sin(pulse * 20.0)))
 				_round(Rect2(Vector2(size.x * 0.92, 0.0), Vector2(size.x * 0.08, h)), red)
 				var z0: float = clampf(zone_center - zone_width * 0.5, 0.0, 1.0) * size.x
 				var z1: float = clampf(zone_center + zone_width * 0.5, 0.0, 1.0) * size.x
@@ -115,7 +116,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _bang.visible:
 		_bang.position = _bobber_screen + Vector2(-18.0, -105.0)
-		_bang.scale = Vector2.ONE * (1.0 + 0.12 * sin(_time * 18.0))
+		_bang.scale = Vector2.ONE * (1.0 if GameOptions.reduce_flashes else 1.0 + 0.12 * sin(_time * 18.0))
 	_tension_bar.pulse = _time
 	if _tension_bar.danger > 0.0:
 		_tension_bar.queue_redraw()
@@ -151,7 +152,7 @@ func show_prompt(text: String) -> void:
 func show_spot_title(text: String) -> void:
 	_toast_label.text = text
 	_toast.reset_size()
-	_toast.position = Vector2((get_viewport_rect().size.x - _toast.size.x) * 0.5, 96.0)
+	_toast.position = Vector2((get_viewport_rect().size.x - _toast.size.x) * 0.5, 164.0)  # sous le combo et les annonces
 	var tw := create_tween()
 	tw.tween_property(_toast, "modulate:a", 1.0, 0.25)
 	tw.tween_interval(1.8)

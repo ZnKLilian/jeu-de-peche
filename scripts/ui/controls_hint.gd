@@ -4,7 +4,7 @@ extends PanelContainer
 ## Affiché au début de la balade (ou en s'installant) puis estompé.
 ## Format du texte : « Touche : action    Touche / Autre : action » (4 espaces entre deux commandes).
 
-const MAX_WIDTH: float = 1120.0
+const MAX_WIDTH: float = 1240.0
 
 var _rows: VBoxContainer
 var _tween: Tween
@@ -29,11 +29,14 @@ func _ready() -> void:
 
 func show_hint(duration: float = 10.0) -> void:
 	show_custom(("%s : se déplacer    Maj : courir    Souris : regarder    V : vue    %s : pêcher, vendre    " +
-		"%s : inspecter la canne    Tab : améliorations    C : Aquapédia    Échap : pause") \
-		% [InputSetup.movement_label(), InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_F)], duration)
+		"%s : inspecter la canne    Échap : pause    %s : masquer") \
+		% [InputSetup.movement_label(), InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_F), InputSetup.key_label(KEY_H)], duration)
 
 
+## Sans effet si le joueur a masqué le rappel (touche H ou options).
 func show_custom(text: String, duration: float = 10.0) -> void:
+	if not GameOptions.show_hints:
+		return
 	for c: Node in _rows.get_children():
 		c.free()
 	var line: HBoxContainer = _new_line()

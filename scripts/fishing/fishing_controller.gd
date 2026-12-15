@@ -513,6 +513,8 @@ func _land() -> void:
 		var halo := OmniLight3D.new()
 		halo.light_color = Mutations.color(muts[0]) if not muts.is_empty() else Rarities.color(_fish.rarity)
 		halo.light_energy = 0.45 + 0.2 * float(Rarities.rank(_fish.rarity) - 2)
+		if GameOptions.reduce_flashes:
+			halo.light_energy *= 0.35
 		halo.omni_range = 1.6
 		halo.shadow_enabled = false
 		halo.position = Vector3(0.0, 0.0, 0.6)
