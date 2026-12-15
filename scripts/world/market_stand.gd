@@ -103,18 +103,20 @@ func _animate(delta: float) -> void:
 func _build_stall() -> void:
 	var b := LowPolyMesh.new()
 	var wood: Color = _pal.wood
-	var dark: Color = _pal.wood.darkened(0.25)
+	var dark: Color = _pal.wood.lightened(0.12)
+	var paint: Color = _pal.water_shallow.lerp(_pal.panel, 0.35)
+	var glow := LowPolyMesh.new()
 	# Plancher de planches, un peu enterré pour suivre le relief.
 	for k in 6:
 		var z: float = -0.5 + k * 0.42
 		LowPolyShapes.beveled_box(b, Transform3D(Basis(Vector3.UP, _rng.randf_range(-0.02, 0.02)), Vector3(0.0, 0.0, z)),
 			Vector3(3.0, 0.12, 0.38), 0.03, wood.darkened(_rng.randf_range(0.05, 0.15)), _rng)
 	# Comptoir : caisson, plateau débordant, panneau peint d'un poisson.
-	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)), Vector3(2.5, 0.9, 0.7), 0.05, wood, _rng)
+	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)), Vector3(2.5, 0.9, 0.7), 0.05, paint, _rng)
 	for k in 5:
 		var x: float = -1.0 + k * 0.5
-		LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(x, 0.5, -0.36)), Vector3(0.06, 0.86, 0.03), 0.01, dark, _rng)
-	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.99, -0.02)), Vector3(2.7, 0.08, 0.86), 0.03, wood.lightened(0.1), _rng)
+		LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(x, 0.5, -0.36)), Vector3(0.05, 0.86, 0.03), 0.01, _pal.panel, _rng)
+	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.99, -0.02)), Vector3(2.7, 0.08, 0.86), 0.03, wood.lightened(0.25), _rng)
 	_painted_fish(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.55, -0.37)), 1.6)
 	# Poteaux et traverses.
 	for sx: float in [-1.0, 1.0]:
@@ -137,7 +139,8 @@ func _build_stall() -> void:
 		var hw: float = width / stripes * 0.5
 		b.double_tri(top + Vector3(-hw, 0.0, 0.0), top + Vector3(hw, 0.0, 0.0), top + Vector3(0.0, -0.24, 0.0), col, Vector3.FORWARD, 0.008)
 	# Enseigne au-dessus de l'auvent.
-	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 2.72, -0.7)), Vector3(1.9, 0.42, 0.07), 0.02, wood.lightened(0.15), _rng)
+	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 2.72, -0.7)), Vector3(1.9, 0.42, 0.07), 0.02, _pal.water_deep, _rng)
+	LowPolyShapes.beveled_box(b, Transform3D(Basis.IDENTITY, Vector3(0.0, 2.72, -0.68)), Vector3(2.02, 0.54, 0.06), 0.02, wood.lightened(0.3), _rng)
 	for sx: float in [-0.7, 0.7]:
 		LowPolyShapes.limb(b, Vector3(sx, 2.36, -0.7), Vector3(sx, 2.55, -0.7), 0.025, 0.025, 5, dark, _rng)
 	# Caisses de poissons sur glace, devant à gauche ; tonneau à droite.
@@ -162,7 +165,20 @@ func _build_stall() -> void:
 		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.06, 0.0), Vector2(0.06, 0.02), Vector2(0.0, 0.02)]), 8,
 			PackedColorArray([gold.darkened(_rng.randf_range(0.0, 0.15))]), Transform3D(Basis.IDENTITY, c), null, 0.0)
 	LowPolyShapes.beveled_box(b, Transform3D(Basis(Vector3.UP, 0.3), Vector3(-0.3, 1.05, 0.05)), Vector3(0.22, 0.03, 0.3), 0.01, _pal.panel, _rng)
+	_dress_stall(b, glow)
 	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	LowPolyShapes.make_instance(self, glow.commit(PondDecor.glow_material(_pal)), Transform3D.IDENTITY, false)
+	# Éclairage chaud sous l'auvent : la façade tourne le dos au soleil.
+	for at: Vector3 in [Vector3(0.0, 1.75, -1.5), Vector3(0.0, 1.9, 0.1)]:
+		var lamp := OmniLight3D.new()
+		lamp.position = at
+		lamp.light_color = _pal.sun.lerp(_pal.flower_yellow, 0.2)
+		lamp.light_energy = 0.9
+		lamp.omni_range = 2.8
+		lamp.light_specular = 0.0
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 40.0
+		add_child(lamp)
 	# Nom du comptoir peint sur l'enseigne.
 	var label := Label3D.new()
 	label.text = display_name
@@ -179,8 +195,34 @@ func _build_stall() -> void:
 	add_child(label)
 
 
+## Lanternes sous l'auvent, guirlande de poissons séchés, ardoise des prix et pots de fleurs.
+func _dress_stall(b: LowPolyMesh, glow: LowPolyMesh) -> void:
+	for sx: float in [-1.05, 1.05]:
+		PondDecor.lantern(b, glow, Vector3(sx, 2.26, -0.55), _pal)
+	LowPolyShapes.limb(b, Vector3(-1.3, 1.92, 0.5), Vector3(1.3, 1.92, 0.5), 0.015, 0.015, 4, _pal.sand)
+	for k in 5:
+		var top := Vector3(-0.95 + k * 0.48, 1.9, 0.5)
+		var col: Color = [_pal.accent, _pal.rock.lightened(0.25), _pal.flower_yellow][k % 3]
+		LowPolyShapes.blob(b, top - Vector3(0.0, 0.2, 0.0), Vector3(0.06, 0.16, 0.035), 0, col, _rng, 0.05)
+		b.double_tri(top - Vector3(0.0, 0.05, 0.0), top + Vector3(-0.07, 0.04, 0.0), top + Vector3(0.07, 0.04, 0.0), col, Vector3.FORWARD, 0.006)
+	var slate := Transform3D(Basis(Vector3.UP, -0.35) * Basis(Vector3.RIGHT, 0.22), Vector3(-1.55, 0.36, -1.15))
+	LowPolyShapes.beveled_box(b, slate, Vector3(0.56, 0.78, 0.05), 0.02, _pal.wood.lightened(0.2), _rng)
+	LowPolyShapes.beveled_box(b, slate * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.02, -0.02)), Vector3(0.46, 0.64, 0.03), 0.01, _pal.cloth_dark, _rng)
+	for k in 3:
+		LowPolyShapes.beveled_box(b, slate * Transform3D(Basis.IDENTITY, Vector3(0.05, 0.2 - k * 0.17, -0.037)), Vector3(0.3 - k * 0.05, 0.035, 0.006), 0.002, _pal.panel)
+	for sx: float in [-1.0, 1.0]:
+		var pot := Vector3(sx * 1.28, 0.06, -0.78)
+		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.11, 0.0), Vector2(0.16, 0.24), Vector2(0.0, 0.22)]), 8,
+			PackedColorArray([_pal.accent.lerp(_pal.wood, 0.5)]), Transform3D(Basis.IDENTITY, pot), _rng)
+		LowPolyShapes.blob(b, pot + Vector3(0.0, 0.34, 0.0), Vector3(0.2, 0.17, 0.2), 1, _pal.grass.darkened(0.08), _rng, 0.12)
+		for k in 6:
+			var a: float = TAU * k / 6.0
+			LowPolyShapes.blob(b, pot + Vector3(cos(a) * 0.15, 0.4 + 0.05 * (k % 2), sin(a) * 0.15), Vector3.ONE * 0.05, 0,
+				_pal.flower_yellow if sx > 0.0 else _pal.flower_violet, _rng, 0.1)
+
+
 func _crate(b: LowPolyMesh, t: Transform3D) -> void:
-	var wood: Color = _pal.wood.lightened(0.05)
+	var wood: Color = _pal.wood.lightened(0.2)
 	LowPolyShapes.beveled_box(b, t * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.02, 0.0)), Vector3(0.75, 0.34, 0.5), 0.03, wood, _rng)
 	LowPolyShapes.beveled_box(b, t * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.16, 0.0)), Vector3(0.66, 0.04, 0.42), 0.01, _pal.foam, _rng, 0.02)
 	for k in 4:

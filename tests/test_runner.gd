@@ -40,6 +40,7 @@ func _run() -> void:
 	_test_footsteps()
 	_test_sounds()
 	_test_catch_show()
+	_test_walkable_shore()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -143,6 +144,43 @@ func _test_catch_show() -> void:
 			show.release()
 		show.free()
 		_check(Engine.time_scale == 1.0, "mise en scène (%s) : temps rétabli" % how)
+
+
+## Le décor ne coupe aucun chemin : depuis le ponton, on atteint à pied chaque lieu et tout le tour de l'étang.
+func _test_walkable_shore() -> void:
+	var zone := PondZone.new()
+	add_child(zone)
+	const STEP: float = 0.25
+	var start: Vector3 = zone.spots[0].approach
+	var origin := Vector2(start.x, start.z)
+	var seen: Dictionary = {Vector2i.ZERO: true}
+	var queue: Array[Vector2i] = [Vector2i.ZERO]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = c + d
+			var p: Vector2 = origin + Vector2(n) * STEP
+			if not seen.has(n) and p.distance_to(zone.pond_center) < 62.0 and zone.can_stand(p):
+				seen[n] = true
+				queue.append(n)
+	var porch: Vector3 = zone.cabin_xform * Vector3(-0.9, 0.0, -5.2)
+	var goals: Dictionary = {"comptoir": zone.stand.approach, "cabane": porch}
+	for i in zone.spots.size():
+		goals["poste %d" % (i + 1)] = zone.spots[i].approach
+	for i in 48:
+		var w: Vector2 = zone.walk_point(TAU * i / 48.0)
+		goals["sentier %d" % i] = Vector3(w.x, 0.0, w.y)
+	for goal: String in goals:
+		var g: Vector3 = goals[goal]
+		var cell := Vector2i(((Vector2(g.x, g.z) - origin) / STEP).round())
+		var ok: bool = false
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				ok = ok or seen.has(cell + Vector2i(dx, dy))
+		_check(ok, "accessible à pied : " + goal)
+	var inside: Vector3 = zone.cabin_xform.origin
+	_check(not zone.can_stand(Vector2(inside.x, inside.z)), "on ne traverse pas la cabane")
+	zone.free()
 
 
 func _test_big_number() -> void:

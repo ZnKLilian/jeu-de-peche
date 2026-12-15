@@ -9,6 +9,7 @@ const DOCK_HALF_WIDTH: float = 0.95
 const PATH_SPAN: float = 160.0         ## côté de la carte du sentier, en mètres
 const MAP_SPAN: float = 380.0          ## côté des cartes de hauteur et de teinte lues par l'herbe
 const GROUND_SHADER: Shader = preload("res://shaders/ground.gdshader")
+const CABIN_ANGLE: float = PI + 0.2    ## direction de la cabane par rapport au ponton
 const CELL: float = 8.0                ## taille des cases du hachage spatial du décor
 
 @export var seed_value: int = 7
@@ -48,6 +49,10 @@ var _reed_spots: Array[Vector2] = []   # touffes de roseaux imposées
 ## Comptoir de vente de l'étang, à quelques pas du ponton.
 var stand: MarketStand
 var grass: GrassField
+## Cabane de la rive d'en face (repère local : -Z vers l'étang).
+var cabin_xform: Transform3D
+var _flats: Array[Vector4] = []        # terrains aplanis : x, z, rayon, hauteur
+var _bare: Array[Vector3] = []         # sol nu, sans herbe ni fleurs : x, z, rayon
 var _path_image: Image                 # distance au sentier en mètres (plafonnée à 3)
 var _path_texture: ImageTexture
 var _stand_xform: Transform3D
@@ -69,10 +74,16 @@ func _ready() -> void:
 	_build_pier(_piers[1][0], _piers[1][1], 1.6, _piers[1][3])
 	_build_spot_props()
 	_build_stand()
+	var decor := PondDecor.new()
+	decor.name = "Lieux"
+	add_child(decor)
+	decor.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
 	_build_bushes()
+	_build_stumps()
+	_build_pebbles()
 	_build_lily_pads()
 	_build_grass()
 	_build_flowers()
@@ -114,7 +125,10 @@ func ground_height(p: Vector2) -> float:
 	var bumps: float = n * 0.35 * smoothstep(2.0, 10.0, d)
 	var mountains: float = smoothstep(WALK_RADIUS + 20.0, 330.0, r) \
 		* (38.0 + 26.0 * _noise.get_noise_2d(p.x * 0.12 + 200.0, p.y * 0.12))
-	return -0.3 + smoothstep(0.0, 3.0, d) * 0.9 + rolling + bumps + mountains
+	var h: float = -0.3 + smoothstep(0.0, 3.0, d) * 0.9 + rolling + bumps + mountains
+	for f: Vector4 in _flats:
+		h = lerpf(f.w, h, smoothstep(f.z, f.z + 5.0, p.distance_to(Vector2(f.x, f.y))))
+	return h
 
 
 func ground_point(p: Vector2) -> Vector3:
@@ -209,6 +223,9 @@ func _compute_spots() -> void:
 	for k: float in [-1.0, 1.0]:
 		_reed_spots.append(pshore + pside * k * 2.7 - pdir * 0.6)
 		_reed_spots.append(pshore + pside * k * 4.2 - pdir * 0.3)
+		for a: float in [0.24, 0.3, 0.36, 0.43, 0.5]:
+			var rd: Vector2 = pdir.rotated(k * a)
+			_reed_spots.append(_shore_along(rd) - rd * _rng.randf_range(0.1, 1.3))
 	# Comptoir de l'étang : sur la rive, à quelques pas de l'entrée du ponton, tourné vers le chemin.
 	var sside: Vector2 = Vector2(-dir.y, dir.x)
 	var spos: Vector2 = _dock_root + dir * 5.5 - sside * 4.2
@@ -226,25 +243,71 @@ func _compute_spots() -> void:
 	for t: Transform3D in _signs:
 		_insert(_obstacles, Vector2(t.origin.x, t.origin.z), 0.25)
 		_insert(_placed, Vector2(t.origin.x, t.origin.z), 0.6)
+	_bare.append(Vector3(spos.x, spos.y, 2.6))
+	# Cabane, presque en face du ponton : terrain aplani et vue dégagée jusqu'à l'eau.
+	var cdir: Vector2 = dir.rotated(CABIN_ANGLE)
+	var cshore: Vector2 = _shore_along(cdir)
+	var cpos: Vector2 = cshore + cdir * 13.5
+	var level: float = clampf(ground_height(cpos), 1.0, 1.9)
+	_flats.append(Vector4(cpos.x, cpos.y, 5.5, level))
+	cabin_xform = Transform3D(Basis.looking_at(Vector3(-cdir.x, 0.0, -cdir.y), Vector3.UP), Vector3(cpos.x, level, cpos.y))
+	_insert(_placed, cpos, 6.0)
+	_insert(_placed, cshore + cdir * 4.0, 4.0)
+	_bare.append(Vector3(cpos.x, cpos.y, 3.4))
+	for ix in range(-3, 4):
+		for iz in range(-5, 4):
+			var w3: Vector3 = cabin_xform * Vector3(ix * 0.95, 0.0, iz * 0.8)
+			_insert(_obstacles, Vector2(w3.x, w3.z), 0.65)
 
 
-## Sentier de terre battue : il longe la rive et relie les trois spots et le comptoir.
+## Point du sentier dans la direction du ponton tournée de `angle` (0 = ponton). Il fait le tour de l'étang.
+func walk_point(angle: float) -> Vector2:
+	var d: Vector2 = dock_direction.normalized().rotated(angle)
+	return _shore_along(d) + d * (3.9 + 0.7 * sin(angle * 6.0))
+
+
+func shore_along(d: Vector2) -> Vector2:
+	return _shore_along(d)
+
+
+func dock_root() -> Vector2:
+	return _dock_root
+
+
+## Réserve un cercle : le décor aléatoire n'y pousse pas.
+func reserve(p: Vector2, radius: float) -> void:
+	_insert(_placed, p, radius)
+
+
+## Rend un cercle infranchissable à pied.
+func block(p: Vector2, radius: float) -> void:
+	_insert(_obstacles, p, radius)
+
+
+func clear_grass(p: Vector2, radius: float) -> void:
+	_bare.append(Vector3(p.x, p.y, radius))
+
+
+## Fait suivre les vagues à `node`.
+func add_floater(node: Node3D, base: float) -> void:
+	_floaters.append(node)
+	_float_bases.append(base)
+
+
+## Sentier de terre battue : il fait le tour de l'étang et relie les trois spots, le comptoir et la cabane.
 func _compute_paths() -> void:
 	var n: int = 400
 	_path_image = Image.create_empty(n, n, false, Image.FORMAT_RF)
 	_path_image.fill(Color(3.0, 0.0, 0.0))
 	var dir: Vector2 = dock_direction.normalized()
-	var shore_walk: Array[Vector2] = []
-	for i in 31:
-		var t: float = float(i) / 30.0
-		var d: Vector2 = dir.rotated(lerpf(-1.9, 1.75, t))
-		shore_walk.append(_shore_along(d) + d * (3.9 + 0.7 * sin(t * 23.0)))
-	for i in shore_walk.size() - 1:
-		_stamp_path(shore_walk[i], shore_walk[i + 1])
+	var steps: int = 64
+	for i in steps:
+		_stamp_path(walk_point(TAU * i / steps), walk_point(TAU * (i + 1) / steps))
 	_stamp_path(_dock_root, _dock_root + dir * 3.6)
-	_stamp_path(_piers[1][0], shore_walk[0])
-	var rock_at := Vector2(spots[1].approach.x, spots[1].approach.z)
-	_stamp_path(rock_at, shore_walk[30])
+	_stamp_path(_piers[1][0], walk_point(-1.9))
+	_stamp_path(Vector2(spots[1].approach.x, spots[1].approach.z), walk_point(1.75))
+	var porch: Vector3 = cabin_xform * Vector3(-0.9, 0.0, -4.6)
+	_stamp_path(walk_point(CABIN_ANGLE), Vector2(porch.x, porch.z))
 	var front: Vector3 = _stand_xform * Vector3(0.0, 0.0, -1.5)
 	_stamp_path(_dock_root + dir * 3.0, Vector2(front.x, front.z))
 	_path_texture = ImageTexture.create_from_image(_path_image)
@@ -439,7 +502,7 @@ func _ground_tri(b: LowPolyMesh, a: Vector3, c1: Vector3, c2: Vector3) -> void:
 func _ground_color(p: Vector3, nrm: Vector3) -> Color:
 	var col: Color
 	if p.y > 30.0:
-		col = _pal.rock.lerp(_pal.panel, clampf((p.y - 30.0) / 25.0, 0.0, 0.7))  # sommets enneigés
+		col = _pal.rock.lerp(_pal.sky, 0.3).lerp(_pal.foam, clampf((p.y - 34.0) / 22.0, 0.0, 0.85))  # sommets enneigés
 	elif nrm.y < 0.72 and p.y > 1.0:
 		col = _pal.rock.lerp(_pal.grass, 0.2)
 	else:
@@ -527,10 +590,15 @@ func _build_stand() -> void:
 
 ## Poteau surmonté d'une planchette peinte d'un poisson ; la face peinte regarde vers -Z de `t`.
 func _signpost(b: LowPolyMesh, t: Transform3D) -> void:
-	var wood: Color = _pal.wood.darkened(0.15)
-	LowPolyShapes.limb(b, t * Vector3(0.0, -0.1, 0.0), t * Vector3(0.0, 1.25, 0.0), 0.06, 0.05, 6, wood.darkened(0.15), _rng)
-	var board := Transform3D(t.basis * Basis(Vector3.BACK, _rng.randf_range(-0.06, 0.06)), t * Vector3(0.0, 1.2, -0.06))
-	LowPolyShapes.beveled_box(b, board, Vector3(0.62, 0.34, 0.05), 0.02, _pal.wood.lightened(0.08), _rng)
+	var wood: Color = _pal.wood.lightened(0.15)
+	LowPolyShapes.limb(b, t * Vector3(0.0, -0.1, 0.0), t * Vector3(0.0, 1.09, 0.0), 0.06, 0.05, 6, wood.darkened(0.15), _rng)
+	var board := Transform3D(t.basis * Basis(Vector3.BACK, _rng.randf_range(-0.06, 0.06)), t * Vector3(0.0, 1.22, 0.0))
+	LowPolyShapes.beveled_box(b, board, Vector3(0.62, 0.34, 0.05), 0.02, _pal.wood.lightened(0.3), _rng)
+	_sign_fish(b, board)
+	_sign_fish(b, board * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+
+
+func _sign_fish(b: LowPolyMesh, board: Transform3D) -> void:
 	var front: Vector3 = board * Vector3(0.0, 0.0, -0.03)
 	var right: Vector3 = board.basis.x
 	var up: Vector3 = board.basis.y
@@ -574,77 +642,273 @@ func _empty_lists(count: int) -> Array:
 	return lists
 
 
+## Essences : 0 à 4 feuillus (dont un doré), 5 à 7 sapins, 8 à 10 bouleaux, 11 et 12 saules.
 func _build_trees() -> void:
 	var meshes: Array[ArrayMesh] = []
-	for v in 4:
+	var golden: Color = _pal.grass.lerp(_pal.flower_yellow, 0.55)
+	for leaf: Color in [_pal.grass.darkened(0.14), _pal.grass.darkened(0.04), _pal.grass.lerp(_pal.water_shallow, 0.18).darkened(0.06),
+			_pal.grass.lightened(0.08), golden]:
 		var b := LowPolyMesh.new()
-		_round_tree(b)
+		_round_tree(b, leaf)
 		meshes.append(b.commit(LowPolyShapes.WIND))
 	for v in 3:
 		var b := LowPolyMesh.new()
 		_conifer(b)
 		meshes.append(b.commit(LowPolyShapes.WIND))
+	for v in 3:
+		var b := LowPolyMesh.new()
+		_birch(b, golden.lerp(_pal.grass, 0.35) if v == 2 else _pal.grass.lerp(_pal.flower_yellow, 0.16).lightened(0.06))
+		meshes.append(b.commit(LowPolyShapes.WIND))
+	for v in 2:
+		var b := LowPolyMesh.new()
+		_willow(b)
+		meshes.append(b.commit(LowPolyShapes.WIND))
 	var lists: Array = _empty_lists(meshes.size())
+	# Saules : un de chaque côté de la roselière, les autres le long de la rive.
+	var willows: int = 0
+	var dir: Vector2 = dock_direction.normalized()
+	for a: float in [-1.9 + 0.36, -1.9 - 0.34]:
+		var d: Vector2 = dir.rotated(a)
+		_plant(lists, 11 + willows % 2, _shore_along(d) + d * 8.2, 1.0, 3.5, 0.75)
+		willows += 1
+	for _attempt in 1500:
+		if willows >= 7:
+			break
+		var p: Vector2 = _random_point(pond_radii.x + 14.0)
+		var d: float = pond_sdf(p)
+		if d < 3.2 or d > 11.0 or _is_foreground(p) or _is_blocked(p, 5.5):
+			continue
+		_plant(lists, 11 + willows % 2, p, _rng.randf_range(0.85, 1.1), 4.5, 0.75)
+		willows += 1
 	var made: int = 0
 	for _attempt in 9000:
-		if made >= 520:
+		if made >= 540:
 			break
 		var p: Vector2 = _random_point(WALK_RADIUS + 60.0)
 		var d: float = pond_sdf(p)
 		if d < 5.0 or _is_foreground(p):
 			continue
 		# Bosquets et forêts : densité donnée par un bruit à grande échelle.
-		var forest: float = _noise.get_noise_2d(p.x * 0.25 - 300.0, p.y * 0.25) * 0.5 + 0.5
+		var forest: float = _forest(p)
 		if _rng.randf() > smoothstep(0.38, 0.7, forest) * 0.95 + 0.03:
 			continue
 		var s: float = _rng.randf_range(0.8, 1.3)
 		if _is_blocked(p, 3.0 * s):
 			continue
-		_insert(_placed, p, 3.0 * s)
-		_insert(_obstacles, p, 0.55 * s)
-		# Prairies : surtout des feuillus ; cœur des forêts : surtout des conifères.
-		var v: int = _rng.randi() % 4 if forest < 0.62 else 4 + _rng.randi() % 3
-		var at: Vector3 = ground_point(p) + Vector3(0.0, -0.15, 0.0)
-		(lists[v] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), at))
+		# Cœur des forêts : surtout des sapins ; ailleurs des feuillus, avec des bosquets de bouleaux.
+		var v: int = _rng.randi() % 4
+		if forest > 0.62:
+			v = 5 + _rng.randi() % 3
+		elif _noise.get_noise_2d(p.x * 0.5 + 500.0, p.y * 0.5) > 0.12:
+			v = 8 + _rng.randi() % 3
+		elif _rng.randf() < 0.1:
+			v = 4
+		_plant(lists, v, p, s, 3.0 * s, (0.4 if v >= 8 else 0.55) * s)
 		made += 1
-	_instance_variants(meshes, lists)
+	_instance_by_area(meshes, lists)
 
 
-## Feuillu : tronc de 3 à 4 m, houppier fait de 3 ou 4 volumes (8 à 11 m de haut).
-func _round_tree(b: LowPolyMesh) -> void:
-	var h: float = _rng.randf_range(3.0, 4.2)
-	LowPolyShapes.limb(b, Vector3.ZERO, Vector3(0.0, h, 0.0), 0.38, 0.22, 7, _pal.wood.darkened(0.15), _rng)
-	for k in 2:
-		var branch_dir := Vector3(cos(k * 2.6 + 0.4), 1.2, sin(k * 2.6 + 0.4)).normalized()
-		var start := Vector3(0.0, h * 0.75, 0.0)
-		LowPolyShapes.limb(b, start, start + branch_dir * 1.6, 0.14, 0.08, 5, _pal.wood.darkened(0.2), _rng)
-	var leaf: Color = [_pal.grass.darkened(0.12), _pal.grass, _pal.grass.lightened(0.08)][_rng.randi() % 3]
-	var shade_fn := func(dir: Vector3) -> Color:
-		return leaf.darkened(0.14) if dir.y < -0.3 else (leaf.lightened(0.05) if dir.y > 0.5 else leaf)
-	var blobs: int = 3 + _rng.randi() % 2
-	for k in blobs:
-		var a: float = TAU * float(k) / float(blobs) + _rng.randf()
-		var off := Vector3(cos(a) * 1.1, h + 1.6 + _rng.randf_range(-0.3, 1.2), sin(a) * 1.1)
-		if k == 0:
-			off = Vector3(0.0, h + 2.6, 0.0)
-		var r: float = _rng.randf_range(2.0, 2.7) * (1.0 if k == 0 else 0.8)
-		LowPolyShapes.blob(b, off, Vector3(r, r * 0.82, r), 1, leaf, _rng, 0.12, 0.03, Basis.IDENTITY, shade_fn)
+## Découpe les arbres en un cœur et huit secteurs lointains : ceux qui sont hors champ ou hors d'ombre ne coûtent rien.
+func _instance_by_area(meshes: Array[ArrayMesh], lists: Array) -> void:
+	var areas: Array = []
+	for a in 9:
+		areas.append(_empty_lists(meshes.size()))
+	for v in meshes.size():
+		for t: Transform3D in lists[v]:
+			var rel := Vector2(t.origin.x, t.origin.z) - pond_center
+			var area: int = 0 if rel.length() < 58.0 else 1 + int(wrapf(rel.angle(), 0.0, TAU) / TAU * 8.0) % 8
+			(areas[area][v] as Array).append(t)
+	for a: Array in areas:
+		_instance_variants(meshes, a)
 
 
-## Conifère : 3 ou 4 étages de cônes (9 à 13 m).
+func _forest(p: Vector2) -> float:
+	return _noise.get_noise_2d(p.x * 0.25 - 300.0, p.y * 0.25) * 0.5 + 0.5
+
+
+func _plant(lists: Array, v: int, p: Vector2, s: float, room: float, trunk: float) -> void:
+	_insert(_placed, p, room)
+	_insert(_obstacles, p, trunk)
+	(lists[v] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.92, 1.12), s)),
+		ground_point(p) + Vector3(0.0, -0.15, 0.0)))
+
+
+func _leaf_shade(leaf: Color) -> Callable:
+	return func(dir: Vector3) -> Color:
+		return leaf.darkened(0.16) if dir.y < -0.3 else (leaf.lightened(0.09) if dir.y > 0.5 else leaf)
+
+
+## Feuillu : tronc évasé de 3 à 4 m, houppier de 5 à 7 volumes de tailles variées (8 à 11 m de haut).
+func _round_tree(b: LowPolyMesh, leaf: Color) -> void:
+	var h: float = _rng.randf_range(2.8, 3.8)
+	var bark: Color = _pal.wood.darkened(0.12)
+	var lean := Vector3(_rng.randf_range(-0.3, 0.3), h, _rng.randf_range(-0.3, 0.3))
+	LowPolyShapes.limb(b, Vector3.ZERO, Vector3(0.0, 0.7, 0.0), 0.52, 0.34, 7, bark, _rng)
+	LowPolyShapes.limb(b, Vector3(0.0, 0.6, 0.0), lean, 0.35, 0.24, 7, bark, _rng)
+	for k in 3:
+		var branch_dir := Vector3(cos(k * 2.1 + 0.4), 1.1, sin(k * 2.1 + 0.4)).normalized()
+		var start: Vector3 = lean * 0.78
+		LowPolyShapes.limb(b, start, start + branch_dir * 1.8, 0.14, 0.08, 5, _pal.wood.darkened(0.18), _rng)
+	var shade_fn: Callable = _leaf_shade(leaf)
+	LowPolyShapes.blob(b, lean + Vector3(0.0, 2.5, 0.0), Vector3(2.3, 2.0, 2.3), 1, leaf, _rng, 0.12, 0.03, Basis.IDENTITY, shade_fn)
+	var puffs: int = 4 + _rng.randi() % 3
+	for k in puffs:
+		var a: float = TAU * (float(k) + _rng.randf_range(-0.25, 0.25)) / float(puffs)
+		var r: float = _rng.randf_range(1.15, 1.75)
+		LowPolyShapes.blob(b, lean + Vector3(cos(a) * 1.9, _rng.randf_range(0.9, 2.5), sin(a) * 1.9), Vector3(r, r * 0.8, r), 1, leaf,
+			_rng, 0.12, 0.03, Basis(Vector3.UP, a), shade_fn)
+
+
+## Sapin : 4 ou 5 étages aux bords dentelés, légèrement tournés et décentrés (9 à 13 m).
 func _conifer(b: LowPolyMesh) -> void:
-	var trunk_h: float = 1.6
-	LowPolyShapes.limb(b, Vector3.ZERO, Vector3(0.0, trunk_h, 0.0), 0.34, 0.26, 6, _pal.wood.darkened(0.25), _rng)
-	var green: Color = _pal.grass.lerp(_pal.water_deep, 0.35)
-	var y: float = trunk_h - 0.2
-	var r: float = _rng.randf_range(2.6, 3.2)
-	for tier in 3 + _rng.randi() % 2:
-		var hgt: float = r * 1.35
-		var profile := PackedVector2Array([Vector2(0.0, 0.0), Vector2(r, 0.35), Vector2(0.0, hgt)])
-		LowPolyShapes.lathe(b, profile, 7, PackedColorArray([green.darkened(0.15), green.lightened(tier * 0.04)]),
-			Transform3D(Basis.IDENTITY, Vector3(0.0, y, 0.0)), _rng, 0.03, 1.0, _rng.randf() * TAU)
-		y += hgt * 0.52
-		r *= 0.74
+	var trunk_h: float = 1.5
+	LowPolyShapes.limb(b, Vector3.ZERO, Vector3(0.0, trunk_h, 0.0), 0.36, 0.26, 6, _pal.wood.darkened(0.2), _rng)
+	var green: Color = _pal.grass.lerp(_pal.water_deep, 0.38).darkened(0.03)
+	var y: float = trunk_h - 0.3
+	var r: float = _rng.randf_range(2.5, 3.0)
+	for tier in 4 + _rng.randi() % 2:
+		var hgt: float = r * 1.3
+		var points: int = 8
+		var off := Vector3(_rng.randf_range(-0.1, 0.1), y, _rng.randf_range(-0.1, 0.1))
+		var turn: float = _rng.randf() * TAU
+		var top: Vector3 = off + Vector3(0.0, hgt, 0.0)
+		var hub: Vector3 = off + Vector3(0.0, hgt * 0.18, 0.0)
+		var rim: Array[Vector3] = []
+		for k in points * 2:
+			var a: float = turn + PI * k / points
+			var tip: bool = k % 2 == 0
+			rim.append(off + Vector3(cos(a), 0.0, sin(a)) * r * (_rng.randf_range(0.94, 1.08) if tip else 0.74)
+				+ Vector3(0.0, 0.0 if tip else hgt * 0.13, 0.0))
+		var tone: Color = green.lightened(tier * 0.035)
+		for k in points * 2:
+			var p0: Vector3 = rim[k]
+			var p1: Vector3 = rim[(k + 1) % rim.size()]
+			b.tri(p0, p1, top, LowPolyShapes.shade(tone, _rng, 0.04), (p0 + p1) * 0.5 - off + Vector3(0.0, r * 0.6, 0.0))
+			b.tri(p0, p1, hub, green.darkened(0.22), Vector3.DOWN)
+		y += hgt * 0.47
+		r *= 0.77
+
+
+## Bouleau : fût blanc marqué de noir, houppier léger et étroit (8 à 10 m).
+func _birch(b: LowPolyMesh, leaf: Color) -> void:
+	var bark: Color = _pal.foam.lerp(_pal.rock, 0.12)
+	var top := Vector3(_rng.randf_range(-0.5, 0.5), 6.6, _rng.randf_range(-0.5, 0.5))
+	LowPolyShapes.limb(b, Vector3.ZERO, top, 0.21, 0.08, 7, bark, _rng, 0.02)
+	for k in 8:
+		var f: float = 0.06 + 0.085 * k + _rng.randf_range(0.0, 0.03)
+		var a: float = _rng.randf() * TAU
+		var r: float = lerpf(0.21, 0.08, f)
+		LowPolyShapes.blob(b, top * f + Vector3(cos(a), 0.0, sin(a)) * r * 0.75, Vector3(0.1, 0.035, 0.1) * (1.2 - f * 0.5), 0,
+			_pal.text, null, 0.0, 0.0, Basis(Vector3.UP, a))
+	for k in 4:
+		var a: float = k * 1.9 + 0.5
+		var start: Vector3 = top * (0.45 + 0.1 * k)
+		LowPolyShapes.limb(b, start, start + Vector3(cos(a), 1.3, sin(a)).normalized() * 1.3, 0.05, 0.03, 4, bark.darkened(0.1), _rng)
+	var shade_fn: Callable = _leaf_shade(leaf)
+	for k in 7:
+		var f: float = float(k) / 6.0
+		var a: float = k * 2.4
+		var spread: float = lerpf(1.15, 0.0, f)
+		var r: float = lerpf(1.25, 0.75, f) * _rng.randf_range(0.9, 1.1)
+		LowPolyShapes.blob(b, Vector3(cos(a) * spread, lerpf(3.9, 7.5, f), sin(a) * spread) + Vector3(top.x, 0.0, top.z) * f,
+			Vector3(r * 0.95, r * 0.9, r * 0.95), 1, leaf, _rng, 0.14, 0.035, Basis.IDENTITY, shade_fn)
+
+
+## Saule pleureur : tronc court et épais, dôme bas et rideaux de branches qui retombent.
+func _willow(b: LowPolyMesh) -> void:
+	var bark: Color = _pal.wood.lerp(_pal.rock, 0.35).darkened(0.12)
+	var leaf: Color = _pal.grass.lerp(_pal.flower_yellow, 0.12)
+	LowPolyShapes.limb(b, Vector3.ZERO, Vector3(0.1, 1.2, 0.0), 0.72, 0.48, 8, bark, _rng)
+	LowPolyShapes.limb(b, Vector3(0.1, 1.1, 0.0), Vector3(0.3, 3.6, 0.1), 0.5, 0.3, 7, bark, _rng)
+	for k in 3:
+		var a: float = k * 2.1
+		LowPolyShapes.limb(b, Vector3(0.25, 2.6, 0.05), Vector3(0.25 + cos(a) * 1.8, 4.5, sin(a) * 1.8), 0.2, 0.1, 5, bark, _rng)
+	LowPolyShapes.blob(b, Vector3(0.2, 5.0, 0.0), Vector3(3.05, 1.6, 3.05), 1, leaf, _rng, 0.14, 0.03, Basis.IDENTITY, _leaf_shade(leaf))
+	for ring in 3:
+		var n: int = [34, 24, 14][ring]
+		var radius: float = [3.0, 2.5, 1.8][ring]
+		for k in n:
+			var a: float = TAU * (float(k) + _rng.randf_range(-0.3, 0.3)) / n + ring * 0.4
+			var out := Vector3(cos(a), 0.0, sin(a))
+			var side := Vector3(-sin(a), 0.0, cos(a)) * _rng.randf_range(0.24, 0.36)
+			var c := Vector3(0.2, 0.0, 0.0)
+			var top: Vector3 = c + out * radius * (0.78 if ring == 0 else 0.86) + Vector3(0.0, 5.95 if ring == 0 else 5.2, 0.0)
+			var mid: Vector3 = c + out * radius * 1.13 + Vector3(0.0, 4.2 if ring == 0 else 3.8, 0.0)
+			var tip: Vector3 = c + out * radius * 1.07 + Vector3(0.0, _rng.randf_range(0.5, 1.9) + ring * 0.3, 0.0)
+			var tone: Color = LowPolyShapes.shade(leaf.darkened(0.07 * ring), _rng, 0.07)
+			b.double_tri(top - side, top + side, mid + side * 0.95, tone, out, 0.01)
+			b.double_tri(top - side, mid + side * 0.95, mid - side * 0.95, tone, out, 0.01)
+			b.double_tri(mid - side * 0.95, mid + side * 0.95, tip, tone.darkened(0.05), out, 0.01)
+
+
+## Souches et troncs couchés, avec mousse et champignons, à l'orée des bois.
+func _build_stumps() -> void:
+	var meshes: Array[ArrayMesh] = []
+	var bark: Color = _pal.wood.darkened(0.1)
+	var cut: Color = _pal.wood.lightened(0.32)
+	for v in 2:
+		var b := LowPolyMesh.new()
+		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.62, -0.2), Vector2(0.4, 0.22), Vector2(0.36, 0.55), Vector2(0.0, 0.57)]), 8,
+			PackedColorArray([bark, bark, cut]), Transform3D.IDENTITY, _rng, 0.05)
+		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.2, 0.572), Vector2(0.0, 0.585)]), 8, PackedColorArray([cut.darkened(0.12)]),
+			Transform3D.IDENTITY, _rng, 0.02)
+		_mushrooms(b, Vector3(0.6, 0.02, 0.2), 3 + v)
+		meshes.append(b.commit(LowPolyShapes.MATTE))
+	for v in 2:
+		var b := LowPolyMesh.new()
+		LowPolyShapes.limb(b, Vector3(-1.5, 0.24, 0.0), Vector3(1.5, 0.2, 0.0), 0.32, 0.25, 8, bark, _rng, 0.05, 0.02)
+		for sx: float in [-1.0, 1.0]:
+			LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.24 if sx < 0.0 else 0.19, 0.0), Vector2(0.0, 0.015)]), 8, PackedColorArray([cut]),
+				Transform3D(LowPolyShapes.basis_from_y(Vector3(sx, 0.0, 0.0)), Vector3(sx * 1.515, 0.24 if sx < 0.0 else 0.2, 0.0)), _rng, 0.02)
+		LowPolyShapes.limb(b, Vector3(0.5, 0.35, 0.0), Vector3(0.75, 0.85, 0.25), 0.08, 0.05, 5, bark, _rng)
+		LowPolyShapes.blob(b, Vector3(-0.5, 0.46, 0.0), Vector3(0.65, 0.12, 0.24), 1, _pal.grass.darkened(0.1), _rng, 0.15, 0.04)
+		_mushrooms(b, Vector3(-0.2 + v * 0.8, 0.02, 0.45), 4)
+		meshes.append(b.commit(LowPolyShapes.MATTE))
+	var lists: Array = _empty_lists(meshes.size())
+	var made: int = 0
+	for _attempt in 4000:
+		if made >= 46:
+			break
+		var p: Vector2 = _random_point(120.0)
+		var v: int = _rng.randi() % 4
+		var room: float = 0.9 if v < 2 else 1.8
+		if pond_sdf(p) < 5.0 or _forest(p) < 0.42 or _is_blocked(p, room):
+			continue
+		var turn: float = _rng.randf() * TAU
+		_insert(_placed, p, room)
+		for k: float in ([0.0] if v < 2 else [-1.1, -0.4, 0.4, 1.1]):
+			_insert(_obstacles, p + Vector2(cos(turn), -sin(turn)) * k, 0.55)
+		(lists[v] as Array).append(Transform3D(Basis(Vector3.UP, turn), ground_point(p)))
+		made += 1
+	_instance_variants(meshes, lists, true)
+
+
+func _mushrooms(b: LowPolyMesh, at: Vector3, count: int) -> void:
+	for k in count:
+		var p: Vector3 = at + Vector3(_rng.randf_range(-0.16, 0.16), 0.0, _rng.randf_range(-0.1, 0.16))
+		var h: float = _rng.randf_range(0.1, 0.2)
+		LowPolyShapes.limb(b, p, p + Vector3(0.0, h, 0.0), 0.025, 0.02, 5, _pal.foam)
+		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.075, 0.0), Vector2(0.05, 0.05), Vector2(0.0, 0.07)]), 7,
+			PackedColorArray([_pal.foam, _pal.accent, _pal.accent.lightened(0.08)]), Transform3D(Basis.IDENTITY, p + Vector3(0.0, h, 0.0)), _rng, 0.03)
+
+
+## Galets semés à la limite de l'eau.
+func _build_pebbles() -> void:
+	var meshes: Array[ArrayMesh] = []
+	for v in 3:
+		var b := LowPolyMesh.new()
+		var col: Color = [_pal.rock.lightened(0.3), _pal.rock.lerp(_pal.sand, 0.6), _pal.rock.lightened(0.1)][v]
+		LowPolyShapes.blob(b, Vector3.ZERO, Vector3(1.0, 0.5, 0.75), 0, col, _rng, 0.12, 0.05)
+		meshes.append(b.commit(LowPolyShapes.MATTE))
+	var lists: Array = _empty_lists(3)
+	for cluster in 130:
+		var d: Vector2 = Vector2.from_angle(_rng.randf() * TAU)
+		var c: Vector2 = _shore_along(d) + d * _rng.randf_range(-0.9, 0.9)
+		for k in _rng.randi_range(3, 8):
+			var p: Vector2 = c + Vector2(_rng.randf_range(-0.8, 0.8), _rng.randf_range(-0.8, 0.8))
+			(lists[_rng.randi() % 3] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(
+				Vector3.ONE * _rng.randf_range(0.05, 0.17)), ground_point(p)))
+	_instance_variants(meshes, lists, false)
 
 
 func _build_rocks() -> void:
@@ -810,14 +1074,15 @@ func _build_grass() -> void:
 	var heights := PackedFloat32Array()
 	heights.resize(n * n)
 	var tints := Image.create_empty(n, n, false, Image.FORMAT_RGBA8)
-	var stand_at := Vector2(_stand_xform.origin.x, _stand_xform.origin.z)
 	for j in n:
 		for i in n:
 			var p: Vector2 = pond_center + (Vector2(i + 0.5, j + 0.5) / float(n) - Vector2.ONE * 0.5) * MAP_SPAN
 			heights[j * n + i] = ground_height(p)
 			var col: Color = _grass_color(p, heights[j * n + i])
 			var thick: float = _noise.get_noise_2d(p.x * 0.9 - 40.0, p.y * 0.9 + 25.0)
-			col.a = clampf(0.72 + thick * 0.9, 0.25, 1.0) * smoothstep(2.4, 3.6, p.distance_to(stand_at))
+			col.a = clampf(0.72 + thick * 0.9, 0.25, 1.0)
+			for o: Vector3 in _bare:
+				col.a *= smoothstep(o.z - 0.2, o.z + 1.0, p.distance_to(Vector2(o.x, o.y)))
 			tints.set_pixel(i, j, col)
 	var height_image := Image.create_from_data(n, n, false, Image.FORMAT_RF, heights.to_byte_array())
 	grass = GrassField.new()
@@ -853,7 +1118,7 @@ func _build_flowers() -> void:
 		for k in _rng.randi_range(7, 16):
 			var p: Vector2 = c + Vector2.from_angle(_rng.randf() * TAU) * 3.4 * sqrt(_rng.randf())
 			if pond_sdf(p) < 3.2 or path_distance(p) < 1.2 or _hits(_obstacles, p, 0.15) \
-					or p.distance_to(Vector2(_stand_xform.origin.x, _stand_xform.origin.z)) < 3.0:
+					or _bare.any(func(o: Vector3) -> bool: return p.distance_to(Vector2(o.x, o.y)) < o.z + 0.4):
 				continue
 			(lists[kind] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(
 				Vector3.ONE * _rng.randf_range(0.85, 1.35)), ground_point(p)))

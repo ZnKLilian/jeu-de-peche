@@ -64,6 +64,9 @@ const DEBUG_CAMERAS: Dictionary = {
 	"plan_prairie": [Vector3(-40.0, 3.4, 30.0), Vector3(-75.0, 3.0, 40.0), 62.0],
 	"plan_eau": [Vector3(-16.0, 2.2, 12.0), Vector3(4.0, 0.0, -10.0), 55.0],
 	"plan_haut": [Vector3(0.0, 38.0, 52.0), Vector3(0.0, 0.0, 0.0), 55.0],
+	"plan_cabane": [Vector3(21.5, 3.0, -15.0), Vector3(33.0, 2.6, -23.0), 50.0],
+	"plan_comptoir": [Vector3(-21.6, 2.6, 20.6), Vector3(-23.1, 2.1, 25.9), 50.0],
+	"plan_camp": [Vector3(-14.5, 3.4, -21.0), Vector3(-22.0, 1.0, -27.5), 50.0],
 	"plan_soleil": [Vector3(8.0, 3.0, 24.0), Vector3(-6.0, 6.0, -30.0), 65.0],
 }
 var _debug_camera: Camera3D
@@ -748,7 +751,7 @@ func _run_debug(delta: float) -> void:
 				print("Mesure : %.2f ms par image, %d primitives, %d appels" % [ms,
 					Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
-			"plan_rive", "plan_prairie", "plan_eau", "plan_haut", "plan_soleil":
+			"plan_rive", "plan_cabane", "plan_comptoir", "plan_camp", "plan_prairie", "plan_eau", "plan_haut", "plan_soleil":
 				if _debug_camera == null:
 					_debug_camera = Camera3D.new()
 					_debug_camera.far = camera.far
