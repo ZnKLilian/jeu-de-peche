@@ -3,6 +3,7 @@ extends Resource
 ## Palette centrale du jeu : toute couleur affichée provient d'ici (ou d'une ressource de données).
 
 @export_group("Base")
+@export var sky_top: Color
 @export var sky: Color
 @export var sky_horizon: Color
 @export var water_shallow: Color
@@ -17,6 +18,8 @@ extends Resource
 
 @export_group("Lumière et effets")
 @export var foam: Color
+@export var flower_yellow: Color
+@export var flower_violet: Color
 @export var sun: Color
 @export var ambient: Color
 

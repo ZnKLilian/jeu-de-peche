@@ -7,7 +7,7 @@ const WATER_SHADER: Shader = preload("res://shaders/water.gdshader")
 
 @export var size: Vector2 = Vector2(40.0, 34.0)
 @export var subdivisions: Vector2i = Vector2i(56, 48)
-@export var wave_height: float = 0.06
+@export var wave_height: float = 0.075
 @export var wave_scale: float = 0.35
 @export var wave_speed: float = 0.8
 
@@ -27,6 +27,7 @@ func _ready() -> void:
 	_material.set_shader_parameter("shallow_color", pal.water_shallow)
 	_material.set_shader_parameter("deep_color", pal.water_deep)
 	_material.set_shader_parameter("foam_color", pal.foam)
+	_material.set_shader_parameter("sky_color", pal.sky)
 	_material.set_shader_parameter("wave_height", wave_height)
 	_material.set_shader_parameter("wave_scale", wave_scale)
 	_material.set_shader_parameter("wave_speed", wave_speed)
@@ -37,6 +38,14 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_material.set_shader_parameter("u_time", _time)
+	_material.set_shader_parameter("sparkle", 0.35 if GameOptions.reduce_flashes else 1.0)
+
+
+## Oriente les vaguelettes en travers du regard (à l'installation sur un spot de pêche).
+func face_view(forward: Vector3) -> void:
+	var dir := Vector2(forward.x, forward.z)
+	if dir.length() > 0.01:
+		_material.set_shader_parameter("view_dir", dir.normalized())
 
 
 ## Hauteur de la surface (en coordonnées monde) au-dessus du point `p`.
@@ -45,6 +54,7 @@ func height_at(p: Vector3) -> float:
 
 
 func wave(p: Vector2, t: float) -> float:
-	return sin(p.x * wave_scale + t * wave_speed) * 0.5 \
-		+ sin((p.x * 0.6 + p.y * 0.8) * wave_scale * 1.7 - t * wave_speed * 1.3) * 0.35 \
-		+ sin((p.y * 0.9 - p.x * 0.4) * wave_scale * 2.6 + t * wave_speed * 0.7) * 0.15
+	return sin(p.x * wave_scale + t * wave_speed) * 0.45 \
+		+ sin((p.x * 0.6 + p.y * 0.8) * wave_scale * 1.7 - t * wave_speed * 1.3) * 0.3 \
+		+ sin((p.y * 0.9 - p.x * 0.4) * wave_scale * 2.6 + t * wave_speed * 0.7) * 0.15 \
+		+ sin((p.x * 0.8 - p.y * 0.6) * wave_scale * 4.5 + t * wave_speed * 1.9) * 0.1

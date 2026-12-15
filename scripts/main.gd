@@ -58,6 +58,17 @@ var _fish_look: Vector3
 var _camera_sides: Dictionary = {}
 var _econ: EconomyHUD
 var _debug_rng := RandomNumberGenerator.new()
+## Points de vue fixes des essais (position, cible, champ) : mêmes cadres avant et après une retouche.
+const DEBUG_CAMERAS: Dictionary = {
+	"plan_rive": [Vector3(-34.0, 5.5, 20.0), Vector3(-4.0, 0.0, -6.0), 60.0],
+	"plan_prairie": [Vector3(-40.0, 3.4, 30.0), Vector3(-75.0, 3.0, 40.0), 62.0],
+	"plan_eau": [Vector3(-16.0, 2.2, 12.0), Vector3(4.0, 0.0, -10.0), 55.0],
+	"plan_haut": [Vector3(0.0, 38.0, 52.0), Vector3(0.0, 0.0, 0.0), 55.0],
+	"plan_soleil": [Vector3(8.0, 3.0, 24.0), Vector3(-6.0, 6.0, -30.0), 65.0],
+}
+var _debug_camera: Camera3D
+var _frames_from: int = -1
+var _frames_at: int = 0
 var _sell: SellPanel
 var _aquapedia: AquapediaPanel
 var _near_stand: bool = false
@@ -85,7 +96,7 @@ func _ready() -> void:
 	_setup_fishing()
 	_parse_debug_args()
 	_menu.show_menu(true)
-	print("Pêcheur : %d triangles" % fisher.triangle_count)
+	print("Pêcheur : %d triangles ; prêt en %d ms" % [fisher.triangle_count, Time.get_ticks_msec()])
 
 
 func _build_ui() -> void:
@@ -157,6 +168,7 @@ func _process(delta: float) -> void:
 			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
 	_update_fov(delta)
 	var at: Vector3 = fisher.global_position
+	zone.grass.walker = at
 	AudioManager.water_near = 1.0 - clampf(zone.pond_sdf(Vector2(at.x, at.z)) / 22.0, 0.0, 1.0)
 	_run_debug(delta)
 
@@ -173,7 +185,7 @@ func _update_fov(delta: float) -> void:
 ## Bruit de pas selon le sol : planches, sable de la rive ou herbe.
 func _on_footstep(run: float, strength: float) -> void:
 	var p := Vector2(fisher.global_position.x, fisher.global_position.z)
-	var sound: StringName = &"pas_bois" if zone.is_on_dock(p) else &"pas_sable" if zone.pond_sdf(p) < 2.5 else &"pas_herbe"
+	var sound: StringName = &"pas_bois" if zone.is_on_dock(p) else &"pas_sable" if zone.pond_sdf(p) < 2.5 or zone.path_distance(p) < 0.9 else &"pas_herbe"
 	AudioManager.play(sound, lerpf(-15.0, -9.0, run) + linear_to_db(clampf(strength, 0.3, 1.0)), 0.12)
 
 
@@ -398,6 +410,7 @@ func _setup_fishing() -> void:
 
 ## S'installer au spot : le pêcheur s'y rend, s'assoit et sort sa canne ; la caméra passe en vue de pêche.
 func _sit(spot: FishingSpot) -> void:
+	zone.water.face_view(spot.facing())
 	state = State.SITTING
 	_spot = spot
 	_near_spot = null
@@ -724,6 +737,28 @@ func _run_debug(delta: float) -> void:
 		match action:
 			"entrer":
 				_start_game(false)
+			"sanshud":
+				_hud.get_parent().visible = false
+			"mesure":  # images par seconde, sans synchronisation verticale, jusqu'à « finmesure »
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+				_frames_from = Engine.get_frames_drawn()
+				_frames_at = Time.get_ticks_msec()
+			"finmesure":
+				var ms: float = float(Time.get_ticks_msec() - _frames_at) / maxf(Engine.get_frames_drawn() - _frames_from, 1.0)
+				print("Mesure : %.2f ms par image, %d primitives, %d appels" % [ms,
+					Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+			"plan_rive", "plan_prairie", "plan_eau", "plan_haut", "plan_soleil":
+				if _debug_camera == null:
+					_debug_camera = Camera3D.new()
+					_debug_camera.far = camera.far
+					add_child(_debug_camera)
+				var plan: Array = DEBUG_CAMERAS[action]
+				_debug_camera.look_at_from_position(plan[0], plan[1])
+				_debug_camera.fov = plan[2]
+				_debug_camera.make_current()
+			"plan_fin":
+				camera.make_current()
 			"continuer":
 				_start_game(true)
 			"vendre":

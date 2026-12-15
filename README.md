@@ -10,7 +10,7 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 - **Chance** : nouvelle amélioration (+2 % par niveau, sans palier, plafond +300 %), plus +10 % sur un lancer parfait. Elle multiplie les poids de Rare et au-dessus, puis tout est renormalisé.
 - **Triple pitié** : Légendaire ou mieux garanti à la 150e prise sans en avoir, Mythique à la 1 500e, Ancestral à la 15 000e (une fois ce rang débloqué). Jauges en bas à droite.
 - **Mutations** : Doré 1,5 % (×3), Géant 1 % (×2, plus grand), Albinos 0,3 % (×5), Phosphorescent 0,15 % (×8), Cristal 0,04 % (×20), Cosmique 0,01 % (×50). Chacune a son apparence (satiné, lumineux…). Les mutations de météo (Gelé, Électrique…) sont prêtes et arriveront avec la météo.
-- **Présentation** plus longue pour les grandes raretés (1,5 s Rare, 2 s Épique, 3 s Légendaire, 4 s Mythique), halo coloré et carillon propre à chaque palier. La mise en scène complète viendra aux finitions.
+- **Présentation** plus longue pour les grandes raretés (1,5 s Rare, 2 s Épique, 3 s Légendaire, 4 s Mythique), halo coloré et carillon propre à chaque palier.
 
 **Aquapédia (touche C)**
 - Fiche par espèce : portrait, nombre de prises, record de taille, rang Bronze, Argent, Or ou Diamant, et vraie probabilité (au spot où l'on pêche, sinon moyenne de l'étang).
@@ -19,6 +19,13 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 - Espèces inconnues en silhouette « ??? ».
 
 Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5), coffres repêchés (avec les reliques).
+
+## Rendu de l'étang
+
+- **Lumière** : AgX, puis saturation et contraste rendus après coup (`lighting_rig.gd`). Ciel peint par `shaders/sky.gdshader`, gros nuages qui tournent lentement autour de la vallée.
+- **Eau** (`shaders/water.gdshader`) : trois teintes selon la profondeur, facettes, maille de lumière sur les hauts-fonds, vaguelettes en travers du regard, éclats (réduits par « Réduire les flashs »), écume qui vient mourir sur la rive.
+- **Herbe** (`grass_field.gd`, `shaders/grass.gdshader`) : des carrés de touffes suivent la caméra, le coût ne dépend pas de la taille de la carte. Chaque touffe prend la hauteur et la teinte du sol, et se couche sous les pas.
+- **Sol** (`shaders/ground.gdshader`) : sable de la rive et sentier peints avec un bord net. Le sentier relie les trois spots et le comptoir ; fleurs en nappes.
 
 ## Comptoir, économie et sauvegarde (étape 5, 1re partie)
 
@@ -121,7 +128,7 @@ Grands nombres, formules des améliorations, valeur des prises, bourriche et ven
 & "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche. Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche, attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_prairie / plan_eau / plan_haut / plan_soleil (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 
@@ -138,7 +145,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 | `scripts/data/` | raretés, mutations, améliorations, objectifs |
 | `tests/` | tests sans affichage de l'économie et de la sauvegarde |
 | `resources/` | palette centrale, données des poissons et des améliorations (.tres) |
-| `shaders/` | eau stylisée, balancement au vent |
+| `shaders/` | ciel, eau, sol, herbe, balancement au vent |
 
 ## Problèmes connus et pistes d'amélioration
 
@@ -157,6 +164,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 - Musique calme par zone.
 
 **Technique**
+- Fluidité du rendu (herbe, eau) mesurée seulement sur une RTX 2080 Ti : à vérifier sur un GPU intégré.
 - Découper `fisher.gd` (locomotion, gestes, inspection) ; les pièces du corps sont déjà dans `fisher_body.gd`.
 - Transformer les scénarios `--auto` en tests de non-régression.
 - Exposer les réglages avec `@export` ; niveaux de détail et options graphiques.

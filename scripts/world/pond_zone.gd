@@ -6,6 +6,9 @@ extends Node3D
 
 const WALK_RADIUS: float = 170.0       ## distance au centre de l'étang au-delà de laquelle on ne marche plus
 const DOCK_HALF_WIDTH: float = 0.95
+const PATH_SPAN: float = 160.0         ## côté de la carte du sentier, en mètres
+const MAP_SPAN: float = 380.0          ## côté des cartes de hauteur et de teinte lues par l'herbe
+const GROUND_SHADER: Shader = preload("res://shaders/ground.gdshader")
 const CELL: float = 8.0                ## taille des cases du hachage spatial du décor
 
 @export var seed_value: int = 7
@@ -44,6 +47,9 @@ var _signs: Array[Transform3D] = []    # panneaux des spots
 var _reed_spots: Array[Vector2] = []   # touffes de roseaux imposées
 ## Comptoir de vente de l'étang, à quelques pas du ponton.
 var stand: MarketStand
+var grass: GrassField
+var _path_image: Image                 # distance au sentier en mètres (plafonnée à 3)
+var _path_texture: ImageTexture
 var _stand_xform: Transform3D
 
 
@@ -56,6 +62,7 @@ func _ready() -> void:
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = 0.05
 	_compute_layout()
+	_compute_paths()
 	_build_terrain()
 	_build_water()
 	_build_pier(_dock_root, _dock_end, dock_width, deck_height)
@@ -68,6 +75,7 @@ func _ready() -> void:
 	_build_bushes()
 	_build_lily_pads()
 	_build_grass()
+	_build_flowers()
 	_build_clouds()
 
 
@@ -76,9 +84,8 @@ func _process(delta: float) -> void:
 		var n: Node3D = _floaters[i]
 		n.position.y = water.height_at(n.global_position) + _float_bases[i]
 	for c: Node3D in _clouds:
-		c.position.x += delta * 1.2
-		if c.position.x > 320.0:
-			c.position.x = -320.0
+		# Dérive lente autour de la vallée : jamais de nuage qui disparaît d'un coup.
+		c.transform = Transform3D(Basis(Vector3.UP, delta * 0.0035), Vector3.ZERO) * c.transform
 
 
 # --- Relief -------------------------------------------------------------------
@@ -221,6 +228,50 @@ func _compute_spots() -> void:
 		_insert(_placed, Vector2(t.origin.x, t.origin.z), 0.6)
 
 
+## Sentier de terre battue : il longe la rive et relie les trois spots et le comptoir.
+func _compute_paths() -> void:
+	var n: int = 400
+	_path_image = Image.create_empty(n, n, false, Image.FORMAT_RF)
+	_path_image.fill(Color(3.0, 0.0, 0.0))
+	var dir: Vector2 = dock_direction.normalized()
+	var shore_walk: Array[Vector2] = []
+	for i in 31:
+		var t: float = float(i) / 30.0
+		var d: Vector2 = dir.rotated(lerpf(-1.9, 1.75, t))
+		shore_walk.append(_shore_along(d) + d * (3.9 + 0.7 * sin(t * 23.0)))
+	for i in shore_walk.size() - 1:
+		_stamp_path(shore_walk[i], shore_walk[i + 1])
+	_stamp_path(_dock_root, _dock_root + dir * 3.6)
+	_stamp_path(_piers[1][0], shore_walk[0])
+	var rock_at := Vector2(spots[1].approach.x, spots[1].approach.z)
+	_stamp_path(rock_at, shore_walk[30])
+	var front: Vector3 = _stand_xform * Vector3(0.0, 0.0, -1.5)
+	_stamp_path(_dock_root + dir * 3.0, Vector2(front.x, front.z))
+	_path_texture = ImageTexture.create_from_image(_path_image)
+
+
+func _stamp_path(a: Vector2, b: Vector2) -> void:
+	var n: int = _path_image.get_width()
+	var scale_px: float = float(n) / PATH_SPAN
+	var corner: Vector2 = pond_center - Vector2.ONE * PATH_SPAN * 0.5
+	var lo: Vector2 = ((a.min(b) - Vector2.ONE * 3.0 - corner) * scale_px).floor()
+	var hi: Vector2 = ((a.max(b) + Vector2.ONE * 3.0 - corner) * scale_px).ceil()
+	for j in range(maxi(int(lo.y), 0), mini(int(hi.y), n - 1) + 1):
+		for i in range(maxi(int(lo.x), 0), mini(int(hi.x), n - 1) + 1):
+			var d: float = _segment_distance(corner + Vector2(i + 0.5, j + 0.5) / scale_px, a, b)
+			if d < _path_image.get_pixel(i, j).r:
+				_path_image.set_pixel(i, j, Color(d, 0.0, 0.0))
+
+
+## Distance au milieu du sentier (3 m au plus).
+func path_distance(p: Vector2) -> float:
+	var n: int = _path_image.get_width()
+	var q: Vector2 = ((p - pond_center) / PATH_SPAN + Vector2.ONE * 0.5) * n
+	if q.x < 0.0 or q.y < 0.0 or q.x >= n or q.y >= n:
+		return 3.0
+	return _path_image.get_pixel(int(q.x), int(q.y)).r
+
+
 # --- Déplacement à pied ------------------------------------------------------
 
 ## Vrai si le joueur peut se tenir en `p` : ponton, terre ferme ou bord de l'eau, hors obstacles.
@@ -312,6 +363,8 @@ func _is_blocked(p: Vector2, radius: float) -> bool:
 			return true
 	if p.distance_to(Vector2(bobber_position.x, bobber_position.z)) < 6.0 + radius:
 		return true
+	if path_distance(p) < 0.9 + minf(radius, 1.5):
+		return true
 	return _hits(_placed, p, radius)
 
 
@@ -362,7 +415,16 @@ func _build_terrain() -> void:
 			else:
 				_ground_tri(b, a, bq, d)
 				_ground_tri(b, bq, c, d)
-	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	var mat := ShaderMaterial.new()
+	mat.shader = GROUND_SHADER
+	mat.set_shader_parameter("sand_color", _pal.sand)
+	mat.set_shader_parameter("path_color", _pal.sand.lerp(_pal.wood, 0.42))
+	mat.set_shader_parameter("deep_color", _pal.water_deep)
+	mat.set_shader_parameter("pond_center", pond_center)
+	mat.set_shader_parameter("pond_radii", pond_radii)
+	mat.set_shader_parameter("path_map", _path_texture)
+	mat.set_shader_parameter("path_span", PATH_SPAN)
+	LowPolyShapes.make_instance(self, b.commit(mat))
 
 
 func _ground_tri(b: LowPolyMesh, a: Vector3, c1: Vector3, c2: Vector3) -> void:
@@ -373,23 +435,26 @@ func _ground_tri(b: LowPolyMesh, a: Vector3, c1: Vector3, c2: Vector3) -> void:
 	b.tri(a, c1, c2, _ground_color(centroid, nrm), Vector3.UP)
 
 
+## Couleur d'une facette. Le sable et le sentier sont peints par le shader du sol.
 func _ground_color(p: Vector3, nrm: Vector3) -> Color:
-	var h: float = p.y
 	var col: Color
-	if h < -0.12:
-		col = _pal.sand.darkened(clampf(-h * 0.1, 0.05, 0.3)).lerp(_pal.water_deep, clampf(-h * 0.07, 0.0, 0.25))
-	elif h < 0.3:
-		col = _pal.sand
-	elif nrm.y < 0.72:
+	if p.y > 30.0:
+		col = _pal.rock.lerp(_pal.panel, clampf((p.y - 30.0) / 25.0, 0.0, 0.7))  # sommets enneigés
+	elif nrm.y < 0.72 and p.y > 1.0:
 		col = _pal.rock.lerp(_pal.grass, 0.2)
-	elif h > 30.0:
-		col = _pal.rock.lerp(_pal.panel, clampf((h - 30.0) / 25.0, 0.0, 0.7))  # sommets enneigés
 	else:
-		var v: float = _noise.get_noise_2d(p.x * 1.5 + 11.0, p.z * 1.5)
-		col = _pal.grass.darkened(0.08) if v > 0.15 else (_pal.grass.lightened(0.05) if v < -0.25 else _pal.grass)
-		col = col.lerp(_pal.sand, clampf((0.6 - h) * 1.2, 0.0, 0.35))
-		col = col.lerp(_pal.grass.lerp(_pal.water_deep, 0.25), clampf((h - 12.0) / 20.0, 0.0, 0.5))
-	return LowPolyShapes.shade(col, _rng, 0.025)
+		col = _grass_color(Vector2(p.x, p.z), p.y)
+	col = LowPolyShapes.shade(col, _rng, 0.018)
+	col.a = _rng.randf()
+	return col
+
+
+## Teinte de l'herbe en `p` : plages plus sombres ou plus dorées, plus froide en altitude.
+func _grass_color(p: Vector2, h: float) -> Color:
+	var v: float = _noise.get_noise_2d(p.x * 1.1 + 11.0, p.y * 1.1)
+	var col: Color = _pal.grass.darkened(0.1 * smoothstep(0.0, 0.45, v))
+	col = col.lerp(_pal.grass.lerp(_pal.flower_yellow, 0.3), smoothstep(0.05, 0.5, -v) * 0.6)
+	return col.lerp(_pal.grass.lerp(_pal.water_deep, 0.25), clampf((h - 12.0) / 20.0, 0.0, 0.5))
 
 
 func _build_water() -> void:
@@ -739,41 +804,86 @@ func _lily_pad(parent: Node3D, r: float, flower: bool) -> void:
 	LowPolyShapes.make_instance(parent, b.commit(LowPolyShapes.MATTE))
 
 
+## Herbe : cartes de hauteur et de teinte du sol, lues par le shader de l'herbe.
 func _build_grass() -> void:
+	var n: int = int(MAP_SPAN / 1.5)
+	var heights := PackedFloat32Array()
+	heights.resize(n * n)
+	var tints := Image.create_empty(n, n, false, Image.FORMAT_RGBA8)
+	var stand_at := Vector2(_stand_xform.origin.x, _stand_xform.origin.z)
+	for j in n:
+		for i in n:
+			var p: Vector2 = pond_center + (Vector2(i + 0.5, j + 0.5) / float(n) - Vector2.ONE * 0.5) * MAP_SPAN
+			heights[j * n + i] = ground_height(p)
+			var col: Color = _grass_color(p, heights[j * n + i])
+			var thick: float = _noise.get_noise_2d(p.x * 0.9 - 40.0, p.y * 0.9 + 25.0)
+			col.a = clampf(0.72 + thick * 0.9, 0.25, 1.0) * smoothstep(2.4, 3.6, p.distance_to(stand_at))
+			tints.set_pixel(i, j, col)
+	var height_image := Image.create_from_data(n, n, false, Image.FORMAT_RF, heights.to_byte_array())
+	grass = GrassField.new()
+	grass.name = "Herbe"
+	add_child(grass)
+	grass.setup(_rng, ImageTexture.create_from_image(height_image), ImageTexture.create_from_image(tints), MAP_SPAN,
+		_path_texture, PATH_SPAN, pond_center)
+
+
+## Fleurs des champs, en nappes d'une même couleur.
+func _build_flowers() -> void:
+	var colors: Array[Color] = [_pal.panel, _pal.flower_yellow, _pal.flower_violet, _pal.accent.lightened(0.15)]
 	var meshes: Array[ArrayMesh] = []
-	for v in 2:
+	for col: Color in colors:
 		var b := LowPolyMesh.new()
-		var col: Color = _pal.grass.lightened(0.04) if v == 0 else _pal.grass.darkened(0.03)
-		for k in 3:
-			var a: float = TAU * float(k) / 3.0 + v
-			var side := Vector3(cos(a), 0.0, sin(a)) * 0.05
-			var tip := Vector3(cos(a + 1.2) * 0.08, 0.3 + 0.08 * k, sin(a + 1.2) * 0.08)
-			b.double_tri(-side, side, tip, col, side.cross(tip), 0.003)
+		for f in 2:
+			var foot := Vector3(0.09 * f, 0.0, 0.07 * f)
+			var head: Vector3 = foot + Vector3(0.03, 0.3 - 0.07 * f, 0.02)
+			var side := Vector3(0.016, 0.0, 0.0)
+			b.double_tri(foot - side, foot + side, head, _pal.grass.darkened(0.1), Vector3.FORWARD, 0.002)
+			for k in 5:
+				var a: float = TAU * float(k) / 5.0 + f
+				var out := Vector3(cos(a), 0.55, sin(a)) * 0.085
+				var wing := Vector3(-sin(a), 0.0, cos(a)) * 0.05
+				b.double_tri(head, head + out - wing, head + out + wing, LowPolyShapes.shade(col, _rng, 0.04), Vector3.UP, 0.002)
+			LowPolyShapes.blob(b, head + Vector3(0.0, 0.012, 0.0), Vector3(0.032, 0.028, 0.032), 0,
+				_pal.sand if col != _pal.flower_yellow else _pal.wood, null, 0.0, 0.0)
 		meshes.append(b.commit(LowPolyShapes.WIND))
-	var lists: Array = _empty_lists(2)
-	for _attempt in 26000:
-		var p: Vector2 = _random_point(110.0)
-		var d: float = pond_sdf(p)
-		if d < 2.0 or _segment_distance(p, _dock_root, _dock_end) < 1.6 or _hits(_obstacles, p, 0.1):
-			continue
-		var s: float = _rng.randf_range(0.45, 0.8)
-		(lists[_rng.randi() % 2] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), ground_point(p)))
-	_instance_variants(meshes, lists, false, 90.0)
+	var lists: Array = _empty_lists(meshes.size())
+	for patch in 150:
+		var c: Vector2 = _random_point(105.0)
+		var kind: int = _rng.randi() % meshes.size()
+		for k in _rng.randi_range(7, 16):
+			var p: Vector2 = c + Vector2.from_angle(_rng.randf() * TAU) * 3.4 * sqrt(_rng.randf())
+			if pond_sdf(p) < 3.2 or path_distance(p) < 1.2 or _hits(_obstacles, p, 0.15) \
+					or p.distance_to(Vector2(_stand_xform.origin.x, _stand_xform.origin.z)) < 3.0:
+				continue
+			(lists[kind] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(
+				Vector3.ONE * _rng.randf_range(0.85, 1.35)), ground_point(p)))
+	_instance_variants(meshes, lists, false, 95.0)
 
 
+## Deux couches : de gros cumulus au-dessus des montagnes, visibles en balade et au menu, et quelques-uns plus haut.
 func _build_clouds() -> void:
-	for i in 12:
+	var mat := LowPolyShapes.MATTE.duplicate() as StandardMaterial3D
+	mat.disable_fog = true  # ils sont plus loin que le décor mais doivent rester nets et blancs
+	mat.emission_enabled = true
+	mat.emission = _pal.sky
+	mat.emission_energy_multiplier = 0.42
+	var white: Color = Color.WHITE.lerp(_pal.panel, 0.35)
+	for i in 16:
 		var b := LowPolyMesh.new()
-		var col: Color = _pal.panel
 		var shade_fn := func(dir: Vector3) -> Color:
-			return col.darkened(0.06) if dir.y < -0.2 else col
-		for k in _rng.randi_range(3, 5):
-			var r: float = _rng.randf_range(8.0, 13.0)
-			LowPolyShapes.blob(b, Vector3(k * 10.0 + _rng.randf_range(-2.5, 2.5), _rng.randf_range(0.0, 4.0), _rng.randf_range(-4.0, 4.0)),
-				Vector3(r, r * 0.6, r * 0.8), 1, col, _rng, 0.1, 0.0, Basis.IDENTITY, shade_fn)
-		var a: float = _rng.randf() * TAU
-		var pos := Vector3(_rng.randf_range(-320.0, 320.0), _rng.randf_range(70.0, 110.0), pond_center.y + _rng.randf_range(-320.0, -140.0))
-		if i % 3 == 0:
-			pos.z = pond_center.y + _rng.randf_range(140.0, 300.0)
-		var cloud := LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE), Transform3D(Basis(Vector3.UP, a * 0.1), pos), false)
+			return white.lerp(_pal.sky, 0.12) if dir.y < -0.25 else white
+		var puffs: int = _rng.randi_range(4, 6)
+		for k in puffs:
+			var mid: float = 1.0 - absf(float(k) / float(puffs - 1) * 2.0 - 1.0)  # plus haut au milieu
+			var r: float = _rng.randf_range(11.0, 15.0) + mid * 14.0
+			LowPolyShapes.blob(b, Vector3((k - puffs * 0.5) * 16.0, r * 0.35, _rng.randf_range(-4.0, 4.0)),
+				Vector3(r, r * 0.72, r * 0.8), 1, white, _rng, 0.08, 0.0, Basis.IDENTITY, shade_fn)
+		var low: bool = i < 11
+		var a: float = TAU * (float(i) + _rng.randf_range(-0.3, 0.3)) / 11.0
+		var dist: float = _rng.randf_range(330.0, 400.0) if low else _rng.randf_range(150.0, 260.0)
+		var height: float = _rng.randf_range(82.0, 125.0) if low else _rng.randf_range(110.0, 150.0)
+		var pos := Vector3(cos(a) * dist, height, pond_center.y + sin(a) * dist)
+		# Tournés vers l'étang, pour montrer leur grand côté.
+		var cloud := LowPolyShapes.make_instance(self, b.commit(mat),
+			Transform3D(Basis(Vector3.UP, PI * 0.5 - a), pos), false)
 		_clouds.append(cloud)
