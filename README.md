@@ -1,6 +1,16 @@
-# Rogue-lite de pêche 3D (Godot 4.8)
+# Rogue-lite de pêche 3D (Godot)
 
-Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
+Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Consignes de travail : [CLAUDE.md](CLAUDE.md)
+
+## Reprendre le travail
+
+1. **Où on en est** : étapes 1 (nettoyage) et 2 (run minimale) de la refonte faites, voir « État actuel » ci-dessous. Rien de l'étape 2 n'a encore été essayé dans Godot.
+2. **Ce qu'il faut faire d'abord** : ouvrir le projet dans Godot (voir « Lancer »), lancer les tests sans affichage, puis jouer une run à la main (deux manches, une défaite, une reprise avec Continuer).
+3. **Étape suivante** : 3, le marchand de manche (voir [PLAN.md](PLAN.md), « Ordre des travaux »).
+4. **Décisions déjà prises** : dans [PROMPT.md](PROMPT.md), « Journal des modifications v3 → v4 » (validées, et choix par défaut à contester).
+5. **Version de Godot** : le cahier des charges vise Godot 4.8 ; le projet a été ouvert en dernier avec **Godot 4.7.2** (`config/features` = 4.7 dans `project.godot`). À trancher.
+
+`run_state.gd` et `run_panel.gd` n'ont pas encore leur fichier `.uid` : Godot les crée à la première ouverture du projet (à commiter ensuite).
 
 ## Changement de cap : rogue-lite (refonte en cours)
 
@@ -126,11 +136,17 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 
 ### Lancer
 
-1. Ouvrir Godot 4.8, « Importer », choisir `project.godot` dans ce dossier.
+1. Ouvrir Godot (voir la version ci-dessus), « Importer », choisir `project.godot` dans ce dossier.
 2. Appuyer sur F5.
 
+En ligne de commande, depuis le dossier du projet (remplacer le chemin par celui de ton exécutable Godot) :
+
 ```powershell
-& "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche"
+$godot = "C:\chemin\vers\Godot_v4.x-stable_win64.exe"
+```
+
+```powershell
+& $godot --path .
 ```
 
 ### Commandes
@@ -152,10 +168,10 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 | H | masquer ou réafficher le rappel des touches (choix retenu) |
 | F1 (au menu, débogage) | changer de point de vue |
 
-### Tests de l'économie et de la sauvegarde
+### Tests sans affichage
 
 ```powershell
-& "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --headless --path "C:\Users\lilia\Desktop\Jeu de peche" res://tests/test_runner.tscn
+& $godot --headless --path . res://tests/test_runner.tscn
 ```
 
 Grands nombres, formules des améliorations, valeur des prises, prises et achats, run (quotas, lancers, bonus, victoire, défaite, reprise au début de la manche), objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, version inconnue, anciennes sauvegardes ignorées), table des raretés sur 10 millions de tirages, mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
@@ -163,7 +179,7 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 ### Banc d'essai du pêcheur
 
 ```powershell
-& "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" res://tests/fisher_lab.tscn -- --sheet=run,walk --measure
+& $godot --path . res://tests/fisher_lab.tscn -- --sheet=run,walk --measure
 ```
 
 `--sheet` enregistre une planche par animation dans `captures/lab_<nom>.png` ; `--measure` affiche la pire traversée bras-corps et le pire à-coup de chacune.
@@ -171,7 +187,7 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 ### Tests automatiques par captures
 
 ```powershell
-& "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
+& $godot --path . -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
 Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir (va au comptoir et ouvre la boutique), finmanche / suivante / nouvellerun (run), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
