@@ -784,6 +784,12 @@ func _run_debug(delta: float) -> void:
 				GameOptions.fov = action.right(2).to_float()
 			"sansflash":
 				GameOptions.reduce_flashes = true
+			"clic", "declic":
+				var click := InputEventMouseButton.new()
+				click.button_index = MOUSE_BUTTON_LEFT
+				click.pressed = action == "clic"
+				click.position = get_viewport().get_visible_rect().size * 0.5
+				Input.parse_input_event(click)
 			"aide":
 				var key := InputEventKey.new()
 				key.physical_keycode = KEY_H
