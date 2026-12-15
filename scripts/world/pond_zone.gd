@@ -49,6 +49,10 @@ var _reed_spots: Array[Vector2] = []   # touffes de roseaux imposées
 ## Comptoir de vente de l'étang, à quelques pas du ponton.
 var stand: MarketStand
 var grass: GrassField
+var life: PondLife
+var pads: Array[Node3D] = []           ## nénuphars
+var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
+var leafy_trees: Array[Vector3] = []   ## pieds des feuillus, bouleaux et saules
 ## Cabane de la rive d'en face (repère local : -Z vers l'étang).
 var cabin_xform: Transform3D
 var _flats: Array[Vector4] = []        # terrains aplanis : x, z, rayon, hauteur
@@ -88,6 +92,10 @@ func _ready() -> void:
 	_build_grass()
 	_build_flowers()
 	_build_clouds()
+	life = PondLife.new()
+	life.name = "Vie"
+	add_child(life)
+	life.build(self)
 
 
 func _process(delta: float) -> void:
@@ -272,6 +280,16 @@ func shore_along(d: Vector2) -> Vector2:
 
 func dock_root() -> Vector2:
 	return _dock_root
+
+
+## Vrai si rien n'est posé à cet endroit (rocher, nénuphar, barque, ponton…) et qu'aucune ligne n'y passe.
+func is_free(p: Vector2, radius: float) -> bool:
+	for spot: FishingSpot in spots:
+		var seat := Vector2(spot.seat.origin.x, spot.seat.origin.z)
+		var facing := Vector2(spot.facing().x, spot.facing().z)
+		if _segment_distance(p, seat, seat + facing * (spot.cast_max + 1.0)) < 2.5 + radius:
+			return false
+	return not _hits(_placed, p, radius) and not _hits(_obstacles, p, radius) and not is_on_dock(p)
 
 
 ## Réserve un cercle : le décor aléatoire n'y pousse pas.
@@ -729,6 +747,8 @@ func _forest(p: Vector2) -> float:
 func _plant(lists: Array, v: int, p: Vector2, s: float, room: float, trunk: float) -> void:
 	_insert(_placed, p, room)
 	_insert(_obstacles, p, trunk)
+	if v < 5 or v > 7:
+		leafy_trees.append(ground_point(p))
 	(lists[v] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.92, 1.12), s)),
 		ground_point(p) + Vector3(0.0, -0.15, 0.0)))
 
@@ -1040,6 +1060,7 @@ func _build_lily_pads() -> void:
 			pad.rotation.y = _rng.randf() * TAU
 			_lily_pad(pad, _rng.randf_range(0.3, 0.55), _rng.randf() < 0.3)
 			_floaters.append(pad)
+			pads.append(pad)
 			_float_bases.append(0.02)
 
 
@@ -1115,6 +1136,8 @@ func _build_flowers() -> void:
 	for patch in 150:
 		var c: Vector2 = _random_point(105.0)
 		var kind: int = _rng.randi() % meshes.size()
+		if pond_sdf(c) > 3.2:
+			flower_points.append(ground_point(c))
 		for k in _rng.randi_range(7, 16):
 			var p: Vector2 = c + Vector2.from_angle(_rng.randf() * TAU) * 3.4 * sqrt(_rng.randf())
 			if pond_sdf(p) < 3.2 or path_distance(p) < 1.2 or _hits(_obstacles, p, 0.15) \

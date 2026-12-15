@@ -70,6 +70,8 @@ const DEBUG_CAMERAS: Dictionary = {
 	"plan_soleil": [Vector3(8.0, 3.0, 24.0), Vector3(-6.0, 6.0, -30.0), 65.0],
 }
 var _debug_camera: Camera3D
+var _debug_follow: Node3D          # animal suivi par la caméra de contrôle
+var _debug_reach: float = 1.0
 var _frames_from: int = -1
 var _frames_at: int = 0
 var _sell: SellPanel
@@ -172,8 +174,12 @@ func _process(delta: float) -> void:
 	_update_fov(delta)
 	var at: Vector3 = fisher.global_position
 	zone.grass.walker = at
+	zone.life.walker = at
 	AudioManager.water_near = 1.0 - clampf(zone.pond_sdf(Vector2(at.x, at.z)) / 22.0, 0.0, 1.0)
 	_run_debug(delta)
+	if _debug_follow != null:
+		var seen: Vector3 = _debug_follow.global_position + Vector3(0.0, 0.1 * _debug_reach, 0.0)
+		_debug_camera.look_at_from_position(seen + Vector3(0.62, 0.38, 0.69) * _debug_reach, seen)
 
 
 ## Le champ de vision choisi vaut pendant la balade ; menu et pêche gardent le cadrage pour lequel ils sont composés.
@@ -756,11 +762,25 @@ func _run_debug(delta: float) -> void:
 					_debug_camera = Camera3D.new()
 					_debug_camera.far = camera.far
 					add_child(_debug_camera)
+				_debug_follow = null
 				var plan: Array = DEBUG_CAMERAS[action]
 				_debug_camera.look_at_from_position(plan[0], plan[1])
 				_debug_camera.fov = plan[2]
 				_debug_camera.make_current()
+			"suivre_canards", "suivre_heron", "suivre_grenouille", "suivre_nenuphar", "suivre_oiseau", "suivre_mouettes", "suivre_papillon", "suivre_libellule":
+				if _debug_camera == null:
+					_debug_camera = Camera3D.new()
+					_debug_camera.far = camera.far
+					add_child(_debug_camera)
+				var animal: String = action.trim_prefix("suivre_")
+				_debug_follow = zone.life.debug_target(animal)
+				_debug_reach = {"canards": 3.6, "heron": 3.8, "mouettes": 11.0, "oiseau": 2.2}.get(animal, 1.3)
+				_debug_camera.fov = 45.0
+				_debug_camera.make_current()
+			"effrayer":
+				zone.life.debug_scare()
 			"plan_fin":
+				_debug_follow = null
 				camera.make_current()
 			"continuer":
 				_start_game(true)

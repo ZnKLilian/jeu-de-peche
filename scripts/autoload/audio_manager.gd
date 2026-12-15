@@ -14,6 +14,7 @@ var water_near: float = 1.0
 var _wind: AudioStreamPlayer
 var _water: AudioStreamPlayer
 var _bird: AudioStreamPlayer
+var _critter: AudioStreamPlayer
 var _songs: Array[AudioStreamWAV] = []
 var _bird_wait: float = 3.0
 
@@ -84,8 +85,22 @@ func _build_ambience() -> void:
 	_bird = AudioStreamPlayer.new()
 	_bird.bus = &"Ambiance"
 	add_child(_bird)
+	_critter = AudioStreamPlayer.new()
+	_critter.bus = &"Ambiance"
+	add_child(_critter)
+	_streams[&"coa"] = _croak()
 	for k in 5:
 		_songs.append(_birdsong(k))
+
+
+## Bruit d'animal, sur le volume « Ambiance ». Un seul à la fois : le suivant attend la fin du précédent.
+func ambient(sound: StringName, volume_db: float) -> void:
+	if _critter.playing or not _streams.has(sound):
+		return
+	_critter.stream = _streams[sound]
+	_critter.volume_db = volume_db
+	_critter.pitch_scale = _rng.randf_range(0.85, 1.2)
+	_critter.play()
 
 
 func _loop_player(stream: AudioStreamWAV) -> AudioStreamPlayer:
@@ -179,6 +194,20 @@ func _birdsong(kind: int) -> AudioStreamWAV:
 			var u: float = float(i) / (length * RATE)
 			phase += TAU * (f + slide * u + 60.0 * sin(u * TAU * 3.0)) / RATE
 			buf[start + i] += sin(phase) * pow(sin(u * PI), 1.5) * 0.3
+	return _to_wav(buf)
+
+
+## Coassement : deux « coa » graves, hachés par la vibration de la gorge.
+func _croak() -> AudioStreamWAV:
+	var buf := _buffer(0.52)
+	var phase: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var local: float = fmod(t, 0.27) / 0.2
+		phase += TAU * lerpf(560.0, 400.0, minf(local, 1.0)) / RATE
+		if local < 1.0:
+			var pulse: float = pow(0.5 + 0.5 * sin(TAU * 46.0 * t), 2.0)
+			buf[i] = (sin(phase) + 0.5 * sin(phase * 2.0) + 0.25 * sin(phase * 3.0)) * pulse * sin(local * PI) * 0.26
 	return _to_wav(buf)
 
 

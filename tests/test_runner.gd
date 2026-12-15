@@ -41,6 +41,7 @@ func _run() -> void:
 	_test_sounds()
 	_test_catch_show()
 	_test_walkable_shore()
+	_test_pond_life()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -180,6 +181,46 @@ func _test_walkable_shore() -> void:
 		_check(ok, "accessible à pied : " + goal)
 	var inside: Vector3 = zone.cabin_xform.origin
 	_check(not zone.can_stand(Vector2(inside.x, inside.z)), "on ne traverse pas la cabane")
+	zone.free()
+
+
+## Les animaux restent à leur place et réagissent à l'approche du joueur.
+func _test_pond_life() -> void:
+	var zone := PondZone.new()
+	add_child(zone)
+	var life: PondLife = zone.life
+	var clear: int = 0
+	var length: float = life.duck_path.get_baked_length()
+	for i in 200:
+		var p: Vector3 = life.duck_path.sample_baked(length * i / 200.0)
+		if zone.is_free(Vector2(p.x, p.z), 0.3) and zone.pond_sdf(Vector2(p.x, p.z)) < -1.5:
+			clear += 1
+	_check(clear == 200, "canards : trajet dégagé (%d/200)" % clear)
+	_check(life.heron.posts.size() == 4, "héron : quatre postes")
+	for post: Vector3 in life.heron.posts:
+		_check(zone.ground_height(Vector2(post.x, post.z)) < -0.1, "héron : les pieds dans l'eau")
+	for i in 60 * 20:
+		life.step(1.0 / 60.0)
+	var old_post: int = life.heron.post
+	life.walker = life.heron.position + Vector3(3.0, 0.0, 0.0)
+	life.step(0.016)
+	_check(life.heron.flying and life.heron.post != old_post, "héron : s'envole à l'approche")
+	var frog: PondLife.Frog = life.frogs[5]
+	life.walker = frog.position + Vector3(1.0, 0.0, 0.0)
+	life.step(0.016)
+	_check(frog.state == PondLife.Frog.JUMPING, "grenouille : saute à l'eau")
+	var bird: PondLife.Songbird = life.songbirds[0]
+	life.walker = bird.position + Vector3(1.5, 0.0, 0.0)
+	life.step(0.016)
+	_check(bird.flying, "passereau : s'envole")
+	life.walker = Vector3(0.0, 0.0, 1000.0)
+	for i in 60 * 15:
+		life.step(1.0 / 60.0)
+	_check(not life.heron.flying and life.heron.position.distance_to(life.heron.posts[life.heron.post]) < 0.01, "héron : reposé")
+	_check(frog.state == PondLife.Frog.HIDDEN, "grenouille : reste cachée un moment")
+	for b: PondLife.Songbird in life.songbirds:
+		var p := Vector2(b.position.x, b.position.z)
+		_check(b.flying or (zone.can_stand(p) and absf(b.position.y - zone.ground_height(p)) < 0.15), "passereau : posé au sol")
 	zone.free()
 
 
