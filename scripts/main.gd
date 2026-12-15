@@ -726,6 +726,8 @@ func _run_debug(delta: float) -> void:
 				fisher.start_inspect()
 			"geste0", "geste1", "geste2", "geste3", "geste4", "geste5":
 				fisher.play_fidget(int(action.right(1)))
+			"brandir", "epaules", "hourra":
+				fisher.react(StringName(action))
 			"vue":
 				_player.set_first_person(not _player.first_person)
 			"pause":

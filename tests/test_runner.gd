@@ -35,6 +35,8 @@ func _run() -> void:
 	_test_mutations()
 	_test_collection()
 	_test_migration()
+	_test_run_cycle()
+	_test_fisher_animations()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -48,6 +50,41 @@ func _check(ok: bool, what: String) -> void:
 
 func _near(a: float, b: float, tol: float = 1e-6) -> bool:
 	return absf(a - b) <= tol * maxf(1.0, absf(b))
+
+
+## Aucun bras ne traverse le corps, dans aucune animation, et aucun bras ne se retourne d'un coup.
+func _test_fisher_animations() -> void:
+	var lab := Node3D.new()
+	add_child(lab)
+	for kind: String in FisherLab.KINDS:
+		var m: Dictionary = FisherLab.measure(lab, kind)
+		_check(m["depth"] < 0.006, "pêcheur « %s » : bras hors du corps (%.1f mm à %.2f s)" % [kind, m["depth"] * 1000.0, m["depth_at"]])
+		_check(m["jerk"] < deg_to_rad(30.0), "pêcheur « %s » : bras sans à-coup (%.0f° à %.2f s)" % [kind, rad_to_deg(m["jerk"]), m["jerk_at"]])
+	var seated := Fisher.new()
+	lab.add_child(seated)
+	seated.set_process(false)
+	var closest := {"d": INF}
+	FisherLab.simulate(seated, "sit_cast", 1.0, func(x: Fisher) -> void:
+		closest["d"] = minf(closest["d"], x.left_arm_rod_distance()))
+	_check(closest["d"] > 0.065, "pêcheur assis : avant-bras gauche à côté de la canne (%.0f mm)" % (closest["d"] * 1000.0))
+	lab.queue_free()
+
+
+## Course : le pied posé recule exactement à la vitesse du sol (il ne glisse pas) et il existe une phase de vol.
+func _test_run_cycle() -> void:
+	var f := Fisher.new()
+	add_child(f)
+	f.set_process(false)
+	var cycle: float = 3.8
+	var a: Vector3 = f._run_foot(0.05, cycle)
+	var b: Vector3 = f._run_foot(0.1, cycle)
+	_check(absf((a.x - b.x) - 0.05 * cycle) < 0.02, "course : pied d'appui planté au sol")
+	for edge: float in [Fisher.RUN_BETA, 1.0]:
+		var before: Vector3 = f._run_foot(edge - 0.0005, cycle)
+		var after: Vector3 = f._run_foot(fposmod(edge + 0.0005, 1.0), cycle)
+		_check(before.distance_to(after) < 0.02, "course : raccord appui-envol sans saut")
+	_check(Fisher.RUN_BETA < 0.5, "course : phase de vol entre deux appuis")
+	f.queue_free()
 
 
 func _test_big_number() -> void:

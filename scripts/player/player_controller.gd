@@ -4,7 +4,7 @@ extends Node
 ## Pas de physique : le sol et les obstacles viennent de la zone (aucune chute possible hors de la carte).
 
 @export var walk_speed: float = 2.3
-@export var run_speed: float = 6.2
+@export var run_speed: float = 5.0
 @export var acceleration: float = 6.0
 @export var deceleration: float = 8.0
 @export var turn_speed: float = 8.0

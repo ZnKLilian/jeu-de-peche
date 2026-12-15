@@ -32,6 +32,8 @@ const BREAK_TIME: float = 0.5
 const ESCAPE_TIME: float = 1.5
 const COMBO_STEP: float = 0.05
 const COMBO_MAX: float = 2.0
+const TROPHY_MAX: float = 0.55             ## longueur maximale du poisson tenu à la main (mètres)
+const TROPHY_HOLD: float = 1.0
 const DANGLE: float = 0.75                ## longueur du fil sous le scion quand le bouchon pend
 
 var fisher: Fisher
@@ -79,6 +81,11 @@ var _reveal_from: Vector3
 var _reveal_info: Dictionary = {}
 var _reveal_hold: float = 0.8
 var _announced: bool = false
+## Poisson tenu à bout de bras après la présentation, puis glissé dans la bourriche.
+var _trophy: MeshInstance3D
+var _leaving: bool = false
+var _trophy_t: float = 0.0
+var _trophy_scale: float = 1.0
 var _click_timer: float = 0.0
 var _meshes: Dictionary = {}
 
@@ -104,6 +111,8 @@ func start(spot: FishingSpot) -> void:
 func stop() -> void:
 	_clear_shadow()
 	_clear_reveal()
+	_clear_trophy()
+	fisher.reel_speed = 0.0
 	bite_window.emit(false)
 	fisher.rod_swing = 0.0
 	fisher.rod_bend = 0.0
@@ -128,6 +137,8 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_t += delta
+	_update_trophy(delta)
+	fisher.reel_speed = 1.6 if phase == Phase.REELING else 0.0
 	var pressed: bool = Input.is_action_pressed(&"fish_action")
 	if input_blocker.is_valid() and input_blocker.call() and not _held:
 		pressed = false
@@ -304,6 +315,7 @@ func _plunge() -> void:
 	Splash.spawn(get_parent(), bobber.global_position, 0.25)
 	AudioManager.play(&"bloup")
 	bite_window.emit(true)
+	fisher.express(&"surprise", 0.6)
 	if _first:
 		feedback.emit("Clique pour ferrer !", &"info", bobber.global_position)
 	_set_phase(Phase.BITE)
@@ -321,6 +333,7 @@ func _hook(reaction: float) -> void:
 		feedback.emit("Ferré !", &"good", bobber.global_position)
 	AudioManager.play(&"ferrage")
 	fisher.rod_swing = -0.35
+	fisher.express(&"effort", 0.4)
 	create_tween().tween_property(fisher, "rod_swing", 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	Splash.spawn(get_parent(), bobber.global_position, 0.6)
 	_tension = 0.45
@@ -361,7 +374,9 @@ func _update_fight(delta: float, pressed: bool) -> void:
 	var danger: float = maxf(_at_max / BREAK_TIME, _at_min / ESCAPE_TIME)
 
 	# Moulinet : petits clics tant qu'on maintient.
+	fisher.express(&"effort", 0.25)
 	if pressed:
+		fisher.reel_speed = 2.4
 		_click_timer -= delta
 		if _click_timer <= 0.0:
 			_click_timer = 0.07
@@ -397,6 +412,7 @@ func _update_fight(delta: float, pressed: bool) -> void:
 func _lose(text: String, sound: StringName) -> void:
 	feedback.emit(text, &"bad", bobber.global_position)
 	AudioManager.play(sound)
+	fisher.react(&"epaules")
 	_reset_combo()
 	_clear_shadow()
 	_end_fight_visuals()
@@ -407,6 +423,7 @@ func _miss(text: String) -> void:
 	bite_window.emit(false)
 	feedback.emit(text, &"bad", bobber.global_position)
 	AudioManager.play(&"rate")
+	fisher.react(&"epaules")
 	_reset_combo()
 	bobber.shake = 0.0
 	if _shadow != null:
@@ -454,6 +471,7 @@ func _update_reel() -> void:
 
 func _land() -> void:
 	_end_fight_visuals()
+	_clear_trophy()
 	_clear_shadow()
 	combo += 1
 	combo_changed.emit(combo, combo_multiplier())
@@ -505,6 +523,7 @@ func _land() -> void:
 	bobber.floating = false
 	_reel_from = bobber.global_position
 	_announced = false
+	_leaving = false
 	_set_phase(Phase.REVEAL)
 
 
@@ -535,6 +554,9 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 			_announced = true
 			caught.emit(info)
 			var rank: int = Rarities.rank(_fish.rarity)
+			fisher.express(&"joie", _reveal_hold + 0.5)
+			if rank >= Rarities.rank(&"rare") or info["record"]:
+				fisher.react(&"hourra")
 			AudioManager.play(&"prise_legendaire" if rank >= Rarities.rank(&"legendaire") else &"prise_epique"
 				if rank >= Rarities.rank(&"epique") else &"prise_rare" if rank >= Rarities.rank(&"rare") else &"prise")
 			if info["record"]:
@@ -550,16 +572,28 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 		return
 	var v: float = clampf((_t - hold_end) / (LEAVE if info.get("stored", true) else 0.65), 0.0, 1.0)
 	if info.get("stored", true):
-		# Le poisson file dans la bourriche, posée près du pêcheur.
-		var bag: Vector3 = fisher.global_position + Vector3(0.0, 0.5, 0.0)
-		var pos2: Vector3 = present.lerp(bag, v * v)
-		_reveal.global_transform = Transform3D(face, pos2).scaled_local(Vector3.ONE * scale_f * (1.0 - v * 0.9))
+		# Le poisson file dans la main du pêcheur, qui le brandit pendant qu'on peut déjà relancer.
+		if not _leaving:
+			_leaving = true
+			fisher.react(&"brandir")
+		var hand: Transform3D = fisher.trophy_transform()
+		var held: float = minf(scale_f, TROPHY_MAX / maxf(_fish.length, 0.01))
+		_reveal.global_transform = Transform3D(face.slerp(hand.basis, v), present.lerp(hand.origin, v * v)) \
+			.scaled_local(Vector3.ONE * lerpf(scale_f, held, v))
+		if v >= 1.0:
+			_trophy = _reveal
+			_trophy_scale = held
+			_trophy_t = 0.0
+			_reveal = null
 	else:
 		# Bourriche pleine : le poisson est relâché et replonge dans l'étang.
 		var water_at: Vector3 = Vector3(_reveal_from.x, 0.0, _reveal_from.z).lerp(Vector3(fisher.global_position.x, 0.0, fisher.global_position.z), 0.3)
 		var pos3: Vector3 = present.lerp(water_at, v) + Vector3(0.0, sin(v * PI) * 0.6, 0.0)
 		var dive := Basis(Vector3.BACK, -PI * 0.5 * v)
 		_reveal.global_transform = Transform3D(face * dive, pos3).scaled_local(Vector3.ONE * scale_f)
+		if not _leaving:
+			_leaving = true
+			fisher.react(&"epaules")
 		if v >= 1.0:
 			Splash.spawn(get_parent(), water_at, 0.5)
 			Ripple.spawn(get_parent(), water_at + Vector3(0.0, 0.02, 0.0), 0.9)
@@ -567,6 +601,27 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 	if v >= 1.0:
 		_clear_reveal()
 		_set_phase(Phase.READY)
+
+
+func _update_trophy(delta: float) -> void:
+	if _trophy == null:
+		return
+	_trophy_t += delta
+	var hand: Transform3D = fisher.trophy_transform()
+	var u: float = smoothstep(TROPHY_HOLD, TROPHY_HOLD + 0.3, _trophy_t)
+	# Puis il glisse dans la bourriche, posée à côté du pêcheur.
+	var bag: Vector3 = fisher.global_transform * Vector3(-0.5, 0.15, 0.1)
+	var wiggle := Basis(Vector3.UP, sin(_trophy_t * 26.0) * 0.14 * (1.0 - u))
+	_trophy.global_transform = Transform3D(hand.basis * wiggle, hand.origin.lerp(bag, u)) \
+		.scaled_local(Vector3.ONE * _trophy_scale * (1.0 - u * 0.9))
+	if u >= 1.0:
+		_clear_trophy()
+
+
+func _clear_trophy() -> void:
+	if _trophy != null:
+		_trophy.queue_free()
+		_trophy = null
 
 
 # --- Outils -------------------------------------------------------------------

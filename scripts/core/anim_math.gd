@@ -40,6 +40,28 @@ static func envelope(t: float, dur: float, fade_in: float, fade_out: float) -> f
 	return smoothstep(0.0, fade_in, t) * (1.0 - smoothstep(dur - fade_out, dur, t))
 
 
+## Courbe passant par des clés (instant, x, y), sans cassure ; `t_in` et `t_out` sont les vitesses aux extrémités.
+static func keyed(keys: Array[Vector3], t: float, t_in: Vector2, t_out: Vector2) -> Vector2:
+	var n: int = keys.size()
+	var k: int = 0
+	while k < n - 2 and t > keys[k + 1].x:
+		k += 1
+	var a: Vector3 = keys[k]
+	var b: Vector3 = keys[k + 1]
+	var h: float = maxf(b.x - a.x, 0.0001)
+	var ma: Vector2 = t_in if k == 0 else _key_slope(keys[k - 1], b)
+	var mb: Vector2 = t_out if k == n - 2 else _key_slope(a, keys[k + 2])
+	var u: float = clampf((t - a.x) / h, 0.0, 1.0)
+	var u2: float = u * u
+	var u3: float = u2 * u
+	return Vector2(a.y, a.z) * (2.0 * u3 - 3.0 * u2 + 1.0) + ma * h * (u3 - 2.0 * u2 + u) \
+		+ Vector2(b.y, b.z) * (3.0 * u2 - 2.0 * u3) + mb * h * (u3 - u2)
+
+
+static func _key_slope(a: Vector3, b: Vector3) -> Vector2:
+	return Vector2(b.y - a.y, b.z - a.z) / maxf(b.x - a.x, 0.0001)
+
+
 ## IK à deux os dans l'espace du parent de la chaîne.
 ## Renvoie [base du segment haut, base du segment bas] : chaque os pointe vers -Y local et plie autour de +X local.
 ## L'articulation du milieu (genou, coude) part vers `pole`. `axis_sign` choisit le sens de l'axe X des os,

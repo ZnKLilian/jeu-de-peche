@@ -52,6 +52,12 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 
 **Animations du pêcheur**
 - **Marche et course** : les jambes sont animées par cinématique inverse. Les pieds restent posés au sol pendant l'appui et déroulent du talon à la pointe. Ils suivent aussi le relief.
+- **Foulée de course** : cycle distinct de la marche, avec phase de vol, talon qui remonte, genou qui passe devant et pied qui se pose sous le corps. Coudes pliés à angle droit, poings fermés.
+- **Demi-tour** : sur place, il pivote en pas, chaque pied restant planté pendant son appui.
+- **Aucune traversée** : les bras contournent le buste, la tête, les jambes et la canne rangée. C'est vérifié par les tests, image par image, sur toutes les animations.
+- **Mains et visage** : doigts articulés qui se ferment sur la canne, sourcils, moustache, bouche et pommettes mobiles (joie, surprise, effort, dépit…).
+- **Réactions de pêche** : il brandit sa prise avant de la glisser dans la bourriche, lève le poing pour un poisson rare ou un record, hausse les épaules quand le poisson s'échappe. On peut relancer sans attendre la fin.
+- **Gilet** : les pans s'écartent avec la course, les rebonds et les virages.
 - **Le corps suit le mouvement** : le bassin se balance et le buste tourne à contre-sens. Le pêcheur se penche en courant ou en accélérant et s'incline dans les virages. Les bras ont un léger retard, à la manière d'un ressort, et la canne dans le dos rebondit.
 - **Naturel** : le buste suit le bassin avec un léger retard, la tête et le buste anticipent les virages, il se penche en montée et se redresse en descente, il cligne des yeux et son chapeau oscille un peu.
 - **Essoufflement** : après une course, il respire plus vite et plus fort.
@@ -62,7 +68,7 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
   - D'un coup de poignet, les brins jaillissent un à un en claquant.
   - Il la présente à deux mains, la fait rouler, regarde la caméra avec un hochement de tête, puis la replie et la rengaine.
   - Bouger annule l'inspection en douceur.
-- Marche à 2,3 m/s et course à 6,2 m/s (Maj), pour que la cadence des pas reste naturelle.
+- Marche à 2,3 m/s et course à 5 m/s (Maj), pour que la cadence des pas reste naturelle.
 
 ### Lancer
 
@@ -97,13 +103,21 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 
 Grands nombres, formules des améliorations, valeur des prises, bourriche et vente, objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, horloge reculée, version inconnue, migration), table des raretés sur 10 millions de tirages, pitié (simulée sur 60 000 prises), mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
 
+### Banc d'essai du pêcheur
+
+```powershell
+& "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" res://tests/fisher_lab.tscn -- --sheet=run,walk --measure
+```
+
+`--sheet` enregistre une planche par animation dans `captures/lab_<nom>.png` ; `--measure` affiche la pire traversée bras-corps et le pire à-coup de chacune.
+
 ### Tests automatiques par captures
 
 ```powershell
 & "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche. Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche. Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 
@@ -139,13 +153,8 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 - Support manette et vibrations ; repères visuels pour jouer sans le son.
 - Ambiance sonore (oiseaux, vent, clapotis) et sons de pas synchronisés aux appuis.
 
-**Animation**
-- Doigts qui se ferment sur la canne, expressions.
-- Réactions de pêche (brandir la prise, hausser les épaules).
-- Mouvement secondaire du gilet ; vrai pas de demi-tour.
-
 **Technique**
-- Découper `fisher.gd` (rig, locomotion, gestes, inspection).
+- Découper `fisher.gd` (locomotion, gestes, inspection) ; les pièces du corps sont déjà dans `fisher_body.gd`.
 - Transformer les scénarios `--auto` en tests de non-régression.
 - Exposer les réglages avec `@export` ; niveaux de détail et options graphiques.
 - Remplacer à terme les sons générés par de vrais fichiers audio.
