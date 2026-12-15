@@ -23,6 +23,13 @@ extends Resource
 @export var sun: Color
 @export var ambient: Color
 
+@export_group("Moments de la journée")
+@export var dusk_sky: Color
+@export var dusk_horizon: Color
+@export var night_sky: Color
+@export var night_horizon: Color
+@export var moon: Color
+
 @export_group("Personnages")
 @export var skin: Color
 @export var cloth_dark: Color

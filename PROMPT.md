@@ -141,7 +141,7 @@ Le premier poisson commun de l'étang vaut 5 pièces d'or. Coût d'une améliora
 | Chance | +2 % sur les raretés | 250 |
 
 - Effet de l'amélioration doublé aux niveaux 10, 25, 50 et 100, avec une célébration. Les réductions de durée sont plafonnées.
-- **Automatisation :** pêcheur engagé (500), moulinet auto (2 000), nasse (25 000), bateau (500 000), drone (20 M). Chacun est visible dans le décor. En automatique, le bonus de Chance (améliorations, talents, reliques) est divisé par 2 ; les taux de base et la pitié restent identiques.
+- **Automatisation :** pêcheur engagé (500), moulinet auto (3 000), nasse (60 000), bateau (3 M), drone (200 M) ; +40 % par niveau, 50 niveaux. Vivier (300, +20 % par niveau, +20 places), vente rapide (10 000), vente automatique (250 000). Chacun est visible dans le décor. En automatique, le bonus de Chance (améliorations, talents, reliques) est divisé par 2 ; les taux de base et la pitié restent identiques.
 - **Prestige « Nouvelle marée » :** perles = partie entière de √(or gagné pendant la partie / 1 000 000), disponible à partir de 10 perles. Chaque perle non dépensée donne +2 % de valeur. Aquapédia, reliques, Coquillages et succès sont conservés.
 - **Talents :** trois branches (Pêcheur, Flotte, Fortune) de 15 talents chacune.
 - **Activités :** 3 quêtes par jour, 250 succès, coffre toutes les 10 minutes, événements (pluie, orage, neige, brume, pleine lune, banc doré, épave) toutes les 5 à 10 minutes.

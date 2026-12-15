@@ -15,6 +15,7 @@ signal combo_changed(count: int, multiplier: float)
 
 enum Phase { OFF, READY, CHARGING, CASTING, WAITING, TREMBLE, BITE, FIGHT, REVEAL, REELING }
 
+const IDLE_AFTER: float = 10.0            ## ligne rentrée depuis ce temps (s) : le joueur ne pêche plus
 const CHARGE_PERIOD: float = 1.4          ## aller-retour complet de la jauge de lancer (s)
 const PERFECT_CAST: float = 0.9           ## zone 90 à 100 % : +10 % de chance
 const LUCKY_BONUS: float = 0.10
@@ -83,6 +84,7 @@ var _reveal_hold: float = 0.8
 var _announced: bool = false
 ## Poisson tenu à bout de bras après la présentation, puis glissé dans la bourriche.
 var _trophy: MeshInstance3D
+var _creel: CreelBasket
 var _leaving: bool = false
 var _trophy_t: float = 0.0
 var _trophy_scale: float = 1.0
@@ -95,6 +97,9 @@ var _skip: bool = false
 
 func _ready() -> void:
 	_rng.randomize()
+	_creel = CreelBasket.new()
+	_creel.name = "Bourriche"
+	add_child(_creel)
 
 
 # --- Entrée et sortie d'un spot ----------------------------------------------
@@ -108,6 +113,7 @@ func start(spot: FishingSpot) -> void:
 	bobber.shake = 0.0
 	bobber.visible = true
 	line.visible = true
+	_creel.place_at(spot.seat)
 	_set_phase(Phase.READY)
 
 
@@ -115,6 +121,7 @@ func stop() -> void:
 	_clear_shadow()
 	_clear_reveal()
 	_clear_trophy()
+	_creel.put_away()
 	fisher.reel_speed = 0.0
 	bite_window.emit(false)
 	fisher.rod_swing = 0.0
@@ -123,6 +130,11 @@ func stop() -> void:
 	bobber.dip = 0.0
 	bobber.shake = 0.0
 	_set_phase(Phase.OFF)
+
+
+## Une amélioration a changé : la bourriche prend sa nouvelle allure.
+func refresh_gear() -> void:
+	_creel.refresh()
 
 
 ## Angle de la caméra autour du pêcheur (radians) et resserrement du champ (degrés) voulus par la mise en scène.
@@ -202,6 +214,11 @@ func _process(delta: float) -> void:
 			_update_reveal(delta, just_pressed)
 		Phase.REELING:
 			_update_reel()
+
+
+## Vrai si le joueur ne pêche pas : pas installé, ou ligne rentrée depuis un moment (son moulinet auto prend le relais).
+func is_idle() -> bool:
+	return phase == Phase.OFF or (phase == Phase.READY and _t > IDLE_AFTER)
 
 
 func _set_phase(p: Phase) -> void:
@@ -487,7 +504,7 @@ func _land() -> void:
 	_clear_shadow()
 	combo += 1
 	combo_changed.emit(combo, combo_multiplier())
-	var u: float = pow(_rng.randf(), 1.7)
+	var u: float = pow(_rng.randf(), EconomyManager.SIZE_BIAS)
 	# La toute première prise (tutoriel) n'a jamais de mutation.
 	var muts: Array[StringName] = []
 	if not _first:
@@ -506,7 +523,7 @@ func _land() -> void:
 	_reveal_info = {
 		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
 		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
-		"value": value, "stored": not entry.is_empty(), "mutations": muts,
+		"value": value, "stored": not entry.is_empty(), "auto_sold": bool(entry.get("auto_sold", false)), "mutations": muts,
 		"rank_up": rank_after if rank_after > rank_before else 0,
 		"creel": GameState.creel.size(), "capacity": EconomyManager.creel_capacity(),
 	}
@@ -636,7 +653,7 @@ func _update_trophy(delta: float) -> void:
 	var hand: Transform3D = fisher.trophy_transform()
 	var u: float = smoothstep(TROPHY_HOLD, TROPHY_HOLD + 0.3, _trophy_t)
 	# Puis il glisse dans la bourriche, posée à côté du pêcheur.
-	var bag: Vector3 = fisher.global_transform * Vector3(-0.5, 0.15, 0.1)
+	var bag: Vector3 = _creel.mouth()
 	var wiggle := Basis(Vector3.UP, sin(_trophy_t * 26.0) * 0.14 * (1.0 - u))
 	_trophy.global_transform = Transform3D(hand.basis * wiggle, hand.origin.lerp(bag, u)) \
 		.scaled_local(Vector3.ONE * _trophy_scale * (1.0 - u * 0.9))
@@ -648,6 +665,7 @@ func _clear_trophy() -> void:
 	if _trophy != null:
 		_trophy.queue_free()
 		_trophy = null
+		_creel.receive()
 
 
 # --- Outils -------------------------------------------------------------------

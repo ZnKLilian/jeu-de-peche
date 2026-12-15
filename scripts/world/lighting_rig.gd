@@ -12,6 +12,9 @@ const SKY_SHADER: Shader = preload("res://shaders/sky.gdshader")
 var sun: DirectionalLight3D
 var world_environment: WorldEnvironment
 
+var _sky_mat: ShaderMaterial
+var _dim: float = 0.0
+
 
 func _ready() -> void:
 	add_to_group(&"eclairage")
@@ -31,12 +34,15 @@ func _ready() -> void:
 	add_child(sun)
 
 	var sky_mat := ShaderMaterial.new()
+	_sky_mat = sky_mat
 	sky_mat.shader = SKY_SHADER
 	sky_mat.set_shader_parameter("top_color", pal.sky_top)
 	sky_mat.set_shader_parameter("mid_color", pal.sky)
 	sky_mat.set_shader_parameter("horizon_color", pal.sky_horizon)
 	sky_mat.set_shader_parameter("sun_color", pal.sun)
+	sky_mat.set_shader_parameter("body_dir", sun.basis.z)
 	var sky := Sky.new()
+	sky.radiance_size = Sky.RADIANCE_SIZE_32  # ni reflets ni ambiance tirés du ciel : inutile de le calculer finement
 	sky.sky_material = sky_mat
 
 	var env := Environment.new()
@@ -71,9 +77,35 @@ func _ready() -> void:
 	add_child(world_environment)
 
 
+## Lumière du moment, calculée par `DayCycle.state_at`.
+func apply_daylight(s: Dictionary) -> void:
+	sun_energy = s["light"]
+	ambient_energy = s["ambient"]
+	sun.rotation_degrees = Vector3(-float(s["height"]), float(s["yaw"]), 0.0)
+	sun.light_color = s["light_color"]
+	var env: Environment = world_environment.environment
+	env.ambient_light_color = s["ambient_color"]
+	env.fog_light_color = (s["horizon"] as Color).lerp(s["sky"], 0.45)
+	_sky_mat.set_shader_parameter("top_color", s["top"])
+	_sky_mat.set_shader_parameter("mid_color", s["sky"])
+	_sky_mat.set_shader_parameter("horizon_color", s["horizon"])
+	_sky_mat.set_shader_parameter("sun_color", s["light_color"])
+	_sky_mat.set_shader_parameter("body_dir", sun.basis.z)
+	_sky_mat.set_shader_parameter("disc", s["disc"])
+	_sky_mat.set_shader_parameter("halo", float(s["halo"]) * float(s["disc"]))
+	_sky_mat.set_shader_parameter("moon", 1.0 if s["moon"] else 0.0)
+	_sky_mat.set_shader_parameter("stars", smoothstep(0.55, 1.0, float(s["night"])))
+	_apply_energy()
+
+
 ## Assombrit la scène (0 = normal, 1 = nuit) : le temps d'une prise légendaire.
 func set_dim(amount: float) -> void:
-	var k: float = 1.0 - clampf(amount, 0.0, 1.0)
+	_dim = clampf(amount, 0.0, 1.0)
+	_apply_energy()
+
+
+func _apply_energy() -> void:
+	var k: float = 1.0 - _dim
 	sun.light_energy = sun_energy * k
 	var env: Environment = world_environment.environment
 	env.ambient_light_energy = ambient_energy * k

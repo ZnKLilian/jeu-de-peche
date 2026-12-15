@@ -11,6 +11,9 @@ var to_node: Node3D
 ## Tension de 0 à 1 : la ligne se tend et vire au rouge près de la casse.
 var tension: float = 0.0
 
+## Couleur du fil au repos (change avec l'amélioration Ligne).
+var color: Color = Palette.get_default().panel
+
 var _material: StandardMaterial3D
 
 
@@ -34,7 +37,7 @@ func _process(_delta: float) -> void:
 		pts.append(p0.lerp(ctrl, t).lerp(ctrl.lerp(p1, t), t))
 	var b := LowPolyMesh.new()
 	var pal: Palette = Palette.get_default()
-	var col: Color = pal.panel.lerp(pal.accent.darkened(0.1), smoothstep(0.72, 0.98, tension))
+	var col: Color = color.lerp(pal.accent.darkened(0.1), smoothstep(0.72, 0.98, tension))
 	var sides: int = 4
 	var rings: Array[PackedVector3Array] = []
 	for i in pts.size():

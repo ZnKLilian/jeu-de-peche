@@ -15,6 +15,8 @@ var dip: float = 0.0
 var shake: float = 0.0
 
 var _time: float = 0.0
+var _tackle: MeshInstance3D
+var _tackle_look := Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -31,6 +33,20 @@ func _ready() -> void:
 	line_anchor = Marker3D.new()
 	line_anchor.position = Vector3(0.0, 0.3 * size, 0.0)
 	add_child(line_anchor)
+	set_tackle(0, 0)
+
+
+## Hameçon et appât sous le bouchon, selon les améliorations (allures 0 à 4).
+func set_tackle(hook: int, bait: int) -> void:
+	if _tackle_look == Vector2i(hook, bait):
+		return
+	_tackle_look = Vector2i(hook, bait)
+	if _tackle == null:
+		_tackle = MeshInstance3D.new()
+		_tackle.scale = Vector3.ONE * size
+		_tackle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_tackle)
+	_tackle.mesh = GearLook.tackle(Palette.get_default(), hook, bait)
 
 
 func _process(delta: float) -> void:

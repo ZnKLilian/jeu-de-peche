@@ -28,9 +28,9 @@ func _ready() -> void:
 
 
 func show_hint(duration: float = 10.0) -> void:
-	show_custom(("%s : se déplacer    Maj : courir    Souris : regarder    V : vue    %s : pêcher, vendre    " +
+	show_custom(("%s : se déplacer    Maj : courir    %s : voyager    Souris : regarder    V : vue    %s : pêcher, vendre    " +
 		"%s : inspecter la canne    Échap : pause    %s : masquer") \
-		% [InputSetup.movement_label(), InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_F), InputSetup.key_label(KEY_H)], duration)
+		% [InputSetup.movement_label(), InputSetup.key_label(KEY_T), InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_F), InputSetup.key_label(KEY_H)], duration)
 
 
 ## Sans effet si le joueur a masqué le rappel (touche H ou options).

@@ -2,7 +2,8 @@ class_name FishData
 extends Resource
 ## Description d'une espèce : identité, économie et paramètres du modèle généré.
 
-enum Pattern { NONE, STRIPES, SPOTS }
+## Motifs dessinés par FishPattern. Les numéros sont écrits dans les .tres : ajouter à la fin seulement.
+enum Pattern { NONE, STRIPES, SPOTS, SADDLES, PIKE, KOI, MIRROR, LATERAL, BLOTCHES, SCALES, STARS, MARBLE }
 
 @export var id: StringName
 @export var display_name: String
@@ -29,6 +30,8 @@ enum Pattern { NONE, STRIPES, SPOTS }
 @export_range(0.0, 1.5) var dorsal_size: float = 0.6
 @export_range(0.2, 0.8) var dorsal_position: float = 0.5
 @export var pattern: Pattern = Pattern.NONE
+## Longueur des barbillons, en parts de la longueur du corps (0 = aucun).
+@export_range(0.0, 0.5) var barbels: float = 0.0
 
 @export_group("Couleurs")
 @export var color_back: Color

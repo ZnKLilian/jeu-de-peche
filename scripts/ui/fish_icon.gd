@@ -76,22 +76,21 @@ func _draw() -> void:
 		belly.append(Vector2(bottom[i].x, lerpf(bottom[i].y, mid, 0.5)))
 	draw_colored_polygon(back, d.color_back)
 	draw_colored_polygon(belly, d.color_belly)
-	match d.pattern:
-		FishData.Pattern.STRIPES:
-			for k in range(2, 8):
-				if k % 2 == 0:
-					var t: float = float(k) / 9.0
-					var x: float = x0 + t * body_len
-					var f: float = FishMeshBuilder.radius_at(t, d.head_bluntness)
-					draw_line(Vector2(x, cy - H * 0.5 * f), Vector2(x, cy + H * 0.15 * f), d.color_pattern, body_len * 0.05)
-		FishData.Pattern.SPOTS:
-			var rng := RandomNumberGenerator.new()
-			rng.seed = hash(d.id)
-			for k in 14:
-				var t: float = rng.randf_range(0.15, 0.82)
-				var f: float = FishMeshBuilder.radius_at(t, d.head_bluntness)
-				var p := Vector2(x0 + t * body_len, cy + rng.randf_range(-0.42, 0.1) * H * f)
-				draw_circle(p, body_len * 0.022, d.color_pattern)
+	# Même motif que le modèle 3D, vu de profil. Les couches basses d'abord.
+	var shapes: Array[Dictionary] = FishPattern.shapes(d)
+	shapes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["layer"]) < int(b["layer"]))
+	for shape: Dictionary in shapes:
+		var pts := PackedVector2Array()
+		for q: Vector2 in (shape["points"] as PackedVector2Array):
+			var f: float = FishMeshBuilder.radius_at(q.x, d.head_bluntness)
+			pts.append(Vector2(x0 + q.x * body_len, cy - cos(PI * q.y / FishPattern.BELLY) * H * 0.5 * f))
+		if not Geometry2D.triangulate_polygon(pts).is_empty():
+			draw_colored_polygon(pts, shape["color"])
+	if d.barbels > 0.0:
+		var mouth := Vector2(x0 + 0.94 * body_len, cy + H * 0.1 * FishMeshBuilder.radius_at(0.94, d.head_bluntness))
+		var whisker: Color = d.color_back.lerp(d.color_side, 0.4)
+		draw_polyline(PackedVector2Array([mouth, mouth + Vector2(0.02 * body_len, H * 0.22),
+			Vector2(mouth.x - d.barbels * 0.5 * body_len, cy + H * 0.6)]), whisker, maxf(body_len * 0.011, 1.5), true)
 	draw_polyline(body + PackedVector2Array([body[0]]), outline, 1.5, true)
 	# Œil.
 	var et: float = 0.86

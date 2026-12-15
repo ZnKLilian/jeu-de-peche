@@ -4,7 +4,8 @@ extends Resource
 ## Effet avec paliers non rétroactifs : effet(n) = effet_par_niveau × Σ_{l=1..n} 2^P(l),
 ## où P(l) est le nombre de paliers (10, 25, 50, 100) atteints au niveau l.
 
-enum Kind { PERCENT_UP, PERCENT_DOWN, FLAT }
+## RATE : prises automatiques (effet / `interval` = prises par seconde). UNLOCK : achat unique qui débloque une fonction.
+enum Kind { PERCENT_UP, PERCENT_DOWN, FLAT, RATE, UNLOCK }
 
 const MILESTONES: Array[int] = [10, 25, 50, 100]
 
@@ -23,6 +24,10 @@ const MILESTONES: Array[int] = [10, 25, 50, 100]
 ## Faux pour une amélioration sans paliers (la Chance, pour ne pas écraser la table des raretés).
 @export var has_milestones: bool = true
 @export var sort_order: int = 0
+## Aides automatiques : durée (s) d'une prise au niveau 1 (0 = ce n'est pas une aide).
+@export var interval: float = 0.0
+## Achat à posséder avant que celui-ci apparaisse dans la boutique (vide = aucun).
+@export var requires: StringName = &""
 
 
 func effect_at(level: int) -> float:
@@ -94,6 +99,13 @@ func amount_text(level: int) -> String:
 			return "+%s %%" % _num(v * 100.0)
 		Kind.PERCENT_DOWN:
 			return "−%s %%" % _num(v * 100.0)
+		Kind.RATE:
+			var rate: float = v / maxf(interval, 0.001)
+			if rate <= 0.0:
+				return "0"
+			return "1 / %s s" % _num(1.0 / rate) if rate < 1.0 else "%s / s" % _num(rate)
+		Kind.UNLOCK:
+			return "Acquis" if level > 0 else "Achat unique"
 	return "+%s" % _num(v)
 
 

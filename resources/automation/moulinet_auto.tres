@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_upg"]
+
+[resource]
+script = ExtResource("1_upg")
+id = &"moulinet_auto"
+display_name = "Moulinet auto"
+effect_text = "%s prise, dès que tu ne pêches pas"
+base_cost = 3000.0
+cost_growth = 1.4
+effect_per_level = 1.0
+kind = 3
+max_level = 50
+has_milestones = true
+sort_order = 2
+interval = 12.0
+requires = &""

@@ -264,6 +264,37 @@ func _draw() -> void:
 			_poly(bag, c)
 			_rect(Vector2(9, 7), Vector2(15, 9), dark, 1.0)
 			_circle(Vector2(12, 14.5), 3.2, light)
+		&"helper":  # pêcheur au chapeau de paille
+			_circle(Vector2(12, 10.5), 4.4, light)
+			_poly([Vector2(5, 21.5), Vector2(6.5, 16.5), Vector2(9.5, 15), Vector2(14.5, 15), Vector2(17.5, 16.5), Vector2(19, 21.5)], c)
+			_rect(Vector2(3.5, 7.2), Vector2(20.5, 9.4), dark, 1.1)
+			_poly([Vector2(7.5, 7.4), Vector2(9, 2.8), Vector2(15, 2.8), Vector2(16.5, 7.4)], c)
+		&"trap":  # nasse : panier cerclé et son flotteur
+			_rect(Vector2(3, 9), Vector2(21, 19), Color(c, 0.35), 4.0)
+			for x: float in [4.5, 9.5, 14.5, 19.5]:
+				_line(Vector2(x, 9.5), Vector2(x, 18.5), 1.9, c)
+			for y: float in [9.5, 14.0, 18.5]:
+				_line(Vector2(4.5, y), Vector2(19.5, y), 1.3, c)
+			_line(Vector2(12, 9), Vector2(12, 5), 1.2, dark)
+			_circle(Vector2(12, 4), 2.3, c)
+		&"boat":
+			_poly([Vector2(2.5, 14), Vector2(21.5, 14), Vector2(18, 20), Vector2(6, 20)], c)
+			_rect(Vector2(6.5, 8), Vector2(12, 14), light, 1.0)
+			_rect(Vector2(5.8, 6.6), Vector2(12.7, 8.6), dark, 0.8)
+			_line(Vector2(15.5, 14), Vector2(15.5, 3.5), 1.4, c)
+			_line(Vector2(15.5, 4), Vector2(20, 11), 1.1, dark)
+		&"drone":
+			_line(Vector2(5, 7.5), Vector2(19, 7.5), 1.8, dark)
+			for x: float in [5.0, 19.0]:
+				_rect(Vector2(x - 4.0, 4.2), Vector2(x + 4.0, 5.8), light, 0.8)
+				_line(Vector2(x, 5), Vector2(x, 8.5), 1.4, dark)
+			_rect(Vector2(8, 6), Vector2(16, 12), c, 2.4)
+			_line(Vector2(12, 12), Vector2(12, 18), 1.1, c)
+			_circle(Vector2(12, 19.5), 2.0, c)
+		&"pin":  # repère de carte
+			_poly([Vector2(5.6, 12), Vector2(18.4, 12), Vector2(12, 22)], c)
+			_circle(Vector2(12, 9), 7.0, c)
+			_circle(Vector2(12, 9), 2.8, light)
 		&"clock":
 			_circle(Vector2(12, 12), 9.5, c)
 			_line(Vector2(12, 12), Vector2(12, 6.5), 2.0, light)

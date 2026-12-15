@@ -50,6 +50,10 @@ var _reed_spots: Array[Vector2] = []   # touffes de roseaux imposées
 var stand: MarketStand
 var grass: GrassField
 var life: PondLife
+var decor: PondDecor
+## Aides automatiques achetées, visibles sur l'étang.
+var fleet: FleetView
+var _cloud_mat: StandardMaterial3D
 var pads: Array[Node3D] = []           ## nénuphars
 var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
 var leafy_trees: Array[Vector3] = []   ## pieds des feuillus, bouleaux et saules
@@ -78,10 +82,14 @@ func _ready() -> void:
 	_build_pier(_piers[1][0], _piers[1][1], 1.6, _piers[1][3])
 	_build_spot_props()
 	_build_stand()
-	var decor := PondDecor.new()
+	decor = PondDecor.new()
 	decor.name = "Lieux"
 	add_child(decor)
 	decor.build(self)
+	fleet = FleetView.new()
+	fleet.name = "Aides"
+	add_child(fleet)
+	fleet.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
@@ -105,6 +113,15 @@ func _process(delta: float) -> void:
 	for c: Node3D in _clouds:
 		# Dérive lente autour de la vallée : jamais de nuage qui disparaît d'un coup.
 		c.transform = Transform3D(Basis(Vector3.UP, delta * 0.0035), Vector3.ZERO) * c.transform
+
+
+## Moment de la journée : ciel `sky` et part de nuit (0 à 1), donnés par `DayCycle`.
+func set_daylight(sky: Color, night: float) -> void:
+	water.set_sky(sky)
+	_cloud_mat.emission = sky
+	decor.set_night(night)
+	stand.set_night(night)
+	life.set_night(night)
 
 
 # --- Relief -------------------------------------------------------------------
@@ -276,6 +293,32 @@ func walk_point(angle: float) -> Vector2:
 
 func shore_along(d: Vector2) -> Vector2:
 	return _shore_along(d)
+
+
+## Lieux du voyage rapide : { name, icon, at: où l'on arrive, yaw: regard }.
+func places() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for spot: FishingSpot in spots:
+		out.append(_place(spot.display_name, &"rod", spot.approach, spot.seat.origin + spot.facing() * 4.0))
+	out.append(_place(stand.display_name, &"bag", stand.approach, stand.global_position))
+	out.append(_place("Cabane du pêcheur", &"home", cabin_xform * Vector3(-0.9, 0.0, -5.2), cabin_xform.origin))
+	return out
+
+
+func _place(label: String, icon: StringName, at: Vector3, look: Vector3) -> Dictionary:
+	# Si un élément du décor gêne, on arrive juste à côté.
+	var p := Vector2(at.x, at.z)
+	for k in 49:
+		var q: Vector2 = p + Vector2(0.4 * ceilf(k / 8.0), 0.0).rotated(TAU * k / 8.0)
+		if can_stand(q):
+			p = q
+			break
+	return {"name": label, "icon": icon, "at": Vector3(p.x, floor_height(p), p.y), "yaw": atan2(p.x - look.x, p.y - look.z)}
+
+
+## Pontons, pour le plan : [racine, bout, …].
+func pier_segments() -> Array:
+	return _piers
 
 
 func dock_root() -> Vector2:
@@ -1151,6 +1194,7 @@ func _build_flowers() -> void:
 ## Deux couches : de gros cumulus au-dessus des montagnes, visibles en balade et au menu, et quelques-uns plus haut.
 func _build_clouds() -> void:
 	var mat := LowPolyShapes.MATTE.duplicate() as StandardMaterial3D
+	_cloud_mat = mat
 	mat.disable_fog = true  # ils sont plus loin que le décor mais doivent rester nets et blancs
 	mat.emission_enabled = true
 	mat.emission = _pal.sky

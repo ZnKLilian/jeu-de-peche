@@ -2,7 +2,28 @@
 
 Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 
-## État actuel : étape 5 (2e partie), raretés et collection
+## État actuel : étape 5 (3e partie), automatisation
+
+**Aides automatiques** (Tab, onglet « Flotte et vente » ; données dans `resources/automation/`)
+
+| Aide | Prix | Rythme au niveau 1 | Dans le décor |
+|---|---|---|---|
+| Pêcheur engagé | 500 | 1 prise / 15 s | un vieux pêcheur sur son radeau |
+| Moulinet auto | 3 K | 1 prise / 12 s | ta canne de rechange sur un trépied, au bout du ponton ; elle pêche dès que tu ne pêches pas |
+| Nasse | 60 K | 1 prise / 10 s | un panier flottant près de la rive |
+| Bateau | 3 M | 1 prise / 3 s | un petit chalutier en tournée |
+| Drone | 200 M | 1 prise / s | un drone qui plonge son panier |
+
+- Chaque niveau coûte 40 % de plus et accélère l'aide ; gain doublé aux niveaux 10, 25 et 50 (niveau maximal).
+- Les aides n'ont que la moitié du bonus de Chance. Leurs prises comptent pour l'Aquapédia et la pitié, pas pour le combo ni pour les objectifs « attraper ».
+- **Vivier** : 40 places au départ, +20 par niveau (300 pièces, +20 % par niveau). Plein, les aides attendent. Il se vend au comptoir. Son contenu et le gain moyen par seconde sont affichés en haut.
+- **Vente rapide** (10 K) : touche **R** pour vendre de partout. **Vente automatique** (250 K) : les raretés choisies se vendent dès la prise ; les poissons mutants que tu pêches sont toujours gardés.
+- **Absence** : les aides travaillent à moitié, 8 h au plus. Les prises attendent dans le vivier (il peut déborder) et un écran de retour fait le bilan. Rien si l'horloge a reculé.
+- Règles dans `economy_manager.gd`, décor dans `fleet_view.gd`, écran de retour dans `welcome_panel.gd`.
+
+**Pas encore essayé dans Godot** : toute cette partie, ainsi que le cycle jour-nuit, le matériel visible, les motifs des poissons et le repli des objectifs. Les prix viennent d'un calcul à part, pas d'une partie jouée.
+
+## Raretés et collection (étape 5, 2e partie)
 
 **Raretés**
 - **16 espèces dans l'étang** : 4 communes (gardon, rotengle, ablette, goujon), 3 peu communes (perche, tanche, brème), 3 rares (brochet, carpe commune, sandre), 2 épiques (carpe miroir, silure), 1 légendaire (carpe koï), 1 mythique (brochet roi), 1 ancestrale et 1 céleste (verrouillées jusqu'aux 1er et 3e prestiges).
@@ -18,7 +39,7 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md)
 - Chaque rang donne +0,5 % de valeur à toutes les prises ; une page complète (espèces accessibles), +5 %.
 - Espèces inconnues en silhouette « ??? ».
 
-Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5), coffres repêchés (avec les reliques).
+Pas encore là : nouvelles zones, prestige (suite de l'étape 5), coffres repêchés (avec les reliques).
 
 ## Rendu de l'étang
 
@@ -29,6 +50,7 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 - **Végétation** (`pond_zone.gd`) : feuillus (quelques-uns dorés), sapins dentelés, bosquets de bouleaux, saules pleureurs près de l'eau, souches et troncs couchés, galets. Les arbres sont découpés en secteurs : ceux qui sont hors champ ne sont pas dessinés.
 - **Lieux marquants** (`pond_decor.gd`) : cabane fumante en face du grand ponton, barque amarrée et barque tirée au sec, clôtures, lanternes, bancs. Chaque spot a son identité : barque et bouée au ponton, feu de camp et cairn au rocher, roselière dense et saules au petit ponton.
 - **Vie** (`pond_life.gd`, maillages dans `critter_meshes.gd`) : famille de canards, héron qui change de poste quand on l'approche, grenouilles qui plongent, passereaux qui s'envolent du sentier, vol d'oiseaux au loin, papillons près des fleurs, libellules au bord de l'eau, pollen et feuilles. Décoratif : aucun effet sur la pêche. Coassements et plongeons suivent le volume « Ambiance ».
+- **Moment de la journée** (`day_cycle.gd`) : cycle d'environ un quart d'heure, qui commence en fin de matinée. Le soleil se couche derrière la cabane, face au grand ponton ; la nuit, lune, étoiles, lanternes, feu de camp, lucioles et grillons. Réglage dans Options > Affichage (Cycle, Matin, Jour, Soir, Nuit). Aucun effet sur la pêche. Les couleurs de chaque moment sont dans `_build_keys`, l'heure n'est pas sauvegardée.
 - **Placer un nouvel élément** : `zone.reserve()` écarte le décor aléatoire, `zone.block()` bloque le passage, `zone.clear_grass()` retire l'herbe. Un test vérifie que tout reste accessible à pied.
 
 ## Comptoir, économie et sauvegarde (étape 5, 1re partie)
@@ -39,7 +61,9 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 - **Valeur d'une prise** : valeur de l'espèce × rareté × taille (×0,8 pour la plus petite, ×1,5 pour la plus grande) × bonus de canne × 1,25 si « Parfait » × combo.
 - **Comptoir de l'étang**, près du ponton, avec son marchand : « E : Vendre ». Tout vendre, par rareté ou par espèce. L'étoile garde un poisson : il n'est jamais vendu.
 - **Améliorations (Tab)**, accessibles partout, panneau repliable à droite : canne (valeur), bourriche (+2 places), appât (attente plus courte), ligne (zone verte plus large), moulinet (remontée plus rapide), hameçon (fenêtre de ferrage « Parfait » plus large). Achat ×1, ×10, ×100 ou Max. Le coût monte de 15 % par niveau. Aux niveaux 10, 25, 50 et 100, l'effet total double.
-- **Objectifs** à gauche : un pour tout de suite, un pour bientôt, un pour plus tard, avec une récompense en or. Les premiers servent de tutoriel, puis ils continuent sans fin.
+- **Matériel visible** (`gear_look.gd`, `creel_basket.gd`) : aux niveaux 10, 25, 50 et 100, chaque amélioration change d'allure. Canne (brins, ligatures, anneaux), moulinet (couleurs, puis double manivelle), fil, hameçon et appât sous le bouchon, trèfle au chapeau pour la Chance, bourriche d'osier posée près du pêcheur, qui grandit et se remplit avec les prises.
+- **Motifs des poissons** (`fish_pattern.gd`) : barres de la perche, virgules du brochet, plaques de la koï, grandes écailles de la carpe miroir, marbrures du silure… Chaque forme est décrite une seule fois sur le flanc déplié, puis posée sur le modèle 3D et sur le portrait de l'Aquapédia. Réglages par espèce : `pattern`, `color_pattern` et `barbels` (barbillons) dans son fichier `.tres`.
+- **Objectifs** à gauche : un pour tout de suite, un pour bientôt, un pour plus tard, avec une récompense en or. Après quelques secondes, seul le premier reste affiché ; les autres reviennent quand un objectif est rempli ou avec la boutique (Tab). Les premiers servent de tutoriel, puis ils continuent sans fin.
 
 **Sauvegarde**
 - Automatique toutes les 30 s, à l'entrée en jeu, au retour au menu et à la fermeture. « Continuer » reprend la partie ; « Nouvelle partie » demande confirmation si une sauvegarde existe.
@@ -82,7 +106,9 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
   - D'un coup de poignet, les brins jaillissent un à un en claquant.
   - Il la présente à deux mains, la fait rouler, regarde la caméra avec un hochement de tête, puis la replie et la rengaine.
   - Bouger annule l'inspection en douceur.
-- Marche à 2,3 m/s et course à 5 m/s (Maj), pour que la cadence des pas reste naturelle.
+- Marche à 2,3 m/s et course à 5 m/s (Maj), puis 8 m/s après environ deux secondes de course : la foulée s'allonge jusqu'à 5 m/s, ensuite ce sont les pas qui s'accélèrent. Réglages `sprint_speed`, `sprint_delay` et `sprint_rise` dans `player_controller.gd`.
+- **Course ninja** : après 5 s de course sans s'arrêter, 14 m/s, buste penché et bras tendus en arrière (`ninja_speed`, `ninja_delay`, `ninja_rise`). Effets dans `dash_fx.gd` et `speed_lines.gdshader` : traits de vitesse, onde de choc au départ, traînées derrière les mains, poussière, vent et champ de vision élargi. L'option « réduire les flashs » retire l'onde et adoucit les traits.
+- **Voyage rapide** (T, `travel_panel.gd`) : les trois spots, le comptoir et la cabane, depuis n'importe où en balade. Un nouveau lieu s'ajoute dans `PondZone.places`.
 
 ### Lancer
 
@@ -98,12 +124,14 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 | Touche | Action |
 |---|---|
 | ZQSD (AZERTY) ou WASD (QWERTY), ou flèches | se déplacer |
-| Maj | courir |
+| Maj | courir ; en gardant la touche, le pêcheur prend de l'élan (de 5 à 8 m/s), puis passe en course ninja après 5 s (14 m/s) |
+| T | voyage rapide : plan de l'étang, puis un clic ou le numéro du lieu |
 | Souris | regarder |
 | V | vue 1re / 3e personne |
 | E | s'installer à un spot / se relever / vendre au comptoir |
 | Tab | améliorations (ouvrir / fermer) |
 | C | Aquapédia |
+| R | vendre de partout (après l'achat de la vente rapide) |
 | F | inspecter la canne |
 | Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
 | Échap | pause (en balade) ou se relever (en pêche) |
@@ -132,7 +160,7 @@ Grands nombres, formules des améliorations, valeur des prises, bourriche et ven
 & "C:\Users\lilia\Downloads\Godot_v4.8-stable_win64.exe" --path "C:\Users\lilia\Desktop\Jeu de peche" -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche, attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, vendre / toutvendre / fermer (comptoir), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), viderbourriche, attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 

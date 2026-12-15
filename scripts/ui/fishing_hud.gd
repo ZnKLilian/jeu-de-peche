@@ -332,8 +332,9 @@ func show_catch(info: Dictionary) -> void:
 			v.add_theme_color_override("font_color", UITheme.gold_ink())
 			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			value_row.add_child(v)
-			value_row.add_child(UIIcon.make(&"creel", 20, UITheme.ink(0.5)))
-			value_row.add_child(UITheme.make_label("%d / %d" % [info["creel"], info["capacity"]], 18, 0.55, &"bold"))
+			var sold: bool = info.get("auto_sold", false)
+			value_row.add_child(UIIcon.make(&"bag" if sold else &"creel", 20, UITheme.ink(0.5)))
+			value_row.add_child(UITheme.make_label("Vendu" if sold else "%d / %d" % [info["creel"], info["capacity"]], 18, 0.55, &"bold"))
 		else:
 			var full := HBoxContainer.new()
 			full.add_theme_constant_override("separation", 8)

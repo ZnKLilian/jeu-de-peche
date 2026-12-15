@@ -15,6 +15,8 @@ const BINDINGS := {
 	&"shop": [KEY_TAB],
 	&"collection": [KEY_C],
 	&"toggle_hints": [KEY_H],
+	&"quick_sell": [KEY_R],
+	&"travel": [KEY_T],
 	&"pause": [KEY_ESCAPE],
 	&"fish_action": [KEY_SPACE],
 }

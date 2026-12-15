@@ -13,6 +13,7 @@ var _fov: HSlider
 var _effects: HSlider
 var _ambience: HSlider
 var _flashes: CheckButton
+var _moment: HSlider
 var _hints: CheckButton
 var _save_status: Label
 
@@ -73,6 +74,13 @@ func _ready() -> void:
 		GameOptions.fov = v
 		_commit())
 	display.add_child(UITheme.divider())
+	_moment = _slider(display, "Moment de la journée", 0.0, 4.0, 1.0,
+		func(v: float) -> String: return DayCycle.MODE_NAMES[roundi(v)])
+	_moment.tooltip_text = "Cycle : le jour et la nuit se suivent, en un quart d'heure environ. Aucun effet sur la pêche."
+	_moment.value_changed.connect(func(v: float) -> void:
+		GameOptions.day_mode = roundi(v)
+		_commit())
+	display.add_child(UITheme.divider())
 	_flashes = _check(display, "Réduire les flashs", "Pas de clignotement, halos et fondus plus doux")
 	_flashes.toggled.connect(func(on: bool) -> void:
 		GameOptions.reduce_flashes = on
@@ -87,7 +95,7 @@ func _ready() -> void:
 		AudioManager.play(&"clic"))
 	sound.add_child(UITheme.divider())
 	_ambience = _slider(sound, "Ambiance", 0.0, 1.0, 0.05, percent)
-	_ambience.tooltip_text = "Vent, clapotis et oiseaux"
+	_ambience.tooltip_text = "Vent, clapotis, oiseaux, grenouilles et grillons"
 	_ambience.value_changed.connect(func(v: float) -> void:
 		GameOptions.volume_ambience = v
 		_commit())
@@ -167,6 +175,7 @@ func refresh() -> void:
 	_hints.set_pressed_no_signal(GameOptions.show_hints)
 	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
 	_set_slider(_fov, GameOptions.fov)
+	_set_slider(_moment, float(GameOptions.day_mode))
 	_set_slider(_effects, GameOptions.volume_effects)
 	_set_slider(_ambience, GameOptions.volume_ambience)
 

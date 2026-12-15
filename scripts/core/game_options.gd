@@ -17,6 +17,8 @@ static var invert_y: bool = false
 static var fov: float = FOV_DEFAULT
 ## Confort visuel : pas de clignotement, halos plus doux, pas de fondu clair.
 static var reduce_flashes: bool = false
+## Moment de la journée : 0 = cycle, puis matin, jour, soir, nuit (voir DayCycle.Mode).
+static var day_mode: int = 0
 ## Bandeau de rappel des touches (touche H en jeu).
 ## Volumes, de 0 à 1.
 static var volume_effects: float = 1.0
@@ -39,6 +41,7 @@ static func load_options() -> void:
 		invert_y = cfg.get_value("controles", "inverser_y", false)
 		fov = clampf(cfg.get_value("affichage", "champ_de_vision", FOV_DEFAULT), FOV_MIN, FOV_MAX)
 		reduce_flashes = cfg.get_value("affichage", "reduire_flashs", false)
+		day_mode = clampi(int(cfg.get_value("affichage", "moment", 0)), 0, 4)
 		show_hints = cfg.get_value("controles", "aide_touches", true)
 	volume_effects = clampf(cfg.get_value("son", "effets", 1.0), 0.0, 1.0)
 	volume_ambience = clampf(cfg.get_value("son", "ambiance", 0.7), 0.0, 1.0)
@@ -55,6 +58,7 @@ static func save_options() -> void:
 	cfg.set_value("controles", "inverser_y", invert_y)
 	cfg.set_value("affichage", "champ_de_vision", fov)
 	cfg.set_value("affichage", "reduire_flashs", reduce_flashes)
+	cfg.set_value("affichage", "moment", day_mode)
 	cfg.set_value("controles", "aide_touches", show_hints)
 	cfg.set_value("son", "effets", volume_effects)
 	cfg.set_value("son", "ambiance", volume_ambience)

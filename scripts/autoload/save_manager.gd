@@ -110,6 +110,18 @@ func migrate(data: Dictionary) -> Dictionary:
 			if f is Dictionary:
 				(f as Dictionary)["mut"] = []
 		v = 2
+	if v < 3:
+		# Version 3 : vivier et aides automatiques. De nouveaux objectifs s'intercalent dans les listes :
+		# l'avancement est décalé d'autant pour que l'objectif en cours reste le même.
+		data["tank"] = {}
+		data["auto_sell"] = {}
+		var o: Variant = data.get("objectives", {})
+		if o is Dictionary:
+			var m: int = int((o as Dictionary).get("minutes", 0))
+			o["minutes"] = m + (3 if m >= 8 else 1 if m >= 5 else 0)
+			var h: int = int((o as Dictionary).get("heures", 0))
+			o["heures"] = h + (2 if h >= 9 else 0)
+		v = 3
 	data["version"] = maxi(v, GameState.VERSION)
 	return data
 

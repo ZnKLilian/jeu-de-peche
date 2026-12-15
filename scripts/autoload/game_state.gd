@@ -2,7 +2,7 @@ extends Node
 ## État sérialisable de la partie : or, bourriche, améliorations, records et statistiques.
 ## Aucune règle de jeu ici (voir EconomyManager) : seulement les données et leur (dé)sérialisation.
 
-const VERSION: int = 2
+const VERSION: int = 3
 
 var gold: BigNumber = BigNumber.new()
 ## Or gagné depuis le début de la partie (ventes et objectifs) : servira au prestige.
@@ -11,6 +11,10 @@ var gold_earned: BigNumber = BigNumber.new()
 var creel: Array[Dictionary] = []
 ## Niveaux des améliorations : identifiant → niveau.
 var upgrades: Dictionary = {}
+## Vivier des prises automatiques, regroupées par rareté : rang → { n: int, value: BigNumber }.
+var tank: Dictionary = {}
+## Raretés vendues toutes seules (une fois la vente automatique achetée) : rang → vrai.
+var auto_sell: Dictionary = {}
 ## Records de taille : identifiant d'espèce → longueur (cm).
 var records: Dictionary = {}
 ## Nombre de prises par espèce.
@@ -39,6 +43,8 @@ func reset() -> void:
 	gold = BigNumber.new()
 	gold_earned = BigNumber.new()
 	creel.clear()
+	tank.clear()
+	auto_sell.clear()
 	upgrades.clear()
 	records.clear()
 	caught.clear()
@@ -67,6 +73,28 @@ func _set_stat(key: String, v: float) -> void:
 	stats[key] = v if key == "play_time" else roundi(v)
 
 
+func tank_count() -> int:
+	var n: int = 0
+	for r: StringName in tank:
+		n += int(tank[r]["n"])
+	return n
+
+
+func tank_value() -> BigNumber:
+	var sum := BigNumber.new()
+	for r: StringName in tank:
+		sum = sum.plus(tank[r]["value"])
+	return sum
+
+
+func tank_add(rarity: StringName, count: int, value: BigNumber) -> void:
+	if not tank.has(rarity):
+		tank[rarity] = {"n": 0, "value": BigNumber.new()}
+	var slot: Dictionary = tank[rarity]
+	slot["n"] = int(slot["n"]) + count
+	slot["value"] = (slot["value"] as BigNumber).plus(value)
+
+
 func new_uid() -> int:
 	_next_uid += 1
 	return _next_uid - 1
@@ -80,12 +108,17 @@ func to_dict() -> Dictionary:
 			"value": (f["value"] as BigNumber).to_save(), "perfect": f["perfect"], "fav": f["fav"],
 			"mut": (f.get("mut", []) as Array).map(func(m: Variant) -> String: return String(m)),
 		})
+	var kept: Dictionary = {}
+	for r: StringName in tank:
+		kept[String(r)] = [int(tank[r]["n"]), (tank[r]["value"] as BigNumber).to_save()]
 	return {
 		"version": VERSION,
 		"saved_at": saved_at,
 		"gold": gold.to_save(),
 		"gold_earned": gold_earned.to_save(),
 		"creel": fish,
+		"tank": kept,
+		"auto_sell": _string_keys(auto_sell),
 		"upgrades": _string_keys(upgrades),
 		"records": _string_keys(records),
 		"caught": _string_keys(caught),
@@ -115,6 +148,17 @@ func from_dict(d: Dictionary) -> void:
 			"perfect": bool(f.get("perfect", false)), "fav": bool(f.get("fav", false)),
 			"mut": _mutations_from(f.get("mut", [])),
 		})
+	var kept: Variant = d.get("tank", {})
+	if kept is Dictionary:
+		for k: Variant in kept:
+			var slot: Variant = kept[k]
+			if StringName(str(k)) in Rarities.ORDER and slot is Array and (slot as Array).size() == 2 and int(slot[0]) > 0:
+				tank[StringName(str(k))] = {"n": int(slot[0]), "value": BigNumber.from_save(slot[1])}
+	var wanted: Variant = d.get("auto_sell", {})
+	if wanted is Dictionary:
+		for k: Variant in wanted:
+			if StringName(str(k)) in Rarities.ORDER:
+				auto_sell[StringName(str(k))] = bool(wanted[k])
 	for k: Variant in (d.get("upgrades", {}) as Dictionary):
 		upgrades[StringName(str(k))] = maxi(int(d["upgrades"][k]), 0)
 	for k: Variant in (d.get("records", {}) as Dictionary):

@@ -113,7 +113,7 @@ J'ai fait une simulation grossière (joueur actif qui achète au meilleur rendem
 
 Même en corrigeant les points 2 et 3 et en réduisant les multiplicateurs de zone, la simulation atteint le Lac cosmique en 30 à 60 min. **La structure du prompt est bonne, mais les nombres devront être recalibrés.**
 
-**Méthode proposée** : à l'étape 4a, j'écris la simulation en GDScript (avec les vraies formules du jeu, lancée en headless), et j'ajuste les coûts de zones, les multiplicateurs, la croissance des coûts et la puissance des automatisations jusqu'à tenir la colonne « Cible ». Les mécaniques ne changent pas, seulement les chiffres. Les tableaux du PROMPT.md seront mis à jour avec les valeurs retenues.
+**Méthode proposée** : à l'étape 4a, j'écris la simulation en GDScript (avec les vraies formules du jeu, lancée en headless), et j'ajuste les coûts de zones, les multiplicateurs, la croissance des coûts et la puissance des automatisations jusqu'à tenir la colonne « Cible ». **Fait pour l'étang avec l'automatisation** (calcul en Python, pas la simulation GDScript) : aides à 500, 3 K, 60 K, 3 M et 200 M, +40 % par niveau ; 100 M gagnés vers 2 h 40. Les zones seront recalculées à leur arrivée. Les mécaniques ne changent pas, seulement les chiffres. Les tableaux du PROMPT.md seront mis à jour avec les valeurs retenues.
 
 ## 6. Risques
 

@@ -1,7 +1,8 @@
 class_name SellPanel
 extends Control
 ## Vente au comptoir : les prises de la bourriche en vignettes, et à droite le marchand, le total et les
-## ventes (tout, par rareté, par espèce). Les favoris (étoile) sont protégés et ne partent jamais.
+## ventes (tout, vivier des aides, par rareté, par espèce).
+## Avec la vente rapide, le panneau s'ouvre aussi loin du comptoir ; la vente automatique s'y règle. Les favoris (étoile) sont protégés et ne partent jamais.
 
 signal closed
 ## Une vente vient d'avoir lieu (montant, position à l'écran du bouton utilisé).
@@ -24,6 +25,10 @@ const EMPTY_LINES: Array[String] = [
 	"Ta bourriche est vide. Le ponton n'est pas loin !",
 	"Rien à vendre ? Les gardons t'attendent.",
 ]
+const REMOTE_LINES: Array[String] = [
+	"Envoie-moi ça, je m'occupe du reste !",
+	"Pas besoin de marcher : je note tout d'ici.",
+]
 const COLUMNS: int = 3
 
 var _rng := RandomNumberGenerator.new()
@@ -38,6 +43,12 @@ var _by_rarity: HFlowContainer
 var _by_species: HFlowContainer
 var _rarity_head: Control
 var _species_head: Control
+var _tank: Control
+var _tank_count: Label
+var _tank_value: Label
+var _tank_button: IconButton
+var _auto: Control
+var _auto_chips: Dictionary = {}
 
 
 func _ready() -> void:
@@ -128,21 +139,33 @@ func _ready() -> void:
 	_sell_all.custom_minimum_size = Vector2(0.0, 64.0)
 	_sell_all.pressed.connect(func() -> void: _sell(GameState.creel.duplicate(), _sell_all))
 	sbox.add_child(_sell_all)
+	_tank = _build_tank()
+	right.add_child(_tank)
+	# Le détail défile : la liste s'allonge avec les espèces.
+	var more := ScrollContainer.new()
+	more.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	more.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(more)
+	var detail := VBoxContainer.new()
+	detail.add_theme_constant_override("separation", 14)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	more.add_child(detail)
+	_auto = _build_auto()
+	detail.add_child(_auto)
 	_rarity_head = UITheme.eyebrow("Par rareté")
-	right.add_child(_rarity_head)
+	detail.add_child(_rarity_head)
 	_by_rarity = HFlowContainer.new()
 	_by_rarity.add_theme_constant_override("h_separation", 8)
 	_by_rarity.add_theme_constant_override("v_separation", 8)
-	right.add_child(_by_rarity)
+	detail.add_child(_by_rarity)
 	_species_head = UITheme.eyebrow("Par espèce")
-	right.add_child(_species_head)
+	detail.add_child(_species_head)
 	_by_species = HFlowContainer.new()
 	_by_species.add_theme_constant_override("h_separation", 8)
 	_by_species.add_theme_constant_override("v_separation", 8)
-	right.add_child(_by_species)
+	detail.add_child(_by_species)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 6)
-	foot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	right.add_child(foot)
 	var keys := HBoxContainer.new()
@@ -151,11 +174,15 @@ func _ready() -> void:
 	foot.add_child(keys)
 	keys.add_child(UITheme.keycap("Échap", 13))
 	keys.add_child(UITheme.make_label("fermer", 15, 0.5))
+	EventBus.tank_changed.connect(_refresh_tank)
 
 
-func open() -> void:
+## `remote` : vente rapide, loin du comptoir.
+func open(remote: bool = false) -> void:
 	visible = true
-	_speech.text = GREETINGS[_rng.randi() % GREETINGS.size()] if not GameState.creel.is_empty() \
+	_refresh_tank()
+	var lines: Array[String] = REMOTE_LINES if remote else GREETINGS
+	_speech.text = lines[_rng.randi() % lines.size()] if not GameState.creel.is_empty() or GameState.tank_count() > 0 \
 		else EMPTY_LINES[_rng.randi() % EMPTY_LINES.size()]
 	_rebuild()
 	modulate.a = 0.0
@@ -184,6 +211,95 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Débogage : tout vendre sans clic.
 func debug_sell_all() -> void:
 	_sell(GameState.creel.duplicate(), _sell_all)
+
+
+# --- Vivier et vente automatique ------------------------------------------------
+
+func _build_tank() -> Control:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.card_box(14.0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", 2)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	text.add_child(head)
+	head.add_child(UITheme.eyebrow("Vivier des aides"))
+	_tank_count = UITheme.make_label("", 15, 0.55, &"bold")
+	head.add_child(_tank_count)
+	var worth := HBoxContainer.new()
+	worth.add_theme_constant_override("separation", 6)
+	text.add_child(worth)
+	worth.add_child(UIIcon.make(&"coin", 24))
+	_tank_value = UITheme.make_label("0", 24, 1.0, &"black")
+	_tank_value.add_theme_color_override("font_color", UITheme.gold_ink())
+	worth.add_child(_tank_value)
+	_tank_button = UITheme.icon_button(&"fish", "Vendre", 0.0, &"Primary", 22, 19)
+	_tank_button.custom_minimum_size = Vector2(130.0, 52.0)
+	_tank_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tank_button.focus_mode = Control.FOCUS_NONE
+	_tank_button.pressed.connect(_sell_tank)
+	row.add_child(_tank_button)
+	return card
+
+
+## Interrupteurs de la vente automatique, un par rareté.
+func _build_auto() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(UITheme.eyebrow("Vente automatique"))
+	var note := UITheme.make_label("Les raretés allumées se vendent dès la prise. Tes poissons mutants sont toujours gardés.", 14, 0.55)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(320.0, 0.0)
+	box.add_child(note)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	var tray := PanelContainer.new()
+	tray.add_theme_stylebox_override("panel", UITheme.box(UITheme.paper3(), 14, 0.0, 6.0))
+	box.add_child(tray)
+	tray.add_child(flow)
+	for r: StringName in Rarities.ORDER:
+		var chip := Button.new()
+		chip.theme_type_variation = &"Segment"
+		chip.toggle_mode = true
+		chip.text = Rarities.display_name(r)
+		chip.focus_mode = Control.FOCUS_NONE
+		chip.add_theme_font_size_override("font_size", 16)
+		chip.toggled.connect(func(on: bool) -> void:
+			EconomyManager.set_auto_sell(r, on)
+			AudioManager.play(&"clic", -6.0, 0.05, 1.2 if on else 0.9))
+		flow.add_child(chip)
+		_auto_chips[r] = chip
+	return box
+
+
+func _refresh_tank() -> void:
+	if not visible:
+		return
+	var n: int = GameState.tank_count()
+	_tank.visible = n > 0 or EconomyManager.has_helpers()
+	_tank_count.text = "%s / %s" % [BigNumber.of(n).format(), BigNumber.of(EconomyManager.tank_capacity()).format()]
+	_tank_value.text = GameState.tank_value().format()
+	_tank_button.disabled = n <= 0
+	_auto.visible = EconomyManager.can_auto_sell()
+	for r: StringName in _auto_chips:
+		var chip: Button = _auto_chips[r]
+		chip.visible = EconomyManager.is_rank_unlocked(r)
+		chip.set_pressed_no_signal(bool(GameState.auto_sell.get(r, false)))
+
+
+func _sell_tank() -> void:
+	var amount: BigNumber = EconomyManager.sell_tank()
+	if amount.is_zero():
+		return
+	AudioManager.play(&"caisse")
+	_speech.text = THANKS[_rng.randi() % THANKS.size()]
+	sold.emit(amount, _tank_button.global_position + _tank_button.size * 0.5)
 
 
 # --- Contenu -----------------------------------------------------------------------

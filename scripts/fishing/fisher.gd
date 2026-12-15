@@ -27,6 +27,9 @@ const RUN_REF: float = 5.0
 const C_WALK: float = 1.45
 ## Où la main droite tient la canne (repère de la canne).
 const ROD_HOLD := Vector3(0.0, -0.05, 0.035)
+## Centre du moulinet (repère de la canne).
+const REEL_CENTER := Vector3(0.0, -0.075, -0.13)
+const ROD_SECTIONS: int = 5
 const INSPECT_DURATION: float = 4.9
 ## Gestes d'attente : montre, barbe, chapeau, visière, étirement, pied qui tape.
 const FIDGET_LENGTHS: Array[float] = [2.8, 2.6, 2.2, 3.8, 3.4, 3.0]
@@ -65,6 +68,8 @@ const ARM_RADII: Array[float] = [0.058, 0.056, 0.048, 0.043, 0.04, 0.042, 0.032]
 var pose: float = 0.0
 ## 0 = canne en main, 1 = canne repliée dans le dos.
 var rod_stow: float = 0.0
+## Course ninja (0 à 1) : buste penché, bras tendus vers l'arrière. Sans effet hors de la course.
+var ninja: float = 0.0
 ## Gestes d'attente autorisés (balade) ; la locomotion, elle, se déduit seule du déplacement.
 var fidgets_enabled: bool = false
 ## Hauteur du sol en (x, z) monde : les pieds suivent le relief.
@@ -100,6 +105,9 @@ var _rod_hand: Transform3D
 var _rod_back: Transform3D
 var _sections: Array[Node3D] = []
 var _section_out: Array[float] = []
+var _gear: Dictionary = {}
+var _gear_parts: Dictionary = {}
+var _clover: MeshInstance3D
 var _ankles: Array[Node3D] = []
 var _time: float = 0.0
 var _rng := RandomNumberGenerator.new()
@@ -119,6 +127,7 @@ var _move_dir: Vector2 = Vector2(0.0, -1.0)
 # Allure.
 var _phase: float = 0.0
 var _gait: float = 0.0
+var _ninja: float = 0.0
 var _stride: float = 0.0
 var _lift_amp: float = 0.0
 var _bank: float = 0.0
@@ -329,21 +338,77 @@ func _ready() -> void:
 	_hat = _node(_head, Vector3(0.0, 0.25, 0.0))
 	_add_mesh(_hat, hat)
 
-	_build_rod(pal, rng)
+	_build_rod()
 	_apply_pose(0.0)
 
 
 ## Canne télescopique : poignée en liège, porte-moulinet, moulinet, et cinq brins qui coulissent
 ## les uns dans les autres quand on la range dans le dos.
-func _build_rod(pal: Palette, rng: RandomNumberGenerator) -> void:
+func _build_rod() -> void:
 	_rod_hand = Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(rod_angle_deg)), Vector3(0.03, 0.33, -0.47))
 	_rod_back = Transform3D(Basis.from_euler(Vector3(0.18, 0.0, 0.42)) * Basis(Vector3.UP, PI), Vector3(0.05, 0.3, 0.21))
 	_rod = _node(_upper, Vector3.ZERO)
+	# Manivelle à gauche, sur un axe qui tourne pendant le moulinage.
+	_crank = _node(_rod, REEL_CENTER)
+	var start: float = 0.1
+	_sections.clear()
+	_section_out.clear()
+	for i in ROD_SECTIONS:
+		var sec: Node3D = _node(_rod, Vector3(0.0, start + i * (_section_length() - 0.04), 0.0))
+		_sections.append(sec)
+		_section_out.append(sec.position.y)
+	rod_tip = Marker3D.new()
+	rod_tip.position = Vector3(0.0, _section_length(), 0.0)
+	_sections[-1].add_child(rod_tip)
+	_dress_rod()
+
+
+func _section_length() -> float:
+	return (rod_length - 0.1) / float(ROD_SECTIONS) + 0.04
+
+
+## Change l'allure du matériel (voir GearLook) sans toucher aux articulations : { id d'amélioration : 0 à 4 }.
+func set_gear(tiers: Dictionary) -> void:
+	if tiers == _gear:
+		return
+	_gear = tiers.duplicate()
+	_dress_rod()
+	var luck: int = int(_gear.get(&"chance", 0))
+	if _clover == null:
+		_clover = MeshInstance3D.new()
+		_clover.position = Vector3(-0.149, 0.085, -0.03)
+		_clover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_hat.add_child(_clover)
+	_clover.visible = luck > 0
+	if luck > 0:
+		_clover.mesh = GearLook.clover(Palette.get_default(), luck)
+
+
+## Maillage d'une pièce de la canne : créé la première fois, remplacé ensuite.
+func _gear_mesh(key: String, parent: Node3D, b: LowPolyMesh) -> void:
+	if _gear_parts.has(key):
+		(_gear_parts[key] as MeshInstance3D).mesh = b.commit(LowPolyShapes.MATTE)
+		return
+	var mi: MeshInstance3D = _add_mesh(parent, b)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_gear_parts[key] = mi
+
+
+func _dress_rod() -> void:
+	var pal: Palette = Palette.get_default()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var look: Dictionary = GearLook.rod(pal, int(_gear.get(&"canne", 0)))
+	var reel_tier: int = int(_gear.get(&"moulinet", 0))
+	var reel: Dictionary = GearLook.reel(pal, reel_tier)
+	var thread: Color = GearLook.line(pal, int(_gear.get(&"ligne", 0)))
+	var reel_body: Color = reel["body"]
+	var reel_metal: Color = reel["metal"]
 	var cork: Color = pal.sand.darkened(0.12)
-	var metal: Color = pal.rock.lightened(0.25)
+	var metal: Color = look["metal"]
 	var dark: Color = pal.text
-	var blank: Color = pal.grass.darkened(0.55)
-	var wrap: Color = pal.accent.darkened(0.25)
+	var blank: Color = look["blank"]
+	var wrap: Color = look["wrap"]
 	var base := LowPolyMesh.new()
 	var id := Transform3D.IDENTITY
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.0, -0.33), Vector2(0.03, -0.325), Vector2(0.036, -0.29)]),
@@ -355,33 +420,28 @@ func _build_rod(pal: Palette, rng: RandomNumberGenerator) -> void:
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.031, -0.015), Vector2(0.03, 0.08), Vector2(0.024, 0.11),
 		Vector2(0.022, 0.12)]), 8, PackedColorArray([cork, cork, wrap]), id, rng, 0.04)
 	# Moulinet sous la canne (côté -Z) : pied, corps, bobine garnie de fil, manivelle.
-	var reel_c := Vector3(0.0, -0.075, -0.13)
-	LowPolyShapes.limb(base, Vector3(0.0, -0.075, -0.025), Vector3(0.0, -0.08, -0.1), 0.012, 0.016, 5, dark, rng)
-	LowPolyShapes.blob(base, reel_c, Vector3(0.04, 0.055, 0.042), 0, dark, rng, 0.04, 0.02)
+	var reel_c: Vector3 = REEL_CENTER
+	LowPolyShapes.limb(base, Vector3(0.0, -0.075, -0.025), Vector3(0.0, -0.08, -0.1), 0.012, 0.016, 5, reel_body, rng)
+	LowPolyShapes.blob(base, reel_c, Vector3(0.04, 0.055, 0.042), 0, reel_body, rng, 0.04, 0.02)
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.0, -0.025), Vector2(0.042, -0.02), Vector2(0.045, 0.0),
 		Vector2(0.04, 0.035), Vector2(0.045, 0.045), Vector2(0.02, 0.06), Vector2(0.0, 0.062)]), 8,
-		PackedColorArray([metal, metal, pal.panel, metal, metal, metal]),
+		PackedColorArray([reel_metal, reel_metal, thread, reel_metal, reel_metal, reel_metal]),
 		Transform3D(Basis.IDENTITY, reel_c + Vector3(0.0, 0.045, 0.0)), rng)
-	LowPolyShapes.limb(base, reel_c + Vector3(0.045, 0.05, 0.0), reel_c + Vector3(0.02, 0.1, 0.025), 0.004, 0.004, 4, metal, rng)
-	# Manivelle à gauche, sur un axe qui tourne pendant le moulinage.
-	_crank = _node(_rod, reel_c)
+	LowPolyShapes.limb(base, reel_c + Vector3(0.045, 0.05, 0.0), reel_c + Vector3(0.02, 0.1, 0.025), 0.004, 0.004, 4, reel_metal, rng)
+	_gear_mesh("base", _rod, base)
+	# Manivelle : simple, puis double à partir de la troisième allure.
 	var crank := LowPolyMesh.new()
-	LowPolyShapes.limb(crank, Vector3(-0.035, 0.0, 0.0), Vector3(-0.08, 0.0, 0.0), 0.008, 0.008, 5, metal, rng)
-	LowPolyShapes.limb(crank, Vector3(-0.08, 0.0, 0.0), Vector3(-0.08, -0.05, 0.0), 0.008, 0.008, 5, metal, rng)
-	LowPolyShapes.blob(crank, Vector3(-0.097, -0.05, 0.0), Vector3(0.022, 0.014, 0.014), 0, pal.cloth_dark, null, 0.0, 0.0)
-	_add_mesh(_crank, crank).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var base_mi: MeshInstance3D = _add_mesh(_rod, base)
-	base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	LowPolyShapes.limb(crank, Vector3(-0.035, 0.0, 0.0), Vector3(-0.08, 0.0, 0.0), 0.008, 0.008, 5, reel_metal, rng)
+	for side: float in ([-1.0, 1.0] if reel_tier >= 2 else [-1.0]):
+		LowPolyShapes.limb(crank, Vector3(-0.08, 0.0, 0.0), Vector3(-0.08, 0.05 * side, 0.0), 0.008, 0.008, 5, reel_metal, rng)
+		LowPolyShapes.blob(crank, Vector3(-0.097, 0.05 * side, 0.0), Vector3(0.022, 0.014, 0.014), 0, reel["knob"], null, 0.0, 0.0)
+	_gear_mesh("crank", _crank, crank)
 
-	var count: int = 5
-	var start: float = 0.1
-	var seg: float = (rod_length - start) / float(count) + 0.04
+	var count: int = ROD_SECTIONS
+	var seg: float = _section_length()
 	var r_base: float = 0.023
 	var r_tip: float = 0.007
-	_sections.clear()
-	_section_out.clear()
 	for i in count:
-		var sec: Node3D = _node(_rod, Vector3(0.0, start + i * (seg - 0.04), 0.0))
 		var t0: float = float(i) / float(count)
 		var t1: float = float(i + 1) / float(count)
 		var r0: float = lerpf(r_base, r_tip, t0)
@@ -401,20 +461,18 @@ func _build_rod(pal: Palette, rng: RandomNumberGenerator) -> void:
 		LowPolyShapes.lathe(m, PackedVector2Array([Vector2(gr * 0.72, 0.0), Vector2(gr, 0.0), Vector2(gr, 0.007),
 			Vector2(gr * 0.72, 0.007), Vector2(gr * 0.72, 0.0)]), 7, PackedColorArray([metal]),
 			Transform3D(Basis.IDENTITY, Vector3(0.0, gy, -stand - gr * 0.85)), rng)
-		var mi: MeshInstance3D = _add_mesh(sec, m)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_sections.append(sec)
-		_section_out.append(sec.position.y)
-		if i == count - 1:
-			rod_tip = Marker3D.new()
-			rod_tip.position = Vector3(0.0, seg, 0.0)
-			sec.add_child(rod_tip)
+		_gear_mesh("brin%d" % i, _sections[i], m)
 
 
 ## Place le pêcheur en conservant son échelle de figurine.
 func place(xform: Transform3D) -> void:
 	global_transform = xform.orthonormalized().scaled_local(Vector3.ONE * figure_scale)
 	_has_prev = false
+
+
+## Position d'une main dans le monde (0 = gauche, 1 = droite).
+func hand_position(i: int) -> Vector3:
+	return _wrists[i].global_transform * Vector3(0.0, -0.06, 0.0)
 
 
 func set_head_visible(on: bool) -> void:
@@ -501,13 +559,24 @@ func _apply_pose(delta: float) -> void:
 	# Allure : marche ↔ course, amplitude des pas, pas sur place quand il tourne sans avancer.
 	_gait = AnimMath.damp(_gait, smoothstep(WALK_REF * 1.1, RUN_REF * 0.85, speed_world), 4.0, delta)
 	var g: float = _gait
+	_ninja = AnimMath.damp(_ninja, clampf(ninja, 0.0, 1.0) * g * stand_w, 9.0, delta)
+	var n: float = _ninja
+	if n > 0.001:
+		# Le buste plonge vers l'avant et la tête se relève d'autant ; à la 1re personne, on se penche moins.
+		var dive: float = (0.52 if _head.visible else 0.2) * n
+		_o_upper.x -= dive
+		_o_head.x += dive * 0.85
+		if n > 0.4:
+			_expr_hint = &"effort"
 	_stride = AnimMath.damp(_stride, clampf(speed_world / (WALK_REF * 0.75), 0.0, 1.0), 7.0, delta)
 	var shuffle: float = clampf(absf(_yaw_rate) * 0.22, 0.0, 0.6) * stand_w * (1.0 - _stride)
 	_lift_amp = AnimMath.damp(_lift_amp, maxf(_stride, shuffle), 8.0, delta)
 	if _vel.length() > 0.05:
 		_move_dir = _move_dir.lerp(Vector2(_vel.x, _vel.z).normalized(), 1.0 - exp(-10.0 * delta)).normalized()
 	# En course, la cadence reste presque constante (environ 170 pas par minute) : c'est la foulée qui s'allonge.
-	var run_cycle: float = maxf(_vel.length() / (1.2 + 0.05 * speed_world), 1.6)
+	# Au-delà de RUN_REF, la foulée est à son maximum : ce sont les pas qui s'accélèrent.
+	var longest: float = RUN_REF / figure_scale / (1.2 + 0.05 * RUN_REF)
+	var run_cycle: float = maxf(minf(_vel.length() / (1.2 + 0.05 * speed_world), longest), 1.6)
 	var cycle: float = lerpf(C_WALK, run_cycle, g) * lerpf(0.6, 1.0, _stride)
 	var phase_before: float = _phase
 	_phase = fposmod(_phase + _vel.length() * stand_w * delta / cycle
@@ -625,7 +694,7 @@ func _apply_pose(delta: float) -> void:
 	# Buste : penché vers l'avant en courant, contre-rotation des épaules, respiration.
 	# Le buste suit le bassin avec un léger retard (ressort) et regarde déjà dans le virage.
 	var turn_lead: float = clampf(_yaw_rate * 0.05, -0.16, 0.16) * stand_w
-	_torso_sp[0] = AnimMath.spring(_torso_sp[0], (-pel_yaw * 1.9 + turn_lead) * stand_w, 5.5, 0.55, delta)
+	_torso_sp[0] = AnimMath.spring(_torso_sp[0], (-pel_yaw * lerpf(1.9, 1.15, n) + turn_lead) * stand_w, 5.5, 0.55, delta)
 	_torso_sp[1] = AnimMath.spring(_torso_sp[1], (-pel_roll * 1.1 - _bank * 0.45) * stand_w, 5.5, 0.55, delta)
 	var up_rot := Vector3(
 		lerpf(0.0, 0.09, p) - _lean.x + _o_upper.x,
@@ -647,7 +716,7 @@ func _apply_pose(delta: float) -> void:
 	_head.rotation = _head_rot
 	_update_face(delta, p)
 	_update_vest(delta, p)
-	_shoulder_pose(g)
+	_shoulder_pose(g * (1.0 - n))
 	_build_proxies()
 	if _inspect_w > 0.0 and _ins_push_w > 0.0:
 		_ins_push = AnimMath.damp_v(_ins_push, _rod_push(_ins_rod_xf, _ins_rod_length()) * _ins_push_w, 22.0, delta)
@@ -674,10 +743,15 @@ func _apply_pose(delta: float) -> void:
 			lerpf(swing + breath * 0.015 * (1.0 - _stride), -0.2 + 0.62 * rs, g),
 			sx * lerpf(0.08 + 0.012 * breath, 0.14, g),
 			lerpf(0.2 + 0.3 * maxf(0.0, swing), 1.62 + 0.26 * rs, g)]
+		if n > 0.001:
+			# Course ninja : les bras traînent derrière, tendus, et vibrent à peine avec la foulée.
+			targets[0] = lerpf(targets[0], -0.92 + 0.05 * rs, n)
+			targets[1] = lerpf(targets[1], sx * 0.26, n)
+			targets[2] = lerpf(targets[2], 0.08, n)
 		for j in 3:
 			_arm_springs[i * 3 + j] = AnimMath.spring(_arm_springs[i * 3 + j], targets[j], lerpf(3.1, 9.0, g), 0.72, delta)
 		var fk_sh := Basis.from_euler(Vector3(lerpf(_arm_springs[i * 3].x, 0.6, hold), 0.0,
-			lerpf(_arm_springs[i * 3 + 1].x, sx * 0.1, hold))) * Basis(Vector3.UP, sx * 0.3 * g * (0.5 + 0.5 * rs))
+			lerpf(_arm_springs[i * 3 + 1].x, sx * 0.1, hold))) * Basis(Vector3.UP, sx * 0.3 * g * (1.0 - n) * (0.5 + 0.5 * rs))
 		var fk_el := Basis(Vector3.RIGHT, lerpf(_arm_springs[i * 3 + 2].x, 0.9, hold))
 		var fk_wr := Basis.IDENTITY
 		var root: Vector3 = _shoulders[i].position
@@ -699,7 +773,7 @@ func _apply_pose(delta: float) -> void:
 		_elbow_dir[i] = -fk_sh.y.normalized()
 		_elbows[i].basis = fk_el.orthonormalized()
 		_wrists[i].basis = fk_wr.orthonormalized()
-		var curl: float = lerpf(0.42, 1.25, g)
+		var curl: float = lerpf(lerpf(0.42, 1.25, g), 0.12, n)
 		if _o_curl[i] >= 0.0:
 			curl = lerpf(curl, _o_curl[i], maxf(w, gw))
 		_curl[i] = AnimMath.damp(_curl[i], curl, 14.0, delta)

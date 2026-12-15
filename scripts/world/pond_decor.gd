@@ -8,6 +8,11 @@ const CABIN_HALF := Vector2(2.7, 2.1)   ## demi-largeur et demi-profondeur des m
 var _zone: PondZone
 var _pal: Palette
 var _rng := RandomNumberGenerator.new()
+var _lamps: Array[OmniLight3D] = []
+var _fire: Node3D
+var _fire_lamp: OmniLight3D
+var _time: float = 0.0
+static var _glow_mat: StandardMaterial3D
 var _glow: LowPolyMesh   # verre des lanternes et vitres, regroupés dans un matériau lumineux
 
 
@@ -28,13 +33,56 @@ func build(zone: PondZone) -> void:
 
 ## Verre éclairé de l'intérieur : lanternes et vitres.
 static func glow_material(pal: Palette) -> StandardMaterial3D:
+	if _glow_mat != null:
+		return _glow_mat
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.emission_enabled = true
 	mat.emission = pal.sun.lerp(pal.flower_yellow, 0.5)
 	mat.emission_energy_multiplier = 0.6
+	_glow_mat = mat
 	return mat
+
+
+## Lanternes, fenêtres et feu de camp s'allument à la tombée de la nuit (0 = jour, 1 = nuit).
+func set_night(night: float) -> void:
+	glow_material(_pal).emission_energy_multiplier = lerpf(0.6, 2.2, night)
+	var lit: float = smoothstep(0.1, 0.8, night)
+	for lamp: OmniLight3D in _lamps:
+		lamp.visible = lit > 0.01
+		lamp.light_energy = float(lamp.get_meta(&"energy")) * lit
+	_fire.visible = lit > 0.01
+	_fire.scale = Vector3.ONE * maxf(lit, 0.01)
+
+
+func _process(delta: float) -> void:
+	if _fire == null or not _fire.visible:
+		return
+	_time += delta
+	# Flammes qui dansent ; la lumière reste stable avec « Réduire les flashs ».
+	var dance: float = sin(_time * 7.0) * 0.5 + sin(_time * 11.3 + 1.0) * 0.3 + sin(_time * 17.9) * 0.2
+	for k in _fire.get_child_count():
+		var flame: Node3D = _fire.get_child(k) as Node3D
+		flame.scale = Vector3(1.0, 1.0 + 0.16 * sin(_time * (6.0 + k * 1.7) + k * 2.0), 1.0)
+		flame.rotation.z = 0.07 * sin(_time * (4.1 + k) + k)
+	_fire_lamp.light_energy = float(_fire_lamp.get_meta(&"energy")) * _fire.scale.x * (1.0 if GameOptions.reduce_flashes else 1.0 + dance * 0.12)
+
+
+func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> OmniLight3D:
+	var lamp := OmniLight3D.new()
+	lamp.position = at
+	lamp.light_color = color
+	lamp.light_energy = 0.0
+	lamp.visible = false
+	lamp.omni_range = reach
+	lamp.light_specular = 0.0
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 75.0
+	lamp.set_meta(&"energy", energy)
+	add_child(lamp)
+	_lamps.append(lamp)
+	return lamp
 
 
 func _done(b: LowPolyMesh) -> void:
@@ -126,6 +174,11 @@ func _build_cabin() -> void:
 			[_pal.accent, _pal.flower_yellow, paint][k], _rng)
 	_done(b)
 	_build_smoke(t * Vector3(hw + 0.42, 5.1, 1.1))
+	_lamp(t * Vector3(0.6, 1.6, -hd - 1.1), 2.0, 6.0, _warm())
+
+
+func _warm() -> Color:
+	return _pal.sun.lerp(_pal.flower_yellow, 0.45)
 
 
 func _window(b: LowPolyMesh, t: Transform3D, paint: Color) -> void:
@@ -186,7 +239,7 @@ func _build_boats() -> void:
 	# Amarrée le long du grand ponton.
 	var at: Vector2 = _zone.dock_root() - dir * 4.6 + side * 2.15
 	var b := LowPolyMesh.new()
-	_boat(b, Transform3D.IDENTITY, _pal.accent)
+	boat_hull(b, Transform3D.IDENTITY, _pal.accent)
 	var boat := LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE),
 		Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y) + 0.08), Vector3(at.x, 0.0, at.y)))
 	_zone.add_floater(boat, 0.0)
@@ -200,7 +253,7 @@ func _build_boats() -> void:
 	var d := Vector2(t.basis.z.x, t.basis.z.z)
 	var shore: Vector2 = _zone.shore_along(d.rotated(0.16)) + d * 0.9
 	var dry := LowPolyMesh.new()
-	_boat(dry, Transform3D(Basis(Vector3.UP, atan2(d.x, d.y) + 0.35) * Basis(Vector3.BACK, 0.16),
+	boat_hull(dry, Transform3D(Basis(Vector3.UP, atan2(d.x, d.y) + 0.35) * Basis(Vector3.BACK, 0.16),
 		Vector3(shore.x, _zone.ground_height(shore) + 0.2, shore.y)), _pal.water_shallow.lerp(_pal.water_deep, 0.3))
 	_done(dry)
 	_zone.reserve(shore, 2.2)
@@ -209,7 +262,7 @@ func _build_boats() -> void:
 
 
 ## Barque de 3,4 m (proue vers +Z). Le fond intérieur reste au-dessus de la flottaison : l'eau n'y apparaît pas.
-func _boat(b: LowPolyMesh, t: Transform3D, paint: Color) -> void:
+func boat_hull(b: LowPolyMesh, t: Transform3D, paint: Color) -> void:
 	var zs: Array[float] = [-1.6, -0.9, 0.0, 0.85, 1.45, 1.85]
 	var ws: Array[float] = [0.5, 0.64, 0.7, 0.6, 0.34, 0.03]
 	var hs: Array[float] = [0.46, 0.42, 0.4, 0.44, 0.52, 0.62]
@@ -286,6 +339,7 @@ func _build_lanterns() -> void:
 		LowPolyShapes.limb(b, foot + Vector3(0.0, 2.02, 0.0) - arm * 0.1, foot + Vector3(0.0, 2.08, 0.0) + arm * 0.5, 0.04, 0.035, 5, wood, _rng)
 		LowPolyShapes.limb(b, foot + Vector3(0.0, 1.7, 0.0), foot + Vector3(0.0, 2.04, 0.0) + arm * 0.3, 0.028, 0.028, 4, wood, _rng)
 		lantern(b, _glow, foot + Vector3(0.0, 2.02, 0.0) + arm * 0.43, _pal)
+		_lamp(foot + Vector3(0.0, 1.7, 0.0) + arm * 0.6, 2.4, 7.5, _warm())
 		_zone.block(p, 0.28)
 		_zone.reserve(p, 0.8)
 	_done(b)
@@ -318,6 +372,7 @@ func _build_campfire() -> void:
 		var a: float = TAU * k / 4.0 + 0.3
 		var out := Vector3(cos(a), 0.0, sin(a))
 		LowPolyShapes.limb(b, at + out * 0.36 + Vector3(0.0, 0.06, 0.0), at + Vector3(0.0, 0.42, 0.0) - out * 0.05, 0.06, 0.045, 5, _pal.wood.darkened(0.3), _rng)
+	_build_fire(at + Vector3(0.0, 0.1, 0.0))
 	for k in 3:
 		var a: float = TAU * k / 3.0 + 0.9
 		var along := Vector3(-sin(a), 0.0, cos(a))
@@ -340,6 +395,27 @@ func _build_campfire() -> void:
 	_zone.block(e, 0.55)
 	_zone.reserve(e, 1.0)
 	_done(b)
+
+
+## Flammes à facettes, visibles la nuit seulement.
+func _build_fire(at: Vector3) -> void:
+	_fire = Node3D.new()
+	_fire.position = at
+	_fire.visible = false
+	add_child(_fire)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for k in 4:
+		var b := LowPolyMesh.new()
+		var h: float = [0.85, 0.6, 0.5, 0.55][k]
+		var tint: Color = [_pal.flower_yellow, _pal.accent.lerp(_pal.flower_yellow, 0.4), _pal.accent, _pal.dusk_horizon][k]
+		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(h * 0.24, h * 0.2), Vector2(h * 0.15, h * 0.55), Vector2(0.0, h)]), 6,
+			PackedColorArray([tint]), Transform3D.IDENTITY, null, 0.0)  # sans _rng : le reste du décor ne bouge pas
+		var out := Vector3(cos(k * 2.1), 0.0, sin(k * 2.1)) * (0.0 if k == 0 else 0.17)
+		LowPolyShapes.make_instance(_fire, b.commit(mat), Transform3D(Basis.IDENTITY, out), false)
+	_fire_lamp = _lamp(at + Vector3(0.0, 0.9, 0.0), 3.0, 8.5, _pal.dusk_horizon)
 
 
 func _log(b: LowPolyMesh, p0: Vector3, p1: Vector3, r: float) -> void:

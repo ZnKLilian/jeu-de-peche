@@ -5,6 +5,14 @@ extends Node
 
 @export var walk_speed: float = 2.3
 @export var run_speed: float = 5.0
+## Course lancée : en gardant Maj, le pêcheur accélère de `run_speed` à `sprint_speed`.
+@export var sprint_speed: float = 8.0
+@export var sprint_delay: float = 0.7
+@export var sprint_rise: float = 1.3
+## Course ninja : après `ninja_delay` secondes de course sans s'arrêter, buste penché et bras en arrière.
+@export var ninja_speed: float = 14.0
+@export var ninja_delay: float = 5.0
+@export var ninja_rise: float = 0.5
 @export var acceleration: float = 6.0
 @export var deceleration: float = 8.0
 @export var turn_speed: float = 8.0
@@ -26,6 +34,11 @@ var first_person: bool = false
 var debug_side_view: int = 0
 
 var _velocity: Vector3 = Vector3.ZERO
+## Élan de la course : 0 = course normale, 1 = vitesse maximale.
+var sprint: float = 0.0
+## Course ninja : 0 = non, 1 = pleine vitesse (pose, effets et champ de vision la suivent).
+var ninja: float = 0.0
+var _run_time: float = 0.0
 ## Point suivi par la caméra, lissé pour une caméra plus douce.
 var _cam_target: Vector3 = Vector3.INF
 
@@ -33,6 +46,11 @@ var _cam_target: Vector3 = Vector3.INF
 func reset_view(new_yaw: float, new_pitch: float) -> void:
 	yaw = new_yaw
 	pitch = new_pitch
+	sprint = 0.0
+	ninja = 0.0
+	if fisher != null:
+		fisher.ninja = 0.0
+	_run_time = 0.0
 	_velocity = Vector3.ZERO
 	_cam_target = Vector3.INF
 
@@ -59,6 +77,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if not active:
+		sprint = 0.0
+		ninja = 0.0
+		fisher.ninja = 0.0
+		_run_time = 0.0
 		_cam_target = fisher.global_position
 		return
 	var input: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
@@ -67,16 +89,28 @@ func _process(delta: float) -> void:
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
 	var wish: Vector3 = right * input.x - forward * input.y
-	var speed: float = run_speed if Input.is_action_pressed(&"run") else walk_speed
+	var running: bool = Input.is_action_pressed(&"run") and wish.length() > 0.5
+	_run_time = minf(_run_time + delta, ninja_delay + ninja_rise) if running else 0.0
+	var momentum: float = smoothstep(sprint_delay, sprint_delay + sprint_rise, _run_time)
+	sprint = momentum if momentum > sprint else AnimMath.damp(sprint, momentum, 5.0, delta)
+	var unleashed: float = smoothstep(ninja_delay, ninja_delay + ninja_rise, _run_time)
+	ninja = unleashed if unleashed > ninja else AnimMath.damp(ninja, unleashed, 6.0, delta)
+	fisher.ninja = ninja
+	var speed: float = lerpf(lerpf(run_speed, sprint_speed, momentum), ninja_speed, unleashed) if running else walk_speed
 	var target_v: Vector3 = wish * speed
 	var rate: float = acceleration if target_v.length() > _velocity.length() else deceleration
 	_velocity = _velocity.lerp(target_v, 1.0 - exp(-rate * delta))
 
 	var pos: Vector3 = fisher.global_position
 	var step: Vector3 = _velocity * delta
-	var moved: Vector3 = _try_move(pos, step)
+	# À grande vitesse, le pas est découpé pour ne pas traverser un obstacle mince.
+	var parts: int = maxi(1, ceili(step.length() / 0.25))
+	var moved: Vector3 = pos
+	for i in parts:
+		moved = _try_move(moved, step / float(parts))
 	if moved == pos and step.length() > 0.0001:
 		_velocity *= 0.5
+		_run_time = maxf(0.0, _run_time - 14.0 * delta)  # bloqué : l'élan se perd vite, mais un simple frôlement est pardonné
 	var target_y: float = zone.floor_height(Vector2(moved.x, moved.z))
 	moved.y = lerpf(pos.y, target_y, 1.0 - exp(-16.0 * delta))
 	fisher.global_position = moved
@@ -116,7 +150,7 @@ func get_camera_transform() -> Transform3D:
 	if first_person:
 		var look_fp := Basis.from_euler(Vector3(pitch - 0.4 * inspect, yaw, 0.0))
 		var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
-		var eye: Vector3 = fisher.global_position + Vector3(0.0, eye_height + fisher.body_bob * 0.6, 0.0) + forward * 0.08
+		var eye: Vector3 = fisher.global_position + Vector3(0.0, eye_height + fisher.body_bob * 0.6 * (1.0 - 0.75 * ninja), 0.0) + forward * 0.08
 		return Transform3D(look_fp, eye)
 	# Inspection de la canne : la caméra tourne autour du pêcheur jusqu'à un plan de face, de trois quarts.
 	var cam_yaw: float = lerp_angle(yaw, fisher.rotation.y + PI - 0.55, inspect)

@@ -117,7 +117,7 @@ static func looks(data: FishData, muts: Array) -> FishData:
 				d.color_belly = Color("#6E5FB0")
 				d.color_fin = Color("#8E7AD9")
 				d.color_pattern = Color("#F2ECFF")
-				d.pattern = FishData.Pattern.SPOTS
+				d.pattern = FishData.Pattern.STARS
 	return d
 
 

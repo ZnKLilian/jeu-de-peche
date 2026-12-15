@@ -24,6 +24,7 @@ var _head_yaw: float = 0.0
 var _wave_t: float = -1.0
 var _cheer_t: float = -1.0
 var _greeted: bool = false
+var _lamps: Array[OmniLight3D] = []
 
 
 func _ready() -> void:
@@ -31,6 +32,13 @@ func _ready() -> void:
 	_rng.seed = 4242
 	_build_stall()
 	_build_merchant()
+
+
+## Lampes plus fortes et plus larges à la nuit tombée.
+func set_night(night: float) -> void:
+	for lamp: OmniLight3D in _lamps:
+		lamp.light_energy = lerpf(0.9, 1.9, night)
+		lamp.omni_range = lerpf(2.8, 5.0, night)
 
 
 func _process(delta: float) -> void:
@@ -179,6 +187,7 @@ func _build_stall() -> void:
 		lamp.distance_fade_enabled = true
 		lamp.distance_fade_begin = 40.0
 		add_child(lamp)
+		_lamps.append(lamp)
 	# Nom du comptoir peint sur l'enseigne.
 	var label := Label3D.new()
 	label.text = display_name

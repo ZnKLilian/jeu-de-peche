@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Types : "sits", "catches", "sold", "upgrades_bought", "perfects", "best_combo" (statistiques),
 ## "species:<id>" (prises d'une espèce), "earned" (or gagné), "level:<id>" (niveau d'une amélioration),
-## "all_levels" (plus petit niveau parmi toutes les améliorations), "discovered" (espèces découvertes),
+## "tank_sold" (poissons du vivier vendus), "all_levels" (plus petit niveau parmi les améliorations de matériel), "discovered" (espèces découvertes),
 ## "epics" (prises Épiques ou mieux), "mutations" (prises mutantes), "collection" (rangs d'Aquapédia cumulés).
 
 const TIERS: Array[String] = ["secondes", "minutes", "heures"]
@@ -28,20 +28,25 @@ const LISTS := {
 		["Découvre 5 espèces (touche C : Aquapédia)", "discovered", 5, 60],
 		["Pêche un brochet", "species:brochet", 1, 75],
 		["Bourriche au niveau 3", "level:bourriche", 3, 100],
+		["Engage un pêcheur (boutique, onglet Flotte)", "level:pecheur", 1, 150],
 		["Gagne 1 500 pièces d'or", "earned", 1500, 200],
 		["Pêche un poisson Épique ou mieux", "epics", 1, 300],
 		["Enchaîne 10 prises sans en rater", "best_combo", 10, 250],
+		["Vends 40 poissons du vivier", "tank_sold", 40, 1500],
+		["Pose une nasse dans l'étang", "level:nasse", 1, 10000],
 	],
 	"heures": [
 		["Canne au niveau 10 (effet doublé)", "level:canne", 10, 500],
 		["Gagne 25 000 pièces d'or", "earned", 25000, 2500],
 		["Découvre 10 espèces de l'étang", "discovered", 10, 3000],
 		["Pêche un poisson mutant", "mutations", 1, 4000],
-		["Toutes les améliorations au niveau 10", "all_levels", 10, 5000],
+		["Tout le matériel au niveau 10", "all_levels", 10, 5000],
 		["Cumule 30 rangs dans l'Aquapédia", "collection", 30, 15000],
 		["Combo maximal : 20 prises d'affilée", "best_combo", 20, 7500],
 		["Gagne 250 000 pièces d'or", "earned", 250000, 25000],
 		["Canne au niveau 25", "level:canne", 25, 50000],
+		["Mets un bateau à l'eau", "level:bateau", 1, 500000],
+		["Fais voler un drone au-dessus de l'étang", "level:drone", 1, 25000000],
 	],
 }
 

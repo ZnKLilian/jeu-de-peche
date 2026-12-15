@@ -6,7 +6,7 @@ extends Node3D
 
 const COLS: int = 8
 const DT: float = 1.0 / 60.0
-const KINDS: Array[String] = ["run", "walk", "idle", "fidget0", "fidget1", "fidget2", "fidget3", "fidget4", "fidget5",
+const KINDS: Array[String] = ["run", "walk", "ninja", "idle", "fidget0", "fidget1", "fidget2", "fidget3", "fidget4", "fidget5",
 	"inspect", "brandir", "epaules", "hourra", "turn", "startstop", "zigzag", "sit", "sit_brandir", "sit_epaules", "sit_hourra", "sit_cast"]
 
 var _cam: Camera3D
@@ -87,8 +87,9 @@ static func simulate(f: Fisher, kind: String, k: float, each: Callable = Callabl
 	var sit: bool = kind.begins_with("sit")
 	f.pose = 0.0 if sit else 1.0
 	f.rod_stow = 0.0 if sit else 1.0
-	if kind == "run" or kind == "walk":
-		var speed: float = Fisher.RUN_REF if kind == "run" else Fisher.WALK_REF
+	if kind in ["run", "walk", "ninja"]:
+		var speed: float = Fisher.RUN_REF if kind == "run" else 14.0 if kind == "ninja" else Fisher.WALK_REF
+		f.ninja = 1.0 if kind == "ninja" else 0.0
 		var prev: float = 0.0
 		for i in 600:
 			_step(f, speed, 0.0, each)

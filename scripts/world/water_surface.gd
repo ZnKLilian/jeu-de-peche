@@ -41,6 +41,11 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("sparkle", 0.35 if GameOptions.reduce_flashes else 1.0)
 
 
+## Couleur du ciel reprise au loin par la surface.
+func set_sky(color: Color) -> void:
+	_material.set_shader_parameter("sky_color", color)
+
+
 ## Oriente les vaguelettes en travers du regard (à l'installation sur un spot de pêche).
 func face_view(forward: Vector3) -> void:
 	var dir := Vector2(forward.x, forward.z)

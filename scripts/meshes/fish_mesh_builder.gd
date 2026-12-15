@@ -1,6 +1,6 @@
 class_name FishMeshBuilder
 extends RefCounted
-## Génère un poisson low-poly (200 à 400 triangles) à partir d'une FishData.
+## Génère un poisson low-poly à partir d'une FishData ; les motifs (FishPattern) sont posés à plat sur les facettes.
 ## Le corps est orienté vers +X (tête), le dos vers +Y.
 
 const T_SAMPLES := [0.0, 0.1, 0.22, 0.36, 0.5, 0.64, 0.77, 0.88, 0.96, 1.0]
@@ -41,7 +41,7 @@ static func build(data: FishData, seed_value: int = 1) -> ArrayMesh:
 			var b0: Vector3 = rings[i + 1][s]
 			var b1: Vector3 = rings[i + 1][s2]
 			var yn: float = ((a0 + a1 + b0 + b1).y * 0.25) / (H * 0.5 * f_mid)
-			var col: Color = _body_color(data, t_mid, yn, rng)
+			var col: Color = _body_color(data, yn, rng)
 			b.quad_c(a0, a1, b1, b0, col, axis)
 
 	# Fermeture côté queue.
@@ -61,6 +61,8 @@ static func build(data: FishData, seed_value: int = 1) -> ArrayMesh:
 			Vector3(eye_r, eye_r, eye_r * 0.5) * 0.6, 0, pal.text, null, 0.0, 0.0)
 
 	_add_fins(b, data, L, H, W)
+	_add_pattern(b, data, rings, L, rng)
+	_add_barbels(b, data, L, H, W)
 	return b.commit(LowPolyShapes.MATTE)
 
 
@@ -72,20 +74,81 @@ static func radius_at(t: float, bluntness: float) -> float:
 	return pow(maxf(1.0 - u * u, 0.0), lerpf(0.9, 0.35, bluntness))
 
 
-static func _body_color(data: FishData, t: float, yn: float, rng: RandomNumberGenerator) -> Color:
+static func _body_color(data: FishData, yn: float, rng: RandomNumberGenerator) -> Color:
 	var col: Color = data.color_side
 	if yn > 0.38:
 		col = data.color_back
 	elif yn < -0.42:
 		col = data.color_belly
-	match data.pattern:
-		FishData.Pattern.STRIPES:
-			if t > 0.2 and t < 0.78 and yn > -0.35 and int(floor(t * 9.0)) % 2 == 0:
-				col = data.color_pattern
-		FishData.Pattern.SPOTS:
-			if yn > -0.3 and t > 0.12 and t < 0.86 and rng.randf() < 0.3:
-				col = data.color_pattern
 	return LowPolyShapes.shade(col, rng, 0.03)
+
+
+## Découpe chaque forme du motif selon les triangles du corps, pour qu'elle en épouse exactement les facettes.
+static func _add_pattern(b: LowPolyMesh, data: FishData, rings: Array[PackedVector3Array], L: float, rng: RandomNumberGenerator) -> void:
+	@warning_ignore("integer_division")
+	var half: int = SIDES / 2
+	for shape: Dictionary in FishPattern.shapes(data):
+		var points: PackedVector2Array = shape["points"]
+		var color: Color = LowPolyShapes.shade(shape["color"], rng, 0.02)
+		var lift: float = (0.0025 + 0.002 * int(shape["layer"])) * L
+		var box := Rect2(points[0], Vector2.ZERO)
+		for p: Vector2 in points:
+			box = box.expand(p)
+		for i in rings.size() - 1:
+			var t0: float = T_SAMPLES[i]
+			var t1: float = T_SAMPLES[i + 1]
+			if box.end.x <= t0 or box.position.x >= t1:
+				continue
+			for s in range(maxi(floori(box.position.y), 0), mini(ceili(box.end.y), half)):
+				for mirrored: bool in [false, true]:
+					# Mêmes coins et même diagonale que le quadrilatère du corps.
+					var va: float = float(s + 1) if mirrored else float(s)
+					var vb: float = float(s) if mirrored else float(s + 1)
+					var ka: int = SIDES - 1 - s if mirrored else s
+					var kb: int = (ka + 1) % SIDES
+					var a0: Vector3 = rings[i][ka]
+					var a1: Vector3 = rings[i][kb]
+					var b0: Vector3 = rings[i + 1][ka]
+					var b1: Vector3 = rings[i + 1][kb]
+					_add_patch(b, points, color, lift, Vector2(t0, vb), Vector2(t1, vb), Vector2(t0, va), a1, b1, a0)
+					_add_patch(b, points, color, lift, Vector2(t1, va), Vector2(t0, va), Vector2(t1, vb), b0, a0, b1)
+
+
+## Partie de la forme qui tombe dans un triangle du corps. `c`, `ct`, `cv` : coin, voisin le long de t, voisin le long
+## de v (repère du flanc) ; `p`, `pt`, `pv` : les mêmes en 3D.
+static func _add_patch(b: LowPolyMesh, points: PackedVector2Array, color: Color, lift: float, c: Vector2, ct: Vector2, cv: Vector2,
+		p: Vector3, pt: Vector3, pv: Vector3) -> void:
+	var normal: Vector3 = (pt - p).cross(pv - p)
+	if normal.length_squared() < 1e-14:
+		return
+	normal = normal.normalized()
+	var mid: Vector3 = (p + pt + pv) / 3.0
+	if normal.dot(Vector3(0.0, mid.y, mid.z)) < 0.0:
+		normal = -normal
+	for part: PackedVector2Array in FishPattern.clip(points, PackedVector2Array([c, ct, cv])):
+		var verts := PackedVector3Array()
+		for q: Vector2 in part:
+			verts.append(p + (pt - p) * ((q.x - c.x) / (ct.x - c.x)) + (pv - p) * ((q.y - c.y) / (cv.y - c.y)) + normal * lift)
+		for k in range(1, verts.size() - 1):
+			b.tri(verts[0], verts[k], verts[k + 1], color, normal)
+
+
+## Barbillons au coin de la bouche ; les très longs (silure) ont en plus une paire courte sous le menton.
+static func _add_barbels(b: LowPolyMesh, data: FishData, L: float, H: float, W: float) -> void:
+	if data.barbels <= 0.0:
+		return
+	var t: float = 0.94
+	var f: float = radius_at(t, data.head_bluntness)
+	var reach: float = data.barbels * L
+	var col: Color = data.color_back.lerp(data.color_side, 0.4)
+	for side: float in [-1.0, 1.0]:
+		var root := Vector3((t - 0.5) * L, -0.1 * H * f, side * W * 0.42 * f)
+		var elbow: Vector3 = root + Vector3(0.1, -0.2, side * 0.45) * reach
+		LowPolyShapes.limb(b, root, elbow, 0.008 * L, 0.006 * L, 5, col, null, 0.0, 0.2)
+		LowPolyShapes.limb(b, elbow, elbow + Vector3(-0.4, -0.25, side * 0.25) * reach, 0.006 * L, 0.002 * L, 5, col, null, 0.0, 0.2)
+		if data.barbels > 0.2:
+			var chin := Vector3((t - 0.54) * L, -0.42 * H * f, side * W * 0.22 * f)
+			LowPolyShapes.limb(b, chin, chin + Vector3(-0.08, -0.3, side * 0.08) * reach, 0.006 * L, 0.002 * L, 5, col, null, 0.0, 0.2)
 
 
 static func _add_fins(b: LowPolyMesh, data: FishData, L: float, H: float, W: float) -> void:

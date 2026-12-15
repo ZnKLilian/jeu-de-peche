@@ -24,7 +24,9 @@ var _duck_ripple: float = 0.0
 var _gulls: Array[Winged] = []
 var _butterflies: Array[Flutterer] = []
 var _dragonflies: Array[Flutterer] = []
+var night: float = 0.0
 var _pollen: CPUParticles3D
+var _fireflies: CPUParticles3D
 var _leaves: Array[CPUParticles3D] = []
 var _leaf_check: float = 0.0
 
@@ -78,6 +80,15 @@ func debug_scare() -> void:
 func debug_target(animal: String) -> Node3D:
 	return {"canards": _ducks[3], "heron": heron, "grenouille": frogs[5], "nenuphar": frogs[0], "oiseau": songbirds[1],
 		"mouettes": _gulls[0], "papillon": _butterflies[0], "libellule": _dragonflies[0]}.get(animal)
+
+
+## La nuit, les insectes du jour se cachent, les lucioles sortent et les grenouilles coassent davantage.
+func set_night(amount: float) -> void:
+	night = amount
+	if _pollen.emitting != (night < 0.4):
+		_pollen.emitting = night < 0.4
+	if _fireflies.emitting != (night > 0.6):
+		_fireflies.emitting = night > 0.6
 
 
 func flat_distance(p: Vector3) -> float:
@@ -390,7 +401,7 @@ class Frog extends Node3D:
 				var puff: float = maxf(sin(_croak * 22.0), 0.0) * 0.12 if _croak < 0.55 else 0.0
 				scale = Vector3(1.0 + puff, 1.0 + 0.02 * sin(_life._time * 3.0 + get_index()), 1.0 + puff)
 				if _croak <= 0.0:
-					_croak = _life._rng.randf_range(9.0, 30.0)
+					_croak = _life._rng.randf_range(9.0, 30.0) * lerpf(1.0, 0.5, _life.night)
 					if distance < 32.0:
 						AudioManager.ambient(&"coa", lerpf(-12.0, -30.0, distance / 32.0))
 				if distance < 3.2 or _clock <= 0.0:
@@ -621,9 +632,12 @@ class Flutterer extends Winged:
 
 	func step(delta: float) -> void:
 		var away: bool = _life.flat_distance(_home) > 36.0
-		_shown = move_toward(_shown, 0.0 if away else 1.0, delta * 1.5)
+		_shown = move_toward(_shown, 0.0 if away or _life.night > 0.5 else 1.0, delta * 1.5)
+		visible = _shown > 0.0
 		if away and _shown <= 0.0:
 			_move_home()
+		if _shown <= 0.0 and _life.night > 0.5:
+			return  # caché pour la nuit : rien à calculer
 		_clock -= delta
 		if _clock <= 0.0:
 			_pick_target()
@@ -656,6 +670,18 @@ func _build_particles() -> void:
 	_pollen.initial_velocity_min = 0.06
 	_pollen.initial_velocity_max = 0.28
 	_pollen.spread = 60.0
+	var spark := LowPolyMesh.new()
+	LowPolyShapes.blob(spark, Vector3.ZERO, Vector3.ONE * 0.028, 0, _pal.flower_yellow.lerp(_pal.grass, 0.25).lightened(0.2), null, 0.0, 0.0)
+	var light := StandardMaterial3D.new()
+	light.vertex_color_use_as_albedo = true
+	light.vertex_color_is_srgb = true
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fireflies = _emitter(spark.commit(light), 46, 5.0, Vector3(14.0, 0.7, 14.0))
+	_fireflies.emitting = false
+	_fireflies.gravity = Vector3.ZERO
+	_fireflies.initial_velocity_min = 0.1
+	_fireflies.initial_velocity_max = 0.4
+	_fireflies.spread = 180.0
 	for k in 5:
 		var tint: Color = [_pal.grass.lerp(_pal.flower_yellow, 0.35), _pal.flower_yellow.lerp(_pal.accent, 0.25), _pal.grass][k % 3]
 		var leaf := LowPolyMesh.new()
@@ -703,6 +729,8 @@ func _drift(delta: float) -> void:
 	_pollen.position = around
 	if jumped:
 		_pollen.restart()  # nouvel endroit : l'air est déjà garni
+		_pollen.emitting = night < 0.4
+	_fireflies.position = walker + Vector3(0.0, 1.0, 0.0)
 	_leaf_check -= delta
 	if _leaf_check > 0.0:
 		return

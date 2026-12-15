@@ -42,6 +42,13 @@ func _run() -> void:
 	_test_catch_show()
 	_test_walkable_shore()
 	_test_pond_life()
+	_test_day_cycle()
+	_test_gear_looks()
+	_test_objectives_fold()
+	_test_fish_patterns()
+	_test_automation()
+	_test_offline()
+	_test_fleet_view()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -116,6 +123,7 @@ func _test_sounds() -> void:
 	var list: Dictionary = am._streams.duplicate()
 	list[&"vent"] = am._wind.stream
 	list[&"clapotis"] = am._water.stream
+	list[&"grillons"] = am._crickets.stream
 	for k in am._songs.size():
 		list[StringName("oiseau_%d" % k)] = am._songs[k]
 	for id: StringName in list:
@@ -181,6 +189,11 @@ func _test_walkable_shore() -> void:
 		_check(ok, "accessible à pied : " + goal)
 	var inside: Vector3 = zone.cabin_xform.origin
 	_check(not zone.can_stand(Vector2(inside.x, inside.z)), "on ne traverse pas la cabane")
+	var places: Array[Dictionary] = zone.places()
+	_check(places.size() == 5, "voyage rapide : cinq lieux")
+	for place: Dictionary in places:
+		var spot_at: Vector3 = place["at"]
+		_check(zone.can_stand(Vector2(spot_at.x, spot_at.z)), "voyage rapide : on tient debout (%s)" % place["name"])
 	zone.free()
 
 
@@ -222,6 +235,199 @@ func _test_pond_life() -> void:
 		var p := Vector2(b.position.x, b.position.z)
 		_check(b.flying or (zone.can_stand(p) and absf(b.position.y - zone.ground_height(p)) < 0.15), "passereau : posé au sol")
 	zone.free()
+
+
+## Le matériel change d'allure aux paliers, sans casser la canne ni la ligne qui y est attachée.
+func _test_gear_looks() -> void:
+	_check(GearLook.tier(0) == 0 and GearLook.tier(9) == 0 and GearLook.tier(10) == 1 and GearLook.tier(25) == 2
+		and GearLook.tier(50) == 3 and GearLook.tier(100) == 4 and GearLook.tier(5000) == 4, "allures : une par palier")
+	var f := Fisher.new()
+	add_child(f)
+	var tip: Marker3D = f.rod_tip
+	var parts: int = f._rod.find_children("*", "MeshInstance3D", true, false).size()
+	var before: Vector3 = tip.global_position
+	for t in GearLook.TIERS:
+		var tiers: Dictionary = {}
+		for u: UpgradeData in EM.upgrades:
+			tiers[u.id] = t
+		f.set_gear(tiers)
+		_check(f._clover.visible == (t > 0), "allure %d : trèfle au chapeau" % t)
+	_check(f.rod_tip == tip and tip.global_position.is_equal_approx(before), "allures : scion inchangé")
+	_check(f._rod.find_children("*", "MeshInstance3D", true, false).size() == parts, "allures : pièces remplacées, pas ajoutées")
+	f.free()
+	var pal := Palette.get_default()
+	for hook in GearLook.TIERS:
+		for bait in GearLook.TIERS:
+			_check(GearLook.tackle(pal, hook, bait).get_surface_count() == 1, "montage %d / %d" % [hook, bait])
+	GS.reset()
+	var creel := CreelBasket.new()
+	add_child(creel)
+	creel.place_at(Transform3D.IDENTITY)
+	_check(creel._shown_fish == 0 and creel.visible, "bourriche vide au départ")
+	for lvl: int in [0, 10, 25, 50, 100]:
+		GS.upgrades[&"bourriche"] = lvl
+		creel.refresh()
+	_check(creel._tier == 4, "bourriche : dernière allure au niveau 100")
+	creel.free()
+	GS.reset()
+
+
+## Aides : rythme, vivier, vente, vente automatique, pause quand le vivier est plein.
+func _test_automation() -> void:
+	GS.reset()
+	EM._reset_automation()
+	EM.playing = true
+	_check(EM.fleet.size() == 8, "boutique : huit achats dans l'onglet Flotte")
+	_check(not EM.has_helpers() and _near(EM.auto_income(), 0.0), "aucune aide au départ")
+	GS.gold = BigNumber.of(500.0)
+	_check(EM.buy(&"pecheur", 1) == 1, "pêcheur engagé : 500 pièces")
+	_check(_near(EM.helper_rate(&"pecheur"), 1.0 / 15.0), "pêcheur engagé : une prise toutes les 15 s")
+	_check(EM.upgrade(&"pecheur").amount_text(1) == "1 / 15 s", "rythme affiché")
+	for i in 151:
+		EM._run_automation(1.0)
+	_check(GS.tank_count() == 10, "dix prises en 151 s (%d)" % GS.tank_count())
+	_check(int(GS.stat("catches")) == 0 and int(GS.stat("auto_catches")) == 10, "prises des aides comptées à part")
+	_check(EM.auto_income() > 0.0, "gain par seconde")
+	var worth: BigNumber = GS.tank_value()
+	var before: BigNumber = GS.gold
+	_check(EM.sell_tank().compare(worth) == 0 and GS.gold.ge(before.plus(worth)) and GS.tank_count() == 0, "vente du vivier")
+	GS.upgrades[&"pecheur"] = 50
+	for i in 60:
+		EM._run_automation(1.0)
+	_check(GS.tank_count() == EM.tank_capacity() and EM.helpers_blocked(), "vivier plein : les aides attendent")
+	GS.upgrades[&"moulinet_auto"] = 1
+	GS.tank.clear()
+	EM.player_fishing = true
+	_check(not EM.is_helper_working(&"moulinet_auto"), "moulinet auto : attend quand le joueur pêche")
+	EM.player_fishing = false
+	_check(EM.is_helper_working(&"moulinet_auto"), "moulinet auto : prend le relais")
+	var gardon: FishData = EM.species[&"gardon"]
+	EM.set_auto_sell(&"commun", true)
+	_check(not EM.sells_alone(&"commun"), "vente automatique : il faut l'acheter")
+	GS.upgrades[&"vente_auto"] = 1
+	var held: int = GS.creel.size()
+	_check(bool(EM.register_catch(gardon, 20.0, 0.1, false, 1, 1.0).get("auto_sold", false)), "commun vendu dès la prise")
+	var golden: Array[StringName] = [&"dore"]
+	EM.register_catch(gardon, 20.0, 0.1, false, 1, 1.0, golden)
+	_check(GS.creel.size() == held + 1, "un mutant est toujours gardé")
+	GS.tank_add(&"rare", 3, BigNumber.of(150.0))
+	var copy: Dictionary = JSON.parse_string(JSON.stringify(GS.to_dict()))
+	GS.from_dict(copy)
+	_check(int(GS.tank[&"rare"]["n"]) >= 3 and GS.auto_sell.get(&"commun", false), "vivier et réglages sauvegardés")
+	EM.playing = false
+	GS.reset()
+	EM._reset_automation()
+
+
+## Absence : la moitié du rythme, 8 h au plus, rien si l'horloge a reculé.
+func _test_offline() -> void:
+	GS.reset()
+	GS.upgrades[&"pecheur"] = 1
+	GS.saved_at = 1000000
+	var r: Dictionary = EM.collect_offline(1000000 + 3600)
+	var wanted: float = 3600.0 / 15.0 * 0.5
+	_check(absf(float(r["count"]) - wanted) <= 8.0, "une heure d'absence : environ %d prises (%d)" % [int(wanted), r["count"]])
+	_check(GS.tank_count() == int(r["count"]) and not (r["value"] as BigNumber).is_zero(), "prises d'absence dans le vivier")
+	_check(EM.collect_offline(1000000 + 3600).is_empty(), "l'absence n'est comptée qu'une fois")
+	GS.tank.clear()
+	r = EM.collect_offline(1000000 + 3600 + 100 * 3600)
+	_check(absf(float(r["count"]) - 8.0 * wanted) <= 8.0, "absence plafonnée à 8 h")
+	GS.clock_rewound = true
+	_check(EM.collect_offline(99000000).is_empty(), "horloge reculée : rien")
+	_check(WelcomePanel.duration_text(3 * 3600 + 300) == "3 h 05", "durée affichée")
+	var data: Dictionary = SM.migrate({"version": 2, "objectives": {"minutes": 5, "heures": 2}})
+	_check(int(data["objectives"]["minutes"]) == 6 and int(data["objectives"]["heures"]) == 2, "objectifs décalés à la migration")
+	GS.reset()
+
+
+## Les aides n'apparaissent qu'une fois achetées, sur l'eau et hors des lignes de pêche.
+func _test_fleet_view() -> void:
+	GS.reset()
+	var zone := PondZone.new()
+	add_child(zone)
+	var fleet: FleetView = zone.fleet
+	fleet.refresh(false)
+	for id: StringName in FleetView.HELPERS:
+		_check(not (fleet._helpers[id] as FleetView.Helper).root.visible, "%s caché au départ" % id)
+		GS.upgrades[id] = 1
+	fleet.refresh(false)
+	for id: StringName in FleetView.HELPERS:
+		_check((fleet._helpers[id] as FleetView.Helper).root.visible, "%s visible une fois acheté" % id)
+	for id: StringName in [&"pecheur", &"nasse", &"bateau"]:
+		var p: Vector3 = (fleet._helpers[id] as FleetView.Helper).root.position
+		_check(zone.pond_sdf(Vector2(p.x, p.z)) < -1.0, "%s sur l'eau" % id)
+	zone.free()
+	GS.reset()
+
+
+## Chaque espèce porte un motif collé au corps, visible aussi sur son portrait, et reste légère.
+func _test_fish_patterns() -> void:
+	for id: StringName in EM.species:
+		var f: FishData = EM.species[id]
+		_check(f.pattern != FishData.Pattern.NONE, "%s : un motif" % id)
+		var shapes: Array[Dictionary] = FishPattern.shapes(f)
+		_check(shapes.size() > 4, "%s : motif dessiné (%d formes)" % [id, shapes.size()])
+		var inside: bool = true
+		for s: Dictionary in shapes:
+			for p: Vector2 in s["points"]:
+				inside = inside and p.x >= 0.029 and p.x <= 0.971 and p.y >= -0.001 and p.y <= 5.001
+		_check(inside, "%s : motif dans les limites du flanc" % id)
+		var t0: int = Time.get_ticks_usec()
+		var mesh: ArrayMesh = FishMeshBuilder.build(f, hash(f.id))
+		var ms: float = (Time.get_ticks_usec() - t0) / 1000.0
+		var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var plain: FishData = f.duplicate()
+		plain.pattern = FishData.Pattern.NONE
+		var bare: PackedVector3Array = FishMeshBuilder.build(plain, hash(f.id)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		_check(verts.size() > bare.size(), "%s : motif posé sur le modèle" % id)
+		_check(verts.size() / 3.0 < 2500.0, "%s : modèle léger (%d triangles, %.1f ms)" % [id, verts.size() / 3.0, ms])
+		var box: AABB = mesh.get_aabb()
+		_check(box.size.x < f.length * 1.45 and box.size.y < f.length * (f.height_ratio * 2.2 + 0.3), "%s : rien ne dépasse du corps" % id)
+
+
+## Les objectifs se replient seuls, et se déplient quand l'un d'eux est rempli.
+func _test_objectives_fold() -> void:
+	var hud := EconomyHUD.new()
+	add_child(hud)
+	hud.set_mode("explore")
+	hud._process(0.1)
+	_check(hud._more_clip.visible, "objectifs dépliés au début")
+	for i in 200:
+		hud._process(0.1)
+	_check(not hud._more_clip.visible, "objectifs repliés après un moment")
+	hud._on_objective_completed("essai", BigNumber.new())
+	for i in 10:
+		hud._process(0.1)
+	_check(hud._more_clip.visible and is_equal_approx(hud._unfolded, 1.0), "objectifs dépliés quand l'un est rempli")
+	hud.free()
+
+
+## La lumière change sans à-coup sur 24 h, et la journée garde les couleurs de base.
+func _test_day_cycle() -> void:
+	var cycle := DayCycle.new()
+	var pal := Palette.get_default()
+	var day: Dictionary = cycle.state_at(DayCycle.START_HOUR)
+	_check(_near(day["height"], 48.0) and _near(day["yaw"], -35.0) and _near(day["light"], 1.75) and _near(day["night"], 0.0), "jour : lumière de base")
+	_check((day["sky"] as Color).is_equal_approx(pal.sky) and (day["light_color"] as Color).is_equal_approx(pal.sun), "jour : couleurs de base")
+	_check(_near(cycle.state_at(0.5)["night"], 1.0) and bool(cycle.state_at(0.5)["moon"]), "minuit : nuit et lune")
+	var worst_light: float = 0.0
+	var worst_color: float = 0.0
+	var lit_swap: float = 0.0
+	var prev: Dictionary = cycle.state_at(0.0)
+	for i in range(1, 2401):
+		var s: Dictionary = cycle.state_at(i * 0.01)
+		worst_light = maxf(worst_light, absf(float(s["light"]) - float(prev["light"])))
+		for k: String in ["top", "sky", "horizon", "ambient_color", "light_color"]:
+			var a: Color = s[k]
+			var b: Color = prev[k]
+			worst_color = maxf(worst_color, maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))))
+		if s["moon"] != prev["moon"]:
+			lit_swap = maxf(lit_swap, maxf(float(s["light"]), float(prev["light"])))
+		prev = s
+	_check(worst_light < 0.06, "cycle : lumière continue (%.3f)" % worst_light)
+	_check(worst_color < 0.03, "cycle : couleurs continues (%.3f)" % worst_color)
+	_check(lit_swap < 0.02, "cycle : soleil et lune s'échangent éteints (%.3f)" % lit_swap)
+	cycle.free()
 
 
 func _test_big_number() -> void:

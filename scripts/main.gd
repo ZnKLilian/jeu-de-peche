@@ -8,9 +8,10 @@ extends Node3D
 ##   godot --path . -- --shots=2.5:actuel,4:poissons --auto=1.0:entrer,4.0:avancer,6.0:stop,6.5:vue
 ##   --auto=…,3.5:pecher1,4.0:bot  s'installe au spot 1 (2, 3) et laisse le joueur automatique pêcher.
 ##   --auto=…,vendre,toutvendre,fermer,boutique,or,acheter  comptoir, boutique et or de test.
+##   --auto=…,aides_<n>  toutes les aides au niveau n ; absence_<min> montre l'écran de retour.
 ##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
-enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, SELLING }
+enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, SELLING, TRAVELLING }
 
 const POND_FISH: Array[FishData] = [
 	preload("res://resources/fish/etang/gardon.tres"),
@@ -69,6 +70,7 @@ const DEBUG_CAMERAS: Dictionary = {
 	"plan_camp": [Vector3(-14.5, 3.4, -21.0), Vector3(-22.0, 1.0, -27.5), 50.0],
 	"plan_soleil": [Vector3(8.0, 3.0, 24.0), Vector3(-6.0, 6.0, -30.0), 65.0],
 }
+var _cycle: DayCycle
 var _debug_camera: Camera3D
 var _debug_follow: Node3D          # animal suivi par la caméra de contrôle
 var _debug_reach: float = 1.0
@@ -76,6 +78,10 @@ var _frames_from: int = -1
 var _frames_at: int = 0
 var _sell: SellPanel
 var _aquapedia: AquapediaPanel
+var _welcome: WelcomePanel
+var _travel: TravelPanel
+var _dash: DashFX
+var _away: Dictionary = {}          # bilan d'absence à montrer en entrant dans la partie
 var _near_stand: bool = false
 
 
@@ -97,17 +103,38 @@ func _ready() -> void:
 	_player.zone = zone
 	_player.camera = camera
 	add_child(_player)
+	_dash = DashFX.new()
+	_dash.name = "CourseNinja"
+	_dash.setup(_player, fisher)
+	add_child(_dash)
 	_build_ui()
 	_setup_fishing()
+	_cycle = DayCycle.new()
+	_cycle.name = "Jour"
+	add_child(_cycle)
+	EventBus.upgrade_bought.connect(func(_id: StringName, _level: int, _milestone: bool) -> void: _refresh_gear())
+	EventBus.game_loaded.connect(_refresh_gear)
+	_refresh_gear()
 	_parse_debug_args()
+	_cycle.setup(get_tree().get_first_node_in_group(&"eclairage") as LightingRig, zone)
 	_menu.show_menu(true)
 	print("Pêcheur : %d triangles ; prêt en %d ms" % [fisher.triangle_count, Time.get_ticks_msec()])
+
+
+## Canne, moulinet, fil, hameçon, appât, chapeau et bourriche suivent les paliers des améliorations.
+func _refresh_gear() -> void:
+	var tiers: Dictionary = GearLook.current()
+	fisher.set_gear(tiers)
+	bobber.set_tackle(int(tiers.get(&"hamecon", 0)), int(tiers.get(&"appat", 0)))
+	fishing_line.color = GearLook.line(Palette.get_default(), int(tiers.get(&"ligne", 0)))
+	_fishing.refresh_gear()
 
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "Interface"
 	add_child(layer)
+	layer.add_child(_dash.lines)  # tout au fond : l'interface reste lisible
 	_menu = MAIN_MENU_SCENE.instantiate() as MainMenu
 	_menu.new_game_requested.connect(_start_game.bind(false))
 	_menu.continue_requested.connect(_start_game.bind(true))
@@ -126,10 +153,20 @@ func _build_ui() -> void:
 	_econ.aquapedia_requested.connect(func() -> void:
 		if state in [State.EXPLORING, State.FISHING] and not _aquapedia.visible:
 			_open_aquapedia())
+	_econ.quick_sell_requested.connect(_open_quick_sell)
+	_econ.travel_requested.connect(_open_travel)
 	layer.add_child(_econ)
 	_aquapedia = AquapediaPanel.new()
 	_aquapedia.closed.connect(_on_aquapedia_closed)
 	layer.add_child(_aquapedia)
+	_welcome = WelcomePanel.new()
+	_welcome.closed.connect(_on_overlay_closed)
+	_welcome.sold.connect(func(amount: BigNumber, at: Vector2) -> void: _econ.fly_gold(amount, at))
+	layer.add_child(_welcome)
+	_travel = TravelPanel.new()
+	_travel.closed.connect(_on_overlay_closed)
+	_travel.chosen.connect(_travel_to)
+	layer.add_child(_travel)
 	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
 	layer.add_child(_hint)
 	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
@@ -172,6 +209,8 @@ func _process(delta: float) -> void:
 		State.STANDING:
 			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
 	_update_fov(delta)
+	_cycle.running = not state in [State.MENU, State.PAUSED]
+	EconomyManager.player_fishing = state == State.FISHING and not _fishing.is_idle()
 	var at: Vector3 = fisher.global_position
 	zone.grass.walker = at
 	zone.life.walker = at
@@ -184,10 +223,12 @@ func _process(delta: float) -> void:
 
 ## Le champ de vision choisi vaut pendant la balade ; menu et pêche gardent le cadrage pour lequel ils sont composés.
 func _update_fov(delta: float) -> void:
-	var walking: bool = state in [State.ENTERING, State.EXPLORING, State.SELLING, State.STANDING, State.PAUSED]
+	var walking: bool = state in [State.ENTERING, State.EXPLORING, State.SELLING, State.STANDING, State.PAUSED, State.TRAVELLING]
 	var wanted: float = GameOptions.fov if walking else GameOptions.FOV_DEFAULT - _fishing.camera_zoom()
 	if walking and _player.first_person:
 		wanted = minf(wanted + GameOptions.FOV_FIRST_PERSON_EXTRA, 90.0)
+	if walking:
+		wanted = minf(wanted + 7.0 * _player.sprint + 14.0 * _player.ninja, 100.0)  # le champ s'ouvre avec l'élan
 	camera.fov = wanted if state in [State.MENU, State.PAUSED] else lerpf(camera.fov, wanted, 1.0 - exp(-4.0 * delta))
 
 
@@ -200,6 +241,8 @@ func _on_footstep(run: float, strength: float) -> void:
 
 ## Tab ouvre la boutique partout en jeu, avant que l'interface ne l'utilise pour changer de bouton.
 func _input(event: InputEvent) -> void:
+	if _overlay_open():
+		return
 	if state in [State.EXPLORING, State.FISHING, State.SELLING] and event.is_action_pressed(&"shop") \
 			and not _aquapedia.visible:
 		_econ.toggle_shop()
@@ -207,10 +250,17 @@ func _input(event: InputEvent) -> void:
 	elif state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"collection") and not _aquapedia.visible:
 		_open_aquapedia()
 		get_viewport().set_input_as_handled()
+	elif state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"quick_sell") \
+			and not _aquapedia.visible and EconomyManager.can_sell_anywhere():
+		_open_quick_sell()
+		get_viewport().set_input_as_handled()
+	elif state == State.EXPLORING and event.is_action_pressed(&"travel"):
+		_open_travel()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _aquapedia.visible:
+	if _overlay_open():
 		return
 	if state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"toggle_hints"):
 		_toggle_hints()
@@ -287,6 +337,8 @@ func _start_game(resume: bool) -> void:
 		return
 	if not resume or not SaveManager.load_game():
 		SaveManager.new_game()
+	# Prises des aides pendant l'absence, avant que la partie ne reprenne.
+	_away = EconomyManager.collect_offline(int(Time.get_unix_time_from_system()))
 	EconomyManager.playing = true
 	state = State.ENTERING
 	_debug_view = false
@@ -337,6 +389,8 @@ func _begin_exploring() -> void:
 	EconomyManager.check_objectives()
 	SaveManager.enabled = true
 	SaveManager.save_game()
+	if not _away.is_empty():
+		_show_welcome()
 
 
 # --- Pause et retour au menu ------------------------------------------------
@@ -405,7 +459,7 @@ func _setup_fishing() -> void:
 	_fishing.line = fishing_line
 	_fishing.zone = zone
 	_fishing.species = POND_FISH
-	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible
+	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible or _sell.visible
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
@@ -578,7 +632,7 @@ func _update_prompt() -> void:
 	_near_stand = Vector2(p.x - a.x, p.z - a.z).length() < 1.9
 	_near_spot = null if _near_stand else zone.spot_near(p)
 	var text: String = ""
-	if fisher.is_inspecting():
+	if fisher.is_inspecting() or _overlay_open():
 		text = ""
 	elif _near_stand:
 		text = "Vendre  ·  %s" % zone.stand.display_name
@@ -604,7 +658,82 @@ func _open_sell() -> void:
 	_econ.set_mode("selling")
 
 
+## Vente rapide : le même panneau, sans marcher jusqu'au comptoir. En pêche, la ligne attend.
+func _open_quick_sell() -> void:
+	if not state in [State.EXPLORING, State.FISHING] or _overlay_open() or not EconomyManager.can_sell_anywhere():
+		return
+	_econ.set_shop_open(false)
+	_hold_player()
+	_sell.open(true)
+	_econ.set_mode("selling")
+
+
+## Vrai si un panneau couvre le jeu : les touches ne s'adressent qu'à lui. (Au comptoir, la boutique reste accessible.)
+func _overlay_open() -> bool:
+	return _aquapedia.visible or _welcome.visible or _travel.visible or (_sell.visible and state != State.SELLING)
+
+
+## Voyage rapide : le plan de l'étang, puis un fondu jusqu'au lieu choisi.
+func _open_travel() -> void:
+	if state != State.EXPLORING or _overlay_open():
+		return
+	fisher.cancel_inspect()
+	_econ.set_shop_open(false)
+	_hold_player()
+	_travel.open(zone, fisher.global_position, fisher.rotation.y)
+
+
+func _travel_to(place: Dictionary) -> void:
+	if state != State.EXPLORING:
+		return
+	state = State.TRAVELLING
+	_player.active = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_fade.color = Color(UITheme.ink() if GameOptions.reduce_flashes else UITheme.paper(), 0.0)
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 1.0, 0.2)
+	tw.tween_callback(_arrive.bind(place))
+	tw.tween_property(_fade, "color:a", 0.0, 0.35)
+
+
+func _arrive(place: Dictionary) -> void:
+	var yaw: float = place["yaw"]
+	fisher.global_position = place["at"]
+	fisher.rotation.y = yaw
+	_player.reset_view(yaw, -0.28)
+	camera.global_transform = _player.get_camera_transform()
+	state = State.EXPLORING
+	_player.active = true
+
+
+## Bilan de l'absence, au moment où le joueur prend la main.
+func _show_welcome() -> void:
+	_hold_player()
+	_welcome.open(_away)
+	_away = {}
+
+
+## Un panneau s'ouvre par-dessus le jeu : en balade, le pêcheur s'arrête et la souris se libère.
+func _hold_player() -> void:
+	_hint.hide_hint()
+	if state == State.EXPLORING:
+		_player.active = false
+		_hud.show_prompt("")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_overlay_closed() -> void:
+	if state == State.EXPLORING:
+		_player.active = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _close_sell() -> void:
+	if state in [State.EXPLORING, State.FISHING]:
+		_econ.set_shop_open(false)
+		_econ.set_mode("fishing" if state == State.FISHING else "explore")
+		_on_overlay_closed()
+		return
 	if state != State.SELLING:
 		return
 	state = State.EXPLORING
@@ -615,6 +744,8 @@ func _close_sell() -> void:
 
 ## Aquapédia : en balade, le pêcheur s'arrête ; en pêche, la ligne attend (les clics ne lancent pas).
 func _open_aquapedia() -> void:
+	if _overlay_open():
+		return
 	_hint.hide_hint()
 	_econ.set_shop_open(false)
 	if state == State.EXPLORING:
@@ -637,7 +768,7 @@ func _on_aquapedia_closed() -> void:
 func _on_shop_toggled(open: bool) -> void:
 	_hud.right_inset = _econ.right_inset()
 	if state == State.EXPLORING:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open or _sell.visible else Input.MOUSE_MODE_CAPTURED
 
 
 # --- Diorama : poissons et vues de débogage ---------------------------------
@@ -714,6 +845,7 @@ func _parse_debug_args() -> void:
 			# Les essais automatiques ne touchent jamais la vraie sauvegarde.
 			SaveManager.base_dir = "user://debug"
 			GameOptions.persist = false
+			_cycle.forced_hour = DayCycle.START_HOUR  # même lumière d'un essai à l'autre ; heure_<h> la change
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://debug"))
 		for prefix: String in ["--shots=", "--auto="]:
 			if not arg.begins_with(prefix):
@@ -733,6 +865,31 @@ func _run_debug(delta: float) -> void:
 		# forcer_<rang> et mutation_<id> : imposent le prochain tirage (débogage).
 		if action.begins_with("forcer_"):
 			EconomyManager.forced_rarity = StringName(action.trim_prefix("forcer_"))
+			continue
+		if action.begins_with("heure_"):
+			_cycle.forced_hour = action.trim_prefix("heure_").to_float()
+			continue
+		if action.begins_with("materiel_"):
+			for u: UpgradeData in EconomyManager.upgrades:
+				GameState.upgrades[u.id] = int(action.trim_prefix("materiel_"))
+			EventBus.creel_changed.emit(GameState.creel.size(), EconomyManager.creel_capacity())
+			_refresh_gear()
+			continue
+		if action.begins_with("aides_"):
+			for u: UpgradeData in EconomyManager.fleet:
+				var wanted: int = int(action.trim_prefix("aides_"))
+				GameState.upgrades[u.id] = wanted if u.max_level <= 0 else mini(wanted, u.max_level)
+			zone.fleet.refresh(true)
+			_econ.refresh()
+			continue
+		if action.begins_with("absence_"):
+			GameState.saved_at = int(Time.get_unix_time_from_system()) - 60 * int(action.trim_prefix("absence_"))
+			_away = EconomyManager.collect_offline(int(Time.get_unix_time_from_system()))
+			if state == State.EXPLORING and not _away.is_empty():
+				_show_welcome()
+			continue
+		if action == "cycle":
+			_cycle.forced_hour = -1.0
 			continue
 		if action.begins_with("mutation_"):
 			EconomyManager.forced_mutation = StringName(action.trim_prefix("mutation_"))

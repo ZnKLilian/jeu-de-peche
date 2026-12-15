@@ -11,8 +11,13 @@ var _next: int = 0
 var _rng := RandomNumberGenerator.new()
 ## Proximité de l'eau (0 = loin, 1 = au bord), réglée par la scène principale : volume du clapotis.
 var water_near: float = 1.0
+## Part de nuit (0 à 1) : les oiseaux se taisent, les grillons chantent.
+var night: float = 0.0
+## Vent de la course ninja (0 à 1).
+var rush: float = 0.0
 var _wind: AudioStreamPlayer
 var _water: AudioStreamPlayer
+var _crickets: AudioStreamPlayer
 var _bird: AudioStreamPlayer
 var _critter: AudioStreamPlayer
 var _songs: Array[AudioStreamWAV] = []
@@ -35,6 +40,7 @@ func _ready() -> void:
 	_streams[&"pas_sable"] = _step(0.17, 0.16, 60.0, 0.1, 0.5)
 	_streams[&"ralenti"] = _whoosh(1.4, 0.6, 0.015, 0.09)
 	_build_ambience()
+	_streams[&"ruee"] = _whoosh(0.8, 0.5, 0.03, 0.3)
 	_streams[&"lancer"] = _whoosh(0.3, 0.25, 0.05, 0.3)
 	_streams[&"ferrage"] = _whoosh(0.2, 0.35, 0.12, 0.35)
 	_streams[&"plouf"] = _plouf()
@@ -82,6 +88,7 @@ func play(sound: StringName, volume_db: float = 0.0, pitch_jitter: float = 0.04,
 func _build_ambience() -> void:
 	_wind = _loop_player(_wind_loop())
 	_water = _loop_player(_lap_loop())
+	_crickets = _loop_player(_cricket_loop())
 	_bird = AudioStreamPlayer.new()
 	_bird.bus = &"Ambiance"
 	add_child(_bird)
@@ -115,10 +122,12 @@ func _loop_player(stream: AudioStreamWAV) -> AudioStreamPlayer:
 
 func _process(delta: float) -> void:
 	var real: float = delta / maxf(Engine.time_scale, 0.05)
-	_wind.volume_db = move_toward(_wind.volume_db, -17.0, real * 25.0)
+	_wind.volume_db = move_toward(_wind.volume_db, lerpf(-17.0, -6.0, rush), real * 25.0)
+	_wind.pitch_scale = 1.0 + 0.6 * rush
 	_water.volume_db = move_toward(_water.volume_db, lerpf(-44.0, -13.0, clampf(water_near, 0.0, 1.0)), real * 25.0)
+	_crickets.volume_db = move_toward(_crickets.volume_db, lerpf(-60.0, -21.0, smoothstep(0.4, 0.75, night)), real * 25.0)
 	_bird_wait -= real
-	if _bird_wait <= 0.0:
+	if _bird_wait <= 0.0 and night < 0.5:
 		_bird_wait = _rng.randf_range(3.5, 10.0)
 		_bird.stream = _songs[_rng.randi() % _songs.size()]
 		_bird.volume_db = _rng.randf_range(-26.0, -17.0)  # plus ou moins loin
@@ -173,6 +182,24 @@ func _lap_loop() -> AudioStreamWAV:
 			var t: float = float(i) / RATE
 			phase += TAU * f * (1.0 + t * 6.0) / RATE
 			buf[at + i] += sin(phase) * amp * exp(-t * 45.0) * (1.0 - exp(-t * 500.0))
+	return _make_loop(buf)
+
+
+## Grillons : deux chanteurs, stridulations brèves et espacées.
+func _cricket_loop() -> AudioStreamWAV:
+	var buf := _buffer(6.5)
+	for singer in 2:
+		var pitch: float = [4150.0, 4620.0][singer]
+		var loud: float = [0.14, 0.07][singer]
+		var at: float = 0.15 + singer * 0.37
+		while at < 6.2:
+			for pulse in 3:
+				var start: int = int((at + pulse * 0.045) * RATE)
+				var count: int = int(0.028 * RATE)
+				for i in count:
+					if start + i < buf.size():
+						buf[start + i] += sin(TAU * pitch * i / RATE) * sin(PI * i / count) * loud
+			at += [0.62, 0.83][singer] + _rng.randf_range(-0.04, 0.04)
 	return _make_loop(buf)
 
 
