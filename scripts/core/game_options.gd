@@ -24,6 +24,8 @@ static var day_mode: int = 0
 static var volume_effects: float = 1.0
 static var volume_ambience: float = 0.7
 static var show_hints: bool = true
+## Mod menu (touche F8 en jeu) : se donner de l'or, des poissons, avancer dans la run.
+static var mod_menu: bool = false
 ## Faux pendant les essais automatiques : ils ne modifient jamais les options du joueur.
 static var persist: bool = true
 static var _loaded: bool = false
@@ -43,6 +45,7 @@ static func load_options() -> void:
 		reduce_flashes = cfg.get_value("affichage", "reduire_flashs", false)
 		day_mode = clampi(int(cfg.get_value("affichage", "moment", 0)), 0, 4)
 		show_hints = cfg.get_value("controles", "aide_touches", true)
+		mod_menu = cfg.get_value("triche", "mod_menu", false)
 	volume_effects = clampf(cfg.get_value("son", "effets", 1.0), 0.0, 1.0)
 	volume_ambience = clampf(cfg.get_value("son", "ambiance", 0.7), 0.0, 1.0)
 	apply()
@@ -60,6 +63,7 @@ static func save_options() -> void:
 	cfg.set_value("affichage", "reduire_flashs", reduce_flashes)
 	cfg.set_value("affichage", "moment", day_mode)
 	cfg.set_value("controles", "aide_touches", show_hints)
+	cfg.set_value("triche", "mod_menu", mod_menu)
 	cfg.set_value("son", "effets", volume_effects)
 	cfg.set_value("son", "ambiance", volume_ambience)
 	cfg.save(PATH)

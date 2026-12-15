@@ -35,7 +35,20 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 - **Sauvegarde** : le début de la manche en cours (or, améliorations, compteurs). Quitter puis Continuer reprend au début de cette manche ; entre deux manches, à la suivante. Une run finie n'est pas gardée. Le menu affiche « Manche 1-B en cours ».
 - La boutique des améliorations (Tab, ou E au comptoir) reste ouverte pendant la manche, en attendant le marchand entre les manches (étape 3).
 
-**Pas encore essayé dans Godot** : toute la run (les tests de `run_state.gd` sont écrits mais n'ont pas été lancés), ni le nettoyage qui l'a précédée.
+**Pas encore essayé dans Godot** : toute la run et le mod menu (leurs tests sont écrits mais n'ont pas été lancés), ni le nettoyage qui les a précédés.
+
+### Mod menu (triche)
+
+Pour essayer le jeu sans tout rejouer : **Options → Triche → Mod menu**, puis **F8** en jeu (ou « Mod menu » dans la pause). Fichier : `scripts/ui/mod_menu_panel.gd`, réglages dans `scripts/core/cheats.gd`.
+
+- **Or** : +100, +10 k, +1 M, ×10, juste le quota, vider.
+- **Améliorations** : chaque niveau −, +, +10 ; tout à 0 ; tout au max (100 pour celles sans plafond).
+- **Run** : +1 / +5 lancers, lancers infinis, gagner ou perdre la manche (ouvre le bilan), aller à une manche, nouvelle run.
+- **Prochaines prises** : rareté et mutation imposées (ou hasard), prise immédiate (installé, ligne rentrée), 10 prises simulées.
+- **Aquapédia** : tout débloquer (rang Diamant, records à la taille maximale) ou tout effacer.
+- **Monde** : moment de la journée, vitesse du jeu (×0,25 à ×4), « tout redevient normal ».
+
+L'or et le matériel donnés deviennent le départ de la manche : ils restent si on quitte puis reprend. Lancers infinis, vitesse et tirages imposés ne sont pas enregistrés ; ils repartent à zéro quand on décoche l'option, et la vitesse revient à ×1 au menu principal.
 
 ### Nettoyage (étape 1)
 
@@ -161,6 +174,7 @@ $godot = "C:\chemin\vers\Godot_v4.8-stable_win64.exe"
 | E | s'installer à un spot / se relever / améliorations au comptoir |
 | Tab | améliorations (ouvrir / fermer) |
 | Entrée | finir la manche tout de suite ; dans un bilan, continuer |
+| F8 | mod menu (si l'option Triche → Mod menu est cochée) |
 | C | Aquapédia |
 | F | inspecter la canne |
 | Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
@@ -174,7 +188,7 @@ $godot = "C:\chemin\vers\Godot_v4.8-stable_win64.exe"
 & $godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Grands nombres, formules des améliorations, valeur des prises, prises et achats, run (quotas, lancers, bonus, victoire, défaite, reprise au début de la manche), objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, version inconnue, anciennes sauvegardes ignorées), table des raretés sur 10 millions de tirages, mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
+Grands nombres, formules des améliorations, valeur des prises, prises et achats, run (quotas, lancers, bonus, victoire, défaite, reprise au début de la manche), mod menu (lancers, saut de manche), objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, version inconnue, anciennes sauvegardes ignorées), table des raretés sur 10 millions de tirages, mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
 
 ### Banc d'essai du pêcheur
 

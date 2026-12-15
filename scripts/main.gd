@@ -79,6 +79,7 @@ var _frames_at: int = 0
 var _aquapedia: AquapediaPanel
 var _travel: TravelPanel
 var _run_panel: RunPanel
+var _mod: ModMenuPanel
 ## Temps (s) écoulé depuis que la manche n'a plus de lancer et que la ligne est rentrée.
 var _spent_for: float = 0.0
 var _dash: DashFX
@@ -161,11 +162,18 @@ func _build_ui() -> void:
 	_run_panel.new_run_requested.connect(_new_run)
 	_run_panel.menu_requested.connect(_leave_to_menu)
 	layer.add_child(_run_panel)
+	_mod = ModMenuPanel.new()
+	_mod.closed.connect(_on_overlay_closed)
+	_mod.request.connect(_on_mod_request)
+	layer.add_child(_mod)
 	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
 	layer.add_child(_hint)
 	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
 	_pause.resume_requested.connect(_resume)
 	_pause.main_menu_requested.connect(_return_to_menu)
+	_pause.mod_menu_requested.connect(func() -> void:
+		_resume()
+		_open_mod())
 	layer.add_child(_pause)
 	_fade = ColorRect.new()
 	_fade.color = Color(Palette.get_default().panel, 0.0)
@@ -232,6 +240,10 @@ func _on_footstep(run: float, strength: float) -> void:
 ## Tab ouvre la boutique partout en jeu, avant que l'interface ne l'utilise pour changer de bouton.
 func _input(event: InputEvent) -> void:
 	if _overlay_open():
+		return
+	if Cheats.enabled() and state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"mod_menu"):
+		_open_mod()
+		get_viewport().set_input_as_handled()
 		return
 	if state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"shop") \
 			and not _aquapedia.visible:
@@ -411,6 +423,7 @@ func _leave_to_menu() -> void:
 		_fishing.stop()
 		_hud.clear_fishing()
 	_econ.set_shop_open(false)
+	Cheats.set_speed(1.0)
 	state = State.LEAVING
 	SaveManager.save_game()
 	SaveManager.enabled = false
@@ -452,7 +465,7 @@ func _setup_fishing() -> void:
 	_fishing.line = fishing_line
 	_fishing.zone = zone
 	_fishing.species = POND_FISH
-	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible or _run_panel.visible
+	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible or _run_panel.visible or _mod.visible
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
@@ -643,7 +656,7 @@ func _visit_stand() -> void:
 
 ## Vrai si un panneau couvre le jeu : les touches ne s'adressent qu'à lui.
 func _overlay_open() -> bool:
-	return _aquapedia.visible or _travel.visible or _run_panel.visible
+	return _aquapedia.visible or _travel.visible or _run_panel.visible or _mod.visible
 
 
 # --- Run : fin de manche, manche suivante, nouvelle run -----------------------------
@@ -691,6 +704,43 @@ func _new_run() -> void:
 	RunState.start_run()
 	SaveManager.save_game()
 	_on_overlay_closed()
+
+
+# --- Mod menu (option « Mod menu », touche F8) ------------------------------------------
+
+func _open_mod() -> void:
+	fisher.cancel_inspect()
+	_econ.set_shop_open(false)
+	_hold_player()
+	_mod.can_catch = state == State.FISHING and _fishing.is_settled()
+	_mod.open()
+
+
+func _on_mod_request(action: StringName, value: Variant) -> void:
+	match action:
+		&"gear":
+			_econ.refresh()
+			_refresh_gear()
+		&"hour":
+			_cycle.forced_hour = float(value)
+		&"catch":
+			if state == State.FISHING and _fishing.is_settled():
+				_fishing.debug_catch()
+		&"win_round":
+			if RunState.active and RunState.round_open:
+				if not GameState.gold.ge(RunState.quota):
+					GameState.gold = RunState.quota
+				_end_round()
+		&"lose_round":
+			if RunState.active and RunState.round_open:
+				RunState.casts_left = 0
+				GameState.gold = BigNumber.new()
+				_end_round()
+		&"goto":
+			RunState.debug_goto(int(value))
+			SaveManager.save_game()
+		&"new_run":
+			_new_run()
 
 
 ## Voyage rapide : le plan de l'étang, puis un fondu jusqu'au lieu choisi.

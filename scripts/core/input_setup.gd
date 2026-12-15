@@ -18,6 +18,7 @@ const BINDINGS := {
 	&"travel": [KEY_T],
 	&"pause": [KEY_ESCAPE],
 	&"end_round": [KEY_ENTER, KEY_KP_ENTER],
+	&"mod_menu": [KEY_F8],
 	&"fish_action": [KEY_SPACE],
 }
 ## Actions qui répondent aussi à un bouton de souris.

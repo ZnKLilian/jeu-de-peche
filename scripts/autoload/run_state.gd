@@ -118,6 +118,8 @@ func use_cast() -> bool:
 		return true
 	if not round_open or casts_left <= 0:
 		return false
+	if Cheats.infinite_casts:
+		return true
 	casts_left -= 1
 	EventBus.casts_changed.emit(casts_left)
 	return true
@@ -176,6 +178,33 @@ func open_round() -> void:
 	casts_left = casts_for(current_round)
 	EventBus.casts_changed.emit(casts_left)
 	EventBus.round_started.emit(current_round)
+
+
+# --- Mod menu ---------------------------------------------------------------------
+
+## Ajoute (ou retire) des lancers à la manche en cours.
+func debug_add_casts(n: int) -> void:
+	if active and round_open:
+		casts_left = maxi(casts_left + n, 0)
+		EventBus.casts_changed.emit(casts_left)
+
+
+## Saute directement au début de la manche `r` (une run commence s'il n'y en a pas).
+## Les manches d'avant comptent comme gagnées ; l'or et les améliorations restent ceux du moment.
+func debug_goto(r: int) -> void:
+	if not active:
+		start_run()
+	round_open = false
+	stats["rounds_won"] = clampi(r, 1, ROUNDS) - 1
+	_prepare_round(clampi(r, 1, ROUNDS))
+	open_round()
+
+
+## L'or et les améliorations du moment deviennent le départ de la manche : ils restent si on quitte et reprend.
+func debug_keep() -> void:
+	if active:
+		_start_gold = GameState.gold
+		_start_upgrades = GameState.upgrades.duplicate()
 
 
 ## Abandon depuis la pause : la run est perdue.

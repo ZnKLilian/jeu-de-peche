@@ -15,6 +15,7 @@ var _ambience: HSlider
 var _flashes: CheckButton
 var _moment: HSlider
 var _hints: CheckButton
+var _mod_menu: CheckButton
 var _save_status: Label
 
 
@@ -138,6 +139,14 @@ func _ready() -> void:
 	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	save.add_child(_save_status)
 
+	var cheat := _section(right, "Triche")
+	_mod_menu = _check(cheat, "Mod menu", "Touche F8 en jeu : or, améliorations, poissons, manches")
+	_mod_menu.toggled.connect(func(on: bool) -> void:
+		GameOptions.mod_menu = on
+		if not on:
+			Cheats.reset()
+		_commit())
+
 	var back := UITheme.icon_button(&"check", "Terminé", 260.0, &"Primary", 20, 21)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	back.pressed.connect(func() -> void: closed.emit())
@@ -173,6 +182,7 @@ func refresh() -> void:
 	_invert.set_pressed_no_signal(GameOptions.invert_y)
 	_flashes.set_pressed_no_signal(GameOptions.reduce_flashes)
 	_hints.set_pressed_no_signal(GameOptions.show_hints)
+	_mod_menu.set_pressed_no_signal(GameOptions.mod_menu)
 	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
 	_set_slider(_fov, GameOptions.fov)
 	_set_slider(_moment, float(GameOptions.day_mode))

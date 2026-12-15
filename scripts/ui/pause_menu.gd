@@ -4,12 +4,15 @@ extends Control
 
 signal resume_requested
 signal main_menu_requested
+## Bouton « Mod menu » (visible seulement si l'option est cochée).
+signal mod_menu_requested
 
 var _panel: PanelContainer
 var _resume: IconButton
 var _stats: HBoxContainer
 var _options_center: CenterContainer
 var _options: OptionsPanel
+var _mod_button: IconButton
 
 
 func _ready() -> void:
@@ -65,6 +68,10 @@ func _ready() -> void:
 		_panel.visible = false
 		_options_center.visible = true)
 	box.add_child(options)
+	_mod_button = UITheme.icon_button(&"sparkle", "Mod menu", 460.0, &"Secondary", 22, 22)
+	_mod_button.tooltip_text = "Touche F8 en jeu"
+	_mod_button.pressed.connect(func() -> void: mod_menu_requested.emit())
+	box.add_child(_mod_button)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
@@ -95,6 +102,7 @@ func _ready() -> void:
 
 func open() -> void:
 	visible = true
+	_mod_button.visible = Cheats.enabled()
 	_close_options()
 	_refresh_stats()
 	modulate.a = 0.0
@@ -144,4 +152,6 @@ func _stat(icon: StringName, caption: String, value: String, col: Color) -> Cont
 
 func _close_options() -> void:
 	_options_center.visible = false
+	if _mod_button != null:
+		_mod_button.visible = Cheats.enabled()
 	_panel.visible = true

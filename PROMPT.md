@@ -170,6 +170,7 @@ Toute mise en scène se passe d'un clic.
 - **Confort :** tutoriel de moins d'une minute pendant la première manche, infobulles avec valeur avant et après, Espace pour lancer, Échap pour fermer ou se relever, récapitulatif de fin de run.
 - **Audio :** clics et moulinet doux, eau, un jingle par rareté, montée musicale quand le quota approche ou en manche boss, ambiance par zone. Sons générés ou libres de droits.
 - **Options :** volumes séparés, plein écran, secousses, réduction des flashs, qualité graphique, champ de vision. Chaque rareté a aussi un symbole, pas seulement une couleur.
+- **Mod menu (triche) :** activable dans les options (Triche → Mod menu), touche F8 en jeu ou bouton dans la pause : or, améliorations, lancers, manches, prises imposées, Aquapédia, heure, vitesse du jeu. Sert à essayer le jeu sans tout rejouer.
 
 ## Exigences techniques
 
@@ -233,3 +234,6 @@ Précisions ajoutées par défaut (à contester si besoin) :
 - Seuils de l'Aquapédia abaissés (moins de prises par run qu'en incrémental).
 - Graine de run affichée, sauvegarde en début de manche, abandon = défaite.
 - Quitter la run en cours depuis la pause ramène au village (après confirmation).
+
+Ajouts après la run minimale :
+- **Mod menu** demandé : désactivé par défaut, activé dans les options. Choix par défaut : l'or et le matériel donnés deviennent le départ de la manche (gardés si on quitte) ; lancers infinis, vitesse et tirages imposés ne sont pas enregistrés et repartent à zéro quand on décoche l'option ; les parties trichées ne sont pas marquées.

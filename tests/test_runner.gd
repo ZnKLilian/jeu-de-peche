@@ -40,6 +40,7 @@ func _run() -> void:
 	_test_run_rules()
 	_test_run_rounds()
 	_test_run_save()
+	_test_mod_menu()
 	_test_run_cycle()
 	_test_fisher_animations()
 	_test_footsteps()
@@ -650,4 +651,31 @@ func _test_run_save() -> void:
 	SM.apply(SM.parse(JSON.stringify(data)))
 	_check(RS.current_round == 2 and RS.round_open and GS.gold.compare(after) == 0, "entre deux manches : reprise à la suivante")
 	_check(int(RS.stats["rounds_won"]) == 1, "manches gagnées conservées")
+	SM.new_game()
+
+
+## Leviers du mod menu dans RunState : lancers en plus, lancers infinis, saut de manche, or gardé à la reprise.
+func _test_mod_menu() -> void:
+	SM.new_game()
+	RS.start_run(5)
+	RS.debug_add_casts(5)
+	_check(RS.casts_left == 15, "+5 lancers")
+	Cheats.infinite_casts = true
+	RS.use_cast()
+	_check(RS.casts_left == 15, "lancers infinis : rien n'est décompté")
+	Cheats.infinite_casts = false
+	RS.use_cast()
+	_check(RS.casts_left == 14, "lancers de nouveau comptés")
+	RS.debug_goto(2)
+	_check(RS.current_round == 2 and RS.round_open and RS.casts_left == 8 and int(RS.stats["rounds_won"]) == 1,
+		"saut à la manche 2 (la 1 compte comme gagnée)")
+	GS.gold = BigNumber.of(5000.0)
+	RS.debug_keep()
+	var data: Dictionary = JSON.parse_string(JSON.stringify(SM.snapshot()))
+	SM.apply(SM.parse(JSON.stringify(data)))
+	_check(GS.gold.compare(BigNumber.of(5000.0)) == 0 and RS.current_round == 2, "or donné gardé à la reprise")
+	SM.new_game()
+	RS.debug_goto(1)
+	_check(RS.active and RS.current_round == 1, "saut sans run : une run commence")
+	Cheats.reset()
 	SM.new_game()
