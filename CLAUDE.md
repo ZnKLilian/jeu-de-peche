@@ -1,6 +1,6 @@
 # Consignes de travail
 
-Rogue-lite de pêche 3D en Godot (GDScript typé). À lire avant toute tâche : [README.md](README.md) (« Reprendre le travail », état actuel), [PLAN.md](PLAN.md) (inventaire et ordre des travaux), [PROMPT.md](PROMPT.md) (cahier des charges v4 et décisions prises).
+Rogue-lite de pêche 3D en **Godot 4.8 stable** (GDScript typé, Forward+). Vérifier les API dans la documentation 4.8. À lire avant toute tâche : [README.md](README.md) (« Reprendre le travail », état actuel), [PLAN.md](PLAN.md) (inventaire et ordre des travaux), [PROMPT.md](PROMPT.md) (cahier des charges v4 et décisions prises).
 
 ## Façon de travailler
 

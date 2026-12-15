@@ -1,6 +1,6 @@
 # Plan de la refonte : de l'incrémental au rogue-lite
 
-Référence : [PROMPT.md](PROMPT.md) (v4). Moteur visé : Godot 4.8 stable (projet ouvert en dernier avec 4.7.2, voir README).
+Référence : [PROMPT.md](PROMPT.md) (v4). Moteur : Godot 4.8 stable.
 
 Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, boucle de pêche, rendu de l'étang, raretés, mutations, Aquapédia, interface et sauvegarde sont repris. Ce document liste ce qui est gardé, transformé ou supprimé, fichier par fichier, puis l'ordre des travaux.
 

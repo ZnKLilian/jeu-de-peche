@@ -1,4 +1,4 @@
-# Rogue-lite de pêche 3D (Godot)
+# Rogue-lite de pêche 3D (Godot 4.8)
 
 Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Consignes de travail : [CLAUDE.md](CLAUDE.md)
 
@@ -8,7 +8,7 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Cons
 2. **Ce qu'il faut faire d'abord** : ouvrir le projet dans Godot (voir « Lancer »), lancer les tests sans affichage, puis jouer une run à la main (deux manches, une défaite, une reprise avec Continuer).
 3. **Étape suivante** : 3, le marchand de manche (voir [PLAN.md](PLAN.md), « Ordre des travaux »).
 4. **Décisions déjà prises** : dans [PROMPT.md](PROMPT.md), « Journal des modifications v3 → v4 » (validées, et choix par défaut à contester).
-5. **Version de Godot** : le cahier des charges vise Godot 4.8 ; le projet a été ouvert en dernier avec **Godot 4.7.2** (`config/features` = 4.7 dans `project.godot`). À trancher.
+5. **Version de Godot : 4.8 stable** (fixée dans `project.godot`). Ne pas ouvrir le projet avec une version plus ancienne : la 4.7 réécrit `config/features` et peut ne pas connaître certaines API.
 
 `run_state.gd` et `run_panel.gd` n'ont pas encore leur fichier `.uid` : Godot les crée à la première ouverture du projet (à commiter ensuite).
 
@@ -136,13 +136,13 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 
 ### Lancer
 
-1. Ouvrir Godot (voir la version ci-dessus), « Importer », choisir `project.godot` dans ce dossier.
+1. Ouvrir Godot 4.8, « Importer », choisir `project.godot` dans ce dossier.
 2. Appuyer sur F5.
 
 En ligne de commande, depuis le dossier du projet (remplacer le chemin par celui de ton exécutable Godot) :
 
 ```powershell
-$godot = "C:\chemin\vers\Godot_v4.x-stable_win64.exe"
+$godot = "C:\chemin\vers\Godot_v4.8-stable_win64.exe"
 ```
 
 ```powershell
