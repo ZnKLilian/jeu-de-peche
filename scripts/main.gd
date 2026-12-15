@@ -75,6 +75,7 @@ func _ready() -> void:
 	_spawn_fish()
 	_build_showcase()
 	_setup_camera_presets()
+	fisher.footstep.connect(_on_footstep)
 	_player = PLAYER_SCENE.instantiate() as PlayerController
 	_player.fisher = fisher
 	_player.zone = zone
@@ -155,14 +156,25 @@ func _process(delta: float) -> void:
 		State.STANDING:
 			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
 	_update_fov(delta)
+	var at: Vector3 = fisher.global_position
+	AudioManager.water_near = 1.0 - clampf(zone.pond_sdf(Vector2(at.x, at.z)) / 22.0, 0.0, 1.0)
 	_run_debug(delta)
 
 
 ## Le champ de vision choisi vaut pendant la balade ; menu et pêche gardent le cadrage pour lequel ils sont composés.
 func _update_fov(delta: float) -> void:
 	var walking: bool = state in [State.ENTERING, State.EXPLORING, State.SELLING, State.STANDING, State.PAUSED]
-	var wanted: float = GameOptions.fov if walking else GameOptions.FOV_DEFAULT
+	var wanted: float = GameOptions.fov if walking else GameOptions.FOV_DEFAULT - _fishing.camera_zoom()
+	if walking and _player.first_person:
+		wanted = minf(wanted + GameOptions.FOV_FIRST_PERSON_EXTRA, 90.0)
 	camera.fov = wanted if state in [State.MENU, State.PAUSED] else lerpf(camera.fov, wanted, 1.0 - exp(-4.0 * delta))
+
+
+## Bruit de pas selon le sol : planches, sable de la rive ou herbe.
+func _on_footstep(run: float, strength: float) -> void:
+	var p := Vector2(fisher.global_position.x, fisher.global_position.z)
+	var sound: StringName = &"pas_bois" if zone.is_on_dock(p) else &"pas_sable" if zone.pond_sdf(p) < 2.5 else &"pas_herbe"
+	AudioManager.play(sound, lerpf(-15.0, -9.0, run) + linear_to_db(clampf(strength, 0.3, 1.0)), 0.12)
 
 
 ## Tab ouvre la boutique partout en jeu, avant que l'interface ne l'utilise pour changer de bouton.
@@ -498,6 +510,9 @@ func _fishing_camera_transform(spot: FishingSpot, t: float, delta: float) -> Tra
 	var right: Vector3 = f.cross(Vector3.UP).normalized()
 	var s: float = _camera_side(spot)
 	var from: Vector3 = fp + right * (s * 2.4 + sin(t * 0.1) * 0.12) - f * 4.0 + Vector3(0.0, 2.7 + sin(t * 0.07) * 0.05, 0.0)
+	# Prise mythique : la caméra tourne autour du pêcheur, dont elle montre le visage.
+	var orbit: float = _fishing.camera_orbit() * s
+	from = fp + (from - fp).rotated(Vector3.UP, orbit)
 	from.y = maxf(from.y, zone.floor_height(Vector2(from.x, from.z)) + 1.6)
 	var look: Vector3 = fp + f * 7.5 - right * s * 0.3
 	if _fishing.phase in [FishingController.Phase.FIGHT, FishingController.Phase.WAITING,
@@ -506,7 +521,8 @@ func _fishing_camera_transform(spot: FishingSpot, t: float, delta: float) -> Tra
 	if _fish_look == Vector3.INF:
 		_fish_look = look
 	_fish_look = _fish_look.lerp(look, 1.0 - exp(-2.0 * delta))
-	return Transform3D(Basis.IDENTITY, from).looking_at(_fish_look, Vector3.UP)
+	var focus: Vector3 = _fish_look.lerp(fp + Vector3(0.0, 0.9, 0.0), smoothstep(0.0, 0.7, absf(orbit)))
+	return Transform3D(Basis.IDENTITY, from).looking_at(focus, Vector3.UP)
 
 
 ## Côté de la caméra (-1 = à gauche du pêcheur) : celui qui reste au-dessus de la terre, de préférence à gauche.
@@ -675,6 +691,7 @@ func _parse_debug_args() -> void:
 		if arg.begins_with("--auto=") or arg.begins_with("--shots="):
 			# Les essais automatiques ne touchent jamais la vraie sauvegarde.
 			SaveManager.base_dir = "user://debug"
+			GameOptions.persist = false
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://debug"))
 		for prefix: String in ["--shots=", "--auto="]:
 			if not arg.begins_with(prefix):
@@ -784,6 +801,8 @@ func _run_debug(delta: float) -> void:
 					var spot: FishingSpot = zone.spots[int(action.right(1)) - 1]
 					fisher.global_position = spot.approach
 					_sit(spot)
+			"attraper":
+				_fishing.debug_catch()
 			"bot":
 				_fishing.debug_bot = true
 			"lever":

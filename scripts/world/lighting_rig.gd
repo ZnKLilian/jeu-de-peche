@@ -12,6 +12,7 @@ var world_environment: WorldEnvironment
 
 
 func _ready() -> void:
+	add_to_group(&"eclairage")
 	var pal: Palette = Palette.get_default()
 
 	sun = DirectionalLight3D.new()
@@ -60,3 +61,13 @@ func _ready() -> void:
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = env
 	add_child(world_environment)
+
+
+## Assombrit la scène (0 = normal, 1 = nuit) : le temps d'une prise légendaire.
+func set_dim(amount: float) -> void:
+	var k: float = 1.0 - clampf(amount, 0.0, 1.0)
+	sun.light_energy = sun_energy * k
+	var env: Environment = world_environment.environment
+	env.ambient_light_energy = ambient_energy * k
+	env.background_energy_multiplier = k
+	env.fog_light_energy = k

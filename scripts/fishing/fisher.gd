@@ -104,6 +104,9 @@ var _ankles: Array[Node3D] = []
 var _time: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
+## Un pied vient de se poser. `run` : 0 en marche, 1 en course ; `strength` : amplitude du pas.
+signal footstep(run: float, strength: float)
+
 # Mouvement mesuré (repère local, unités locales).
 var _prev_pos: Vector3 = Vector3.ZERO
 var _prev_yaw: float = 0.0
@@ -506,8 +509,13 @@ func _apply_pose(delta: float) -> void:
 	# En course, la cadence reste presque constante (environ 170 pas par minute) : c'est la foulée qui s'allonge.
 	var run_cycle: float = maxf(_vel.length() / (1.2 + 0.05 * speed_world), 1.6)
 	var cycle: float = lerpf(C_WALK, run_cycle, g) * lerpf(0.6, 1.0, _stride)
+	var phase_before: float = _phase
 	_phase = fposmod(_phase + _vel.length() * stand_w * delta / cycle
 		+ delta * lerpf(1.7, 2.5, clampf(absf(_yaw_rate) / 6.0, 0.0, 1.0)) * maxf(0.0, _lift_amp - _stride), 1.0)
+	if stand_w > 0.5 and _lift_amp > 0.3:
+		# Chaque pied touche le sol au début de son cycle (l'autre est décalé d'un demi-cycle).
+		if _phase < phase_before or (phase_before < 0.5 and _phase >= 0.5):
+			footstep.emit(g, _lift_amp)
 	_exertion = AnimMath.damp(_exertion, g * _stride, 0.35 if g * _stride > _exertion else 0.1, delta)
 	_breath_phase += delta * TAU * lerpf(0.27, 0.75, _exertion)
 	var breath: float = sin(_breath_phase)

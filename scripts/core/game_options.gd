@@ -7,6 +7,8 @@ const PATH: String = "user://options.cfg"
 const FOV_DEFAULT: float = 45.0
 const FOV_MIN: float = 40.0
 const FOV_MAX: float = 80.0
+## La 1re personne paraît vite étriquée : elle voit un peu plus large que le réglage.
+const FOV_FIRST_PERSON_EXTRA: float = 17.0
 
 static var fullscreen: bool = false
 static var first_person: bool = false
@@ -16,7 +18,12 @@ static var fov: float = FOV_DEFAULT
 ## Confort visuel : pas de clignotement, halos plus doux, pas de fondu clair.
 static var reduce_flashes: bool = false
 ## Bandeau de rappel des touches (touche H en jeu).
+## Volumes, de 0 à 1.
+static var volume_effects: float = 1.0
+static var volume_ambience: float = 0.7
 static var show_hints: bool = true
+## Faux pendant les essais automatiques : ils ne modifient jamais les options du joueur.
+static var persist: bool = true
 static var _loaded: bool = false
 
 
@@ -33,10 +40,14 @@ static func load_options() -> void:
 		fov = clampf(cfg.get_value("affichage", "champ_de_vision", FOV_DEFAULT), FOV_MIN, FOV_MAX)
 		reduce_flashes = cfg.get_value("affichage", "reduire_flashs", false)
 		show_hints = cfg.get_value("controles", "aide_touches", true)
+	volume_effects = clampf(cfg.get_value("son", "effets", 1.0), 0.0, 1.0)
+	volume_ambience = clampf(cfg.get_value("son", "ambiance", 0.7), 0.0, 1.0)
 	apply()
 
 
 static func save_options() -> void:
+	if not persist:
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("affichage", "plein_ecran", fullscreen)
 	cfg.set_value("controles", "premiere_personne", first_person)
@@ -45,10 +56,17 @@ static func save_options() -> void:
 	cfg.set_value("affichage", "champ_de_vision", fov)
 	cfg.set_value("affichage", "reduire_flashs", reduce_flashes)
 	cfg.set_value("controles", "aide_touches", show_hints)
+	cfg.set_value("son", "effets", volume_effects)
+	cfg.set_value("son", "ambiance", volume_ambience)
 	cfg.save(PATH)
 
 
 static func apply() -> void:
+	for bus: Array in [[&"Effets", volume_effects], [&"Ambiance", volume_ambience]]:
+		var i: int = AudioServer.get_bus_index(bus[0])
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(bus[1], 0.0001)))
+			AudioServer.set_bus_mute(i, float(bus[1]) <= 0.0)
 	var wanted: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != wanted:
 		DisplayServer.window_set_mode(wanted)

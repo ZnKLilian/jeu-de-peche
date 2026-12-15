@@ -35,7 +35,7 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 - Écriture sûre : fichier temporaire relu, puis l'ancienne sauvegarde passe en copie de secours (`.bak`), utilisée si le fichier principal est abîmé.
 - Fichier versionné (prêt pour les migrations). Une horloge reculée est détectée et n'apporte rien.
 - **Options > Sauvegarde** : exporter (copie un texte dans le presse-papiers) ou importer (le colle).
-- **Options > Affichage** : champ de vision de 40 à 80° (balade, en 3e et en 1re personne ; la pêche garde son cadrage) et réduction des flashs (aucun clignotement, halos et fondus adoucis).
+- **Options > Affichage** : champ de vision de 40 à 80° (balade ; 17° de plus en 1re personne ; la pêche garde son cadrage) et réduction des flashs (aucun clignotement, halos et fondus adoucis).
 - Emplacement : `%APPDATA%\Godot\app_userdata\<nom du projet>\sauvegarde.json`.
 
 ## Boucle de pêche (étape 4)
@@ -49,6 +49,8 @@ Pas encore là : automatisation, nouvelles zones, prestige (suite de l'étape 5)
 - **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra ; sa carte indique rareté, taille, poids, « Nouvelle espèce » ou « Record ». Un clic passe la présentation.
 - **Combo :** +5 % par prise consécutive (jusqu'à ×2), remis à zéro sur un ferrage raté, une casse ou une fuite.
 - **Première prise garantie :** attente de 2 s, gardon, combat court qui ne peut pas échouer.
+- **Mise en scène des belles prises** (un clic la passe) : Rare, gerbe d'éclats ; Épique, ralenti, zoom et traînée ; Légendaire, colonne de lumière et ciel assombri ; Mythique, la caméra tourne autour du pêcheur et des ondes parcourent l'étang.
+- **Ambiance** : vent, oiseaux, clapotis (plus fort près de l'eau) et bruits de pas selon le sol (planches, sable, herbe). Volumes séparés dans Options > Son.
 - **Sons** doux générés par le jeu (lancer, plouf, touches, ferrage, moulinet, carillons de prise).
 
 **Animations du pêcheur**
@@ -152,7 +154,7 @@ Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, men
 **Gameplay / confort**
 - Options : touches réassignables, mode daltonien.
 - Support manette et vibrations ; repères visuels pour jouer sans le son.
-- Ambiance sonore (oiseaux, vent, clapotis) et sons de pas synchronisés aux appuis.
+- Musique calme par zone.
 
 **Technique**
 - Découper `fisher.gd` (locomotion, gestes, inspection) ; les pièces du corps sont déjà dans `fisher_body.gd`.

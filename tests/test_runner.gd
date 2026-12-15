@@ -37,6 +37,9 @@ func _run() -> void:
 	_test_migration()
 	_test_run_cycle()
 	_test_fisher_animations()
+	_test_footsteps()
+	_test_sounds()
+	_test_catch_show()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -85,6 +88,61 @@ func _test_run_cycle() -> void:
 		_check(before.distance_to(after) < 0.02, "course : raccord appui-envol sans saut")
 	_check(Fisher.RUN_BETA < 0.5, "course : phase de vol entre deux appuis")
 	f.queue_free()
+
+
+## Un bruit par appui : deux par cycle, en marche comme en course, aucun à l'arrêt.
+func _test_footsteps() -> void:
+	for kind: String in ["walk", "run", "idle"]:
+		var f := Fisher.new()
+		add_child(f)
+		f.set_process(false)
+		var n := {"steps": 0}
+		f.footstep.connect(func(_run: float, _strength: float) -> void: n["steps"] += 1)
+		var seconds := {"t": 0.0}
+		FisherLab.simulate(f, kind, 1.0, func(_x: Fisher) -> void: seconds["t"] += FisherLab.DT)
+		var rate: float = float(n["steps"]) / maxf(seconds["t"], 0.01)
+		if kind == "idle":
+			_check(n["steps"] == 0, "pas : silence à l'arrêt (%d)" % n["steps"])
+		else:
+			_check(rate > 1.2 and rate < 3.8, "pas « %s » : cadence naturelle (%.2f par seconde)" % [kind, rate])
+		f.queue_free()
+
+
+## Sons générés : audibles, sans saturation ; boucles d'ambiance sans claquement au raccord.
+func _test_sounds() -> void:
+	var am: Node = get_tree().root.get_node(^"AudioManager")
+	var list: Dictionary = am._streams.duplicate()
+	list[&"vent"] = am._wind.stream
+	list[&"clapotis"] = am._water.stream
+	for k in am._songs.size():
+		list[StringName("oiseau_%d" % k)] = am._songs[k]
+	for id: StringName in list:
+		var wav: AudioStreamWAV = list[id]
+		var peak: int = 0
+		var biggest_jump: int = 0
+		var prev: int = wav.data.decode_s16(wav.data.size() - 2)
+		var seam: int = absi(wav.data.decode_s16(0) - prev)
+		for i in range(0, wav.data.size(), 2):
+			var v: int = wav.data.decode_s16(i)
+			peak = maxi(peak, absi(v))
+			biggest_jump = maxi(biggest_jump, absi(v - prev)) if i > 0 else 0
+			prev = v
+		_check(peak > 1200 and peak < 32767, "son « %s » : niveau correct (%d)" % [id, peak])
+		if wav.loop_mode == AudioStreamWAV.LOOP_FORWARD:
+			_check(seam <= biggest_jump, "boucle « %s » : raccord invisible (%d pour %d)" % [id, seam, biggest_jump])
+
+
+## La mise en scène rend toujours le temps normal, même coupée en plein ralenti.
+func _test_catch_show() -> void:
+	for how: String in ["release", "free"]:
+		var show := CatchShow.spawn(self, CatchShow.MYTHIC, Color.RED, Vector3.ZERO)
+		for i in 20:
+			show.drive(0.2 + i * 0.01, 0.75, 4.75, Vector3.ZERO, 0.016 * Engine.time_scale)
+		_check(Engine.time_scale < 0.8, "mise en scène : ralenti actif")
+		if how == "release":
+			show.release()
+		show.free()
+		_check(Engine.time_scale == 1.0, "mise en scène (%s) : temps rétabli" % how)
 
 
 func _test_big_number() -> void:

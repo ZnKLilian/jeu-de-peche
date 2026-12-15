@@ -88,6 +88,9 @@ var _trophy_t: float = 0.0
 var _trophy_scale: float = 1.0
 var _click_timer: float = 0.0
 var _meshes: Dictionary = {}
+## Mise en scène de la prise en cours (rangs Rare et au-delà, ou mutation).
+var _show: CatchShow
+var _skip: bool = false
 
 
 func _ready() -> void:
@@ -120,6 +123,15 @@ func stop() -> void:
 	bobber.dip = 0.0
 	bobber.shake = 0.0
 	_set_phase(Phase.OFF)
+
+
+## Angle de la caméra autour du pêcheur (radians) et resserrement du champ (degrés) voulus par la mise en scène.
+func camera_orbit() -> float:
+	return _show.orbit if is_instance_valid(_show) else 0.0
+
+
+func camera_zoom() -> float:
+	return _show.zoom if is_instance_valid(_show) else 0.0
 
 
 func is_busy() -> bool:
@@ -519,6 +531,9 @@ func _land() -> void:
 		halo.shadow_enabled = false
 		halo.position = Vector3(0.0, 0.0, 0.6)
 		_reveal.add_child(halo)
+		_end_show()
+		_show = CatchShow.spawn(get_parent(), Rarities.rank(_fish.rarity), halo.light_color, _reveal_from)
+	_skip = false
 	Splash.spawn(get_parent(), bobber.global_position, 1.0 if rare else 0.7)
 	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 1.4)
 	AudioManager.play(&"eclabousse")
@@ -536,9 +551,17 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 	var length_m: float = float(info["length_cm"]) / 100.0
 	var present: Vector3 = cam.global_position - cam.global_basis.z * (0.75 + length_m * 1.5) \
 		- cam.global_basis.y * 0.04 + cam.global_basis.x * 0.05
+	# Quand la caméra tourne, le poisson monte pour laisser voir le visage du pêcheur.
+	present += cam.global_basis.y * (0.1 + length_m * 0.32) * smoothstep(0.0, 0.8, absf(camera_orbit()))
 	var face := Basis(cam.global_basis.x, cam.global_basis.y, cam.global_basis.z)
 	const JUMP: float = 0.75
 	const LEAVE: float = 0.35
+	const SKIP_AFTER: float = 0.4  # les derniers clics du combat ne passent pas la mise en scène
+	if just_pressed and _t > SKIP_AFTER and not _skip:
+		_skip = true
+		_end_show()
+	if is_instance_valid(_show):
+		_show.drive(_t, JUMP, JUMP + _reveal_hold, _reveal.global_position, _delta)
 	# Le bouchon revient sous le scion pendant le saut.
 	var tip: Vector3 = fisher.rod_tip.global_position + Vector3(0.0, -DANGLE, 0.0)
 	var ub: float = smoothstep(0.0, 1.0, clampf(_t / 0.5, 0.0, 1.0))
@@ -565,13 +588,14 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 				AudioManager.play(&"record", -3.0, 0.0)
 		return
 	var hold_end: float = JUMP + _reveal_hold
-	if just_pressed and _t < hold_end:
+	if _skip and _t < hold_end:
 		_t = hold_end  # un clic passe la présentation
 	if _t < hold_end:
 		var wob := Basis(Vector3.UP, sin(_time * 2.4) * 0.25) * Basis(Vector3.BACK, sin(_time * 3.1) * 0.08)
 		_reveal.global_transform = Transform3D(face * wob, present + Vector3(0.0, sin(_time * 2.0) * 0.03, 0.0)) \
 			.scaled_local(Vector3.ONE * scale_f)
 		return
+	_end_show()
 	var v: float = clampf((_t - hold_end) / (LEAVE if info.get("stored", true) else 0.65), 0.0, 1.0)
 	if info.get("stored", true):
 		# Le poisson file dans la main du pêcheur, qui le brandit pendant qu'on peut déjà relancer.
@@ -669,10 +693,25 @@ func _clear_shadow() -> void:
 		_shadow = null
 
 
+func _end_show() -> void:
+	if is_instance_valid(_show):
+		_show.release()
+
+
 func _clear_reveal() -> void:
+	_end_show()
 	if _reveal != null:
 		_reveal.queue_free()
 		_reveal = null
+
+
+## Débogage : sort tout de suite un poisson (rang imposé par « forcer_<rang> »), sans jouer le combat.
+func debug_catch() -> void:
+	_first = false
+	_fish = _choose_fish()
+	bobber.global_position = _spot.seat.origin + _spot.facing() * 4.5
+	bobber.global_position.y = 0.0
+	_land()
 
 
 ## Joueur automatique (débogage uniquement).

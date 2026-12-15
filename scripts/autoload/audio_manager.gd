@@ -9,14 +9,31 @@ var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next: int = 0
 var _rng := RandomNumberGenerator.new()
+## Proximité de l'eau (0 = loin, 1 = au bord), réglée par la scène principale : volume du clapotis.
+var water_near: float = 1.0
+var _wind: AudioStreamPlayer
+var _water: AudioStreamPlayer
+var _bird: AudioStreamPlayer
+var _songs: Array[AudioStreamWAV] = []
+var _bird_wait: float = 3.0
 
 
 func _ready() -> void:
 	_rng.randomize()
+	for bus: StringName in [&"Effets", &"Ambiance"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = &"Effets"
 		add_child(p)
 		_players.append(p)
+	_streams[&"pas_bois"] = _step(0.16, 0.10, 135.0, 0.5, 0.16)
+	_streams[&"pas_herbe"] = _step(0.15, 0.30, 70.0, 0.12, 0.34)
+	_streams[&"pas_sable"] = _step(0.17, 0.16, 60.0, 0.1, 0.5)
+	_streams[&"ralenti"] = _whoosh(1.4, 0.6, 0.015, 0.09)
+	_build_ambience()
 	_streams[&"lancer"] = _whoosh(0.3, 0.25, 0.05, 0.3)
 	_streams[&"ferrage"] = _whoosh(0.2, 0.35, 0.12, 0.35)
 	_streams[&"plouf"] = _plouf()
@@ -56,6 +73,125 @@ func play(sound: StringName, volume_db: float = 0.0, pitch_jitter: float = 0.04,
 	p.volume_db = volume_db
 	p.pitch_scale = pitch * (1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter))
 	p.play()
+
+
+# --- Ambiance -----------------------------------------------------------------
+
+## Vent dans les feuilles et clapotis en boucle, chants d'oiseaux de temps en temps.
+func _build_ambience() -> void:
+	_wind = _loop_player(_wind_loop())
+	_water = _loop_player(_lap_loop())
+	_bird = AudioStreamPlayer.new()
+	_bird.bus = &"Ambiance"
+	add_child(_bird)
+	for k in 5:
+		_songs.append(_birdsong(k))
+
+
+func _loop_player(stream: AudioStreamWAV) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.bus = &"Ambiance"
+	p.volume_db = -60.0
+	add_child(p)
+	p.play()
+	return p
+
+
+func _process(delta: float) -> void:
+	var real: float = delta / maxf(Engine.time_scale, 0.05)
+	_wind.volume_db = move_toward(_wind.volume_db, -17.0, real * 25.0)
+	_water.volume_db = move_toward(_water.volume_db, lerpf(-44.0, -13.0, clampf(water_near, 0.0, 1.0)), real * 25.0)
+	_bird_wait -= real
+	if _bird_wait <= 0.0:
+		_bird_wait = _rng.randf_range(3.5, 10.0)
+		_bird.stream = _songs[_rng.randi() % _songs.size()]
+		_bird.volume_db = _rng.randf_range(-26.0, -17.0)  # plus ou moins loin
+		_bird.pitch_scale = _rng.randf_range(0.88, 1.12)
+		_bird.play()
+
+
+## Recolle la fin sur le début pour une boucle sans claquement.
+func _make_loop(buf: PackedFloat32Array, fade: float = 0.5) -> AudioStreamWAV:
+	var n: int = int(fade * RATE)
+	var size: int = buf.size() - n
+	for i in n:
+		var u: float = float(i) / float(n)
+		buf[i] = buf[i] * sqrt(u) + buf[size + i] * sqrt(1.0 - u)
+	buf.resize(size)
+	var wav := _to_wav(buf)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = size
+	return wav
+
+
+func _wind_loop() -> AudioStreamWAV:
+	var buf := _buffer(9.5)
+	var a: float = 0.0
+	var b: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var gust: float = 0.55 + 0.3 * sin(TAU * t / 9.0) + 0.15 * sin(TAU * t / 3.0 + 1.0)
+		a += (_rng.randf_range(-1.0, 1.0) - a) * lerpf(0.03, 0.1, gust)
+		b += (a - b) * 0.12
+		buf[i] = b * gust * 2.6
+	return _make_loop(buf)
+
+
+## Clapotis : petites vagues espacées irrégulièrement, avec quelques bulles.
+func _lap_loop() -> AudioStreamWAV:
+	var buf := _buffer(8.5)
+	var lp: float = 0.0
+	var hp: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var swell: float = pow(0.5 + 0.5 * sin(TAU * t / 2.0), 3.0) + 0.6 * pow(0.5 + 0.5 * sin(TAU * t / 1.6 + 2.0), 5.0)
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.14
+		hp += (lp - hp) * 0.02
+		buf[i] = (lp - hp) * (0.12 + swell * 0.5)
+	for k in 16:
+		var at: int = _rng.randi_range(0, buf.size() - int(0.1 * RATE))
+		var f: float = _rng.randf_range(420.0, 900.0)
+		var amp: float = _rng.randf_range(0.04, 0.12)
+		var phase: float = 0.0
+		for i in int(0.09 * RATE):
+			var t: float = float(i) / RATE
+			phase += TAU * f * (1.0 + t * 6.0) / RATE
+			buf[at + i] += sin(phase) * amp * exp(-t * 45.0) * (1.0 - exp(-t * 500.0))
+	return _make_loop(buf)
+
+
+## Un chant court : quelques notes sifflées qui glissent, différentes pour chaque oiseau.
+func _birdsong(kind: int) -> AudioStreamWAV:
+	var r := RandomNumberGenerator.new()
+	r.seed = 40 + kind
+	var notes: int = r.randi_range(3, 7)
+	var base: float = r.randf_range(2300.0, 3700.0)
+	var gap: float = r.randf_range(0.11, 0.2)
+	var slide: float = r.randf_range(-900.0, 1100.0)
+	var buf := _buffer(gap * notes + 0.25)
+	for k in notes:
+		var f: float = base * (1.0 + 0.12 * float(r.randi_range(-1, 1)))
+		var length: float = gap * r.randf_range(0.55, 0.85)
+		var start: int = int(gap * k * RATE)
+		var phase: float = 0.0
+		for i in int(length * RATE):
+			var u: float = float(i) / (length * RATE)
+			phase += TAU * (f + slide * u + 60.0 * sin(u * TAU * 3.0)) / RATE
+			buf[start + i] += sin(phase) * pow(sin(u * PI), 1.5) * 0.3
+	return _to_wav(buf)
+
+
+## Bruit de pas : choc sourd (`knock` Hz) et froissement filtré.
+func _step(duration: float, cut: float, knock: float, knock_amp: float, noise_amp: float) -> AudioStreamWAV:
+	var buf := _buffer(duration)
+	var lp: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * cut
+		buf[i] = lp * noise_amp * 2.0 * exp(-t * 26.0) * (1.0 - exp(-t * 220.0)) \
+			+ (sin(TAU * knock * t) + 0.35 * sin(TAU * knock * 2.7 * t)) * knock_amp * exp(-t * 38.0)
+	return _to_wav(buf)
 
 
 # --- Synthèse ---------------------------------------------------------------

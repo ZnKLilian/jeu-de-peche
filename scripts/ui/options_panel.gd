@@ -10,13 +10,15 @@ var _first_person: CheckButton
 var _invert: CheckButton
 var _sensitivity: HSlider
 var _fov: HSlider
+var _effects: HSlider
+var _ambience: HSlider
 var _flashes: CheckButton
 var _hints: CheckButton
 var _save_status: Label
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(640.0, 0.0)
+	custom_minimum_size = Vector2(1180.0, 0.0)
 	add_theme_stylebox_override("panel", UITheme.panel_box(30.0, 28))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -47,7 +49,13 @@ func _ready() -> void:
 	close.pressed.connect(func() -> void: closed.emit())
 	head.add_child(close)
 
-	var display := _section(box, "Affichage")
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 26)
+	box.add_child(columns)
+	var left := _column(columns)
+	var right := _column(columns)
+
+	var display := _section(left, "Affichage")
 	_fullscreen = _check(display, "Plein écran", "")
 	_fullscreen.toggled.connect(func(on: bool) -> void:
 		GameOptions.fullscreen = on
@@ -60,7 +68,7 @@ func _ready() -> void:
 	display.add_child(UITheme.divider())
 	_fov = _slider(display, "Champ de vision", GameOptions.FOV_MIN, GameOptions.FOV_MAX, 1.0,
 		func(v: float) -> String: return "%d°" % roundi(v))
-	_fov.tooltip_text = "Pendant la balade. La vue de pêche garde son cadrage."
+	_fov.tooltip_text = "Pendant la balade, un peu plus large en 1re personne. La vue de pêche garde son cadrage."
 	_fov.value_changed.connect(func(v: float) -> void:
 		GameOptions.fov = v
 		_commit())
@@ -70,7 +78,21 @@ func _ready() -> void:
 		GameOptions.reduce_flashes = on
 		_commit())
 
-	var controls := _section(box, "Contrôles")
+	var sound := _section(left, "Son")
+	var percent := func(v: float) -> String: return "%d %%" % roundi(v * 100.0)
+	_effects = _slider(sound, "Effets", 0.0, 1.0, 0.05, percent)
+	_effects.value_changed.connect(func(v: float) -> void:
+		GameOptions.volume_effects = v
+		_commit()
+		AudioManager.play(&"clic"))
+	sound.add_child(UITheme.divider())
+	_ambience = _slider(sound, "Ambiance", 0.0, 1.0, 0.05, percent)
+	_ambience.tooltip_text = "Vent, clapotis et oiseaux"
+	_ambience.value_changed.connect(func(v: float) -> void:
+		GameOptions.volume_ambience = v
+		_commit())
+
+	var controls := _section(right, "Contrôles")
 	_invert = _check(controls, "Inverser l'axe vertical", "Souris : haut et bas inversés")
 	_invert.toggled.connect(func(on: bool) -> void:
 		GameOptions.invert_y = on
@@ -88,7 +110,7 @@ func _ready() -> void:
 		_commit())
 
 	# Sauvegarde : export et import par copier-coller.
-	var save := _section(box, "Sauvegarde")
+	var save := _section(right, "Sauvegarde")
 	var save_row := HBoxContainer.new()
 	save_row.add_theme_constant_override("separation", 12)
 	save.add_child(save_row)
@@ -115,6 +137,15 @@ func _ready() -> void:
 	refresh()
 
 
+func _column(parent: Control) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_stretch_ratio = 1.0
+	parent.add_child(col)
+	return col
+
+
 func _section(parent: Control, title: String) -> VBoxContainer:
 	parent.add_child(UITheme.eyebrow(title))
 	var card := PanelContainer.new()
@@ -136,6 +167,8 @@ func refresh() -> void:
 	_hints.set_pressed_no_signal(GameOptions.show_hints)
 	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
 	_set_slider(_fov, GameOptions.fov)
+	_set_slider(_effects, GameOptions.volume_effects)
+	_set_slider(_ambience, GameOptions.volume_ambience)
 
 
 ## Curseur avec son nom à gauche et sa valeur à droite (`format` : nombre vers texte).
