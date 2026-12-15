@@ -186,14 +186,14 @@ Pour essayer le jeu sur une machine faible (puce graphique intégrée, vieux por
 | Résolution 3D | 60 % | 80 % (FSR) | 100 % |
 | Anticrénelage (MSAA) | non | non | 4× |
 | Ombres du soleil | non | comme en haute, bords moins doux | deux plans, 140 m |
-| Occlusion ambiante (SSAO) | non | non | oui |
+| Occlusion ambiante (SSAO) | au plus bas | au plus bas | moyenne |
 | Herbe | 30 %, 3 carrés autour | 60 %, 5 carrés | tout, 6 carrés |
 
    **Auto** (par défaut) choisit Basse en OpenGL ou sans vraie carte graphique, Moyenne sur une puce intégrée, Haute sur une carte dédiée. Le choix s'applique tout de suite, sans relancer.
 
 5. **Options → Essais → Compteur d'images** : en bas à gauche, images par seconde, qualité utilisée et pilote de rendu (vulkan, d3d12 ou opengl3). À noter pour comparer d'une machine à l'autre.
 
-Pas encore essayé : ni la qualité graphique, ni le rendu OpenGL (l'eau lit la profondeur de l'image, à vérifier dans ce rendu).
+Vérifié en captures (Godot 4.7.2, scénario `--auto`) : Basse, Moyenne et Haute s'affichent sans défaut au bout du ponton. Éteindre la SSAO en cours de partie noircissait les objets au matériau standard (pêcheur, barque, comptoir) : elle reste donc toujours allumée, au plus bas hors Haute. Pas encore essayé : le rendu OpenGL (l'eau lit la profondeur de l'image) et une vraie machine faible.
 
 ### Commandes
 
@@ -237,7 +237,7 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 & $godot --path . -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir (va au comptoir et ouvre la boutique), finmanche / suivante / nouvellerun (run), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir (va au comptoir et ouvre la boutique), finmanche / suivante / nouvellerun (run), boutique, or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 

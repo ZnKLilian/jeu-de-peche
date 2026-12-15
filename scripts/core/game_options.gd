@@ -130,6 +130,11 @@ static func _apply_quality() -> void:
 		else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = {LOW: 0.6, MEDIUM: 0.8, HIGH: 1.0}[lvl]
 	vp.msaa_3d = Viewport.MSAA_4X if lvl == HIGH else Viewport.MSAA_DISABLED
+	# SSAO : jamais éteinte (voir LightingRig), mais au plus bas hors qualité haute.
+	if lvl == HIGH:
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	else:
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 1, 30.0, 120.0)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if lvl == HIGH else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	if lvl != _applied_level:

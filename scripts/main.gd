@@ -717,6 +717,10 @@ func _new_run() -> void:
 	_on_overlay_closed()
 
 
+func _cycle_rig() -> LightingRig:
+	return get_tree().get_first_node_in_group(&"eclairage") as LightingRig
+
+
 ## Images par seconde, qualité utilisée et rendu, deux fois par seconde.
 func _update_fps(delta: float) -> void:
 	_fps_label.visible = GameOptions.show_fps
@@ -947,6 +951,24 @@ func _run_debug(delta: float) -> void:
 				GameState.upgrades[u.id] = int(action.trim_prefix("materiel_"))
 			_econ.refresh()
 			_refresh_gear()
+			continue
+		# Réglages graphiques un par un, pour isoler un défaut d'affichage :
+		# qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1>.
+		if action.begins_with("qualite_"):
+			GameOptions.quality = int(action.trim_prefix("qualite_"))
+			GameOptions.apply()
+			continue
+		if action.begins_with("msaa_"):
+			get_viewport().msaa_3d = int(action.trim_prefix("msaa_")) as Viewport.MSAA
+			continue
+		if action.begins_with("echelle_"):
+			get_viewport().scaling_3d_scale = action.trim_prefix("echelle_").to_float()
+			continue
+		if action.begins_with("ssao_"):
+			_cycle_rig().world_environment.environment.ssao_enabled = action.ends_with("1")
+			continue
+		if action.begins_with("ombres_"):
+			_cycle_rig().sun.shadow_enabled = action.ends_with("1")
 			continue
 		if action == "cycle":
 			_cycle.forced_hour = -1.0

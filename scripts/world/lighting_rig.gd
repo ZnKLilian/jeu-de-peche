@@ -79,13 +79,11 @@ func _ready() -> void:
 	EventBus.graphics_changed.connect(_apply_quality)
 
 
-## Qualité basse : ni ombres ni SSAO ; moyenne : mêmes ombres (filtre moins doux, réglé dans GameOptions), sans SSAO.
-## Ne pas passer le soleil en ombre orthogonale : avec nos réglages de biais, les objets proches
-## s'ombrent eux-mêmes (pêcheur, barque, comptoir tout noirs et tachetés).
+## Qualité basse : sans ombres. La SSAO reste toujours allumée (allégée hors haute, dans GameOptions) :
+## l'éteindre en cours de partie noircit les objets au matériau standard (pêcheur, barque, comptoir),
+## constaté en captures avec Godot 4.7.2.
 func _apply_quality() -> void:
-	var lvl: int = GameOptions.level()
-	sun.shadow_enabled = lvl > GameOptions.LOW
-	world_environment.environment.ssao_enabled = lvl == GameOptions.HIGH
+	sun.shadow_enabled = GameOptions.level() > GameOptions.LOW
 
 
 ## Lumière du moment, calculée par `DayCycle.state_at`.
