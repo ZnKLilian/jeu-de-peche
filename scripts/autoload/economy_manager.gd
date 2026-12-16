@@ -1,10 +1,12 @@
 extends Node
-## Règles de l'économie : valeur des prises, tirage, améliorations et objectifs.
+## Règles de l'économie : valeur des prises, tirage et améliorations.
 ## Chaque prise rapporte directement son or (plus de bourriche ni de vente).
 ## Les données vivent dans GameState ; les changements sont annoncés par EventBus.
+## Les talents de l'arbre (MetaManager.talent) s'ajoutent aux améliorations de la run.
 ##
-## Valeur d'une prise (étape actuelle) :
-##   espèce × zone × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × Aquapédia × (1,25 si Parfait) × combo
+## Valeur d'une prise :
+##   espèce × zone × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × objets × (1 + talents)
+##   × (1,25 si Parfait) × combo
 
 const UPGRADE_DIR: String = "res://resources/upgrades"
 const ITEM_DIR: String = "res://resources/items"
@@ -13,12 +15,11 @@ const ZONE_VALUE := {&"etang": 1.0}
 const PERFECT_BONUS: float = 1.25
 ## Plancher de l'attente, quelles que soient les améliorations (s).
 const MIN_WAIT: float = 0.5
-## Bonus du lancer parfait (90 à 100 %) sur la Chance.
+## Bonus du lancer parfait (de 90 à 100 % de la jauge, plus tôt avec le talent Poignet souple) sur la Chance.
 const LUCKY_CAST_BONUS: float = 0.10
-## Aquapédia : +0,5 % de valeur par rang de collection (Bronze = 1 … Diamant = 4),
-## +5 % par page dont toutes les espèces accessibles sont découvertes.
-const RANK_VALUE_BONUS: float = 0.005
-const PAGE_VALUE_BONUS: float = 0.05
+const PERFECT_CAST: float = 0.9
+## Les remises du marchand (talent Marchandage) ne descendent jamais sous la moitié du prix.
+const MIN_PRICE_FACTOR: float = 0.5
 ## Les petites tailles sont plus courantes : taille = min + (max − min) × aléa^SIZE_BIAS.
 const SIZE_BIAS: float = 1.7
 ## Zones et leur nom de page dans l'Aquapédia.
@@ -31,7 +32,7 @@ var items: Array[ItemData] = []
 var _items_by_id: Dictionary = {}
 ## Espèces connues : identifiant → FishData.
 var species: Dictionary = {}
-## Vrai pendant une partie (le temps de jeu et les objectifs avancent).
+## Vrai pendant une partie (le temps de jeu avance).
 var playing: bool = false
 ## Débogage : rang ou mutation imposés au prochain tirage (&"" = tirage normal).
 var forced_rarity: StringName = &""
@@ -77,7 +78,8 @@ static func size_factor(fish: FishData, cm: float) -> float:
 
 
 func catch_value(fish: FishData, cm: float, perfect: bool, combo_multiplier: float, muts: Array = []) -> BigNumber:
-	var bonus: float = (1.0 + rod_value_bonus()) * collection_bonus() * combo_multiplier * item_value_multiplier(fish, muts)
+	var bonus: float = (1.0 + rod_value_bonus()) * (1.0 + MetaManager.talent(&"value")) * combo_multiplier \
+		* item_value_multiplier(fish, muts)
 	return _value_with(fish, cm, muts, bonus * (perfect_bonus() if perfect else 1.0))
 
 
@@ -115,13 +117,16 @@ static func _value_with(fish: FishData, cm: float, muts: Array, bonus: float) ->
 
 # --- Prises ----------------------------------------------------------------------
 
-## Compte une prise (statistiques, collection, objectifs) et verse sa valeur `value`.
+## Compte une prise (statistiques, collection, mutations obtenues) et verse sa valeur `value`.
 func register_catch(fish: FishData, cm: float, perfect: bool, combo_count: int, value: BigNumber,
 		muts: Array[StringName] = []) -> void:
 	GameState.add_stat("catches")
 	_note_catch(fish, cm)
 	if not muts.is_empty():
 		GameState.add_stat("mutations")
+		for m: StringName in muts:
+			var key: String = "%s:%s" % [fish.id, m]
+			GameState.mut_caught[key] = int(GameState.mut_caught.get(key, 0)) + 1
 	if Rarities.rank(fish.rarity) >= Rarities.rank(&"epique"):
 		GameState.add_stat("epics")
 	if perfect:
@@ -129,7 +134,6 @@ func register_catch(fish: FishData, cm: float, perfect: bool, combo_count: int, 
 	GameState.add_stat("best_combo", maxf(0.0, combo_count - GameState.stat("best_combo")))
 	_earn(value)
 	EventBus.fish_caught.emit(fish, value, perfect)
-	check_objectives()
 
 
 ## Record et collection.
@@ -145,9 +149,14 @@ func _note_catch(fish: FishData, cm: float) -> void:
 
 # --- Tirage des prises ------------------------------------------------------------
 
-## Chance totale du joueur : améliorations (+ lancer parfait).
+## Chance totale du joueur : améliorations, objets, talents (+ lancer parfait).
 func luck(lucky_cast: bool) -> float:
-	return effect(&"chance") + RunState.effect(&"luck") + (LUCKY_CAST_BONUS if lucky_cast else 0.0)
+	return effect(&"chance") + RunState.effect(&"luck") + MetaManager.talent(&"luck") + (LUCKY_CAST_BONUS if lucky_cast else 0.0)
+
+
+## Début de la zone du lancer parfait sur la jauge (0,9 ; plus tôt avec le talent Poignet souple).
+func perfect_cast_threshold() -> float:
+	return clampf(PERFECT_CAST - MetaManager.talent(&"perfect_cast"), 0.5, PERFECT_CAST)
 
 
 ## Espèces d'une zone, de la plus courante à la plus rare.
@@ -219,7 +228,7 @@ func species_chance(fish: FishData, affinity: Dictionary = {}, lucky_cast: bool 
 func roll_mutations(rng: RandomNumberGenerator) -> Array[StringName]:
 	if forced_mutation != &"":
 		return [forced_mutation]
-	return Mutations.roll(rng, 1)
+	return Mutations.roll(rng, 1, [], 1.0 + MetaManager.talent(&"mutation_chance"))
 
 
 # --- Aquapédia -------------------------------------------------------------------
@@ -245,15 +254,6 @@ func collection_points() -> int:
 	return pts
 
 
-## Multiplicateur de valeur apporté par l'Aquapédia.
-func collection_bonus() -> float:
-	var b: float = 1.0 + RANK_VALUE_BONUS * collection_points()
-	for zone: StringName in ZONE_NAMES:
-		if page_complete(zone):
-			b += PAGE_VALUE_BONUS
-	return b
-
-
 # --- Or ------------------------------------------------------------------------
 
 func _earn(amount: BigNumber) -> void:
@@ -265,7 +265,6 @@ func _earn(amount: BigNumber) -> void:
 ## Débogage : ajoute de l'or.
 func debug_add_gold(amount: float) -> void:
 	_earn(BigNumber.of(amount))
-	check_objectives()
 
 
 # --- Améliorations ---------------------------------------------------------------
@@ -283,10 +282,24 @@ func effect(id: StringName) -> float:
 	return 0.0 if u == null else u.effect_at(level(id))
 
 
-## Prix du prochain niveau.
+## Prix du prochain niveau (remise du talent Marchandage comprise).
 func purchase_cost(id: StringName) -> BigNumber:
 	var u: UpgradeData = _by_id[id]
-	return u.cost_of(level(id), 1)
+	return discounted(u.cost_of(level(id), 1))
+
+
+## Multiplicateur des prix du marchand (1 sans talent Marchandage).
+func price_factor() -> float:
+	return maxf(1.0 - MetaManager.talent(&"discount"), MIN_PRICE_FACTOR)
+
+
+## Prix après la remise, arrondi à la pièce (au moins 1) tant que les montants restent lisibles.
+func discounted(price: BigNumber) -> BigNumber:
+	var f: float = price_factor()
+	if is_equal_approx(f, 1.0):
+		return price
+	var p: BigNumber = price.times(f)
+	return BigNumber.of(maxf(1.0, roundf(p.to_float()))) if p.to_float() < 1.0e9 else p
 
 
 func can_buy(id: StringName) -> bool:
@@ -313,7 +326,6 @@ func buy(id: StringName) -> int:
 			milestone = true
 	EventBus.gold_changed.emit(GameState.gold)
 	EventBus.upgrade_bought.emit(id, before + n, milestone)
-	check_objectives()
 	return n
 
 
@@ -329,48 +341,15 @@ func wait_factor() -> float:
 
 
 func line_bonus() -> float:
-	return effect(&"ligne")
+	return effect(&"ligne") + MetaManager.talent(&"line")
 
 
 func reel_bonus() -> float:
-	return effect(&"moulinet")
+	return effect(&"moulinet") + MetaManager.talent(&"reel")
 
 
 func hook_bonus() -> float:
-	return effect(&"hamecon")
-
-
-# --- Objectifs ---------------------------------------------------------------
-
-func current_objectives() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for tier: String in Objectives.TIERS:
-		var o: Dictionary = Objectives.current(tier, int(GameState.objective_index.get(tier, 0)))
-		o["tier"] = tier
-		out.append(o)
-	return out
-
-
-## Valide les objectifs atteints (plusieurs d'affilée si besoin) et verse leurs récompenses.
-func check_objectives() -> void:
-	if not playing:
-		return
-	var changed: bool = false
-	for tier: String in Objectives.TIERS:
-		for guard in 50:
-			var index: int = int(GameState.objective_index.get(tier, 0))
-			var o: Dictionary = Objectives.current(tier, index)
-			if Objectives.measure(o["kind"]) < float(o["target"]):
-				break
-			GameState.objective_index[tier] = index + 1
-			var reward := BigNumber.of(o["reward"])
-			if not reward.is_zero():
-				_earn(reward)
-			EventBus.objective_completed.emit(o["text"], reward)
-			changed = true
-	EventBus.objectives_changed.emit()
-	if changed:
-		check_objectives()
+	return effect(&"hamecon") + MetaManager.talent(&"hook")
 
 
 # --- Outils ------------------------------------------------------------------------

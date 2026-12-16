@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"bras_solides"
+branch = &"pecheur"
+tier = 4
+display_name = "Bras solides"
+effect_text = "%s de vitesse de remontée"
+icon = &"reel"
+effect = &"reel"
+amount = 0.06
+kind = 0
+costs = PackedInt32Array(5, 8, 11)

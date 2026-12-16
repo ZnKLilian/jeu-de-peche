@@ -19,9 +19,10 @@ class GaugeBar:
 		_round(Rect2(Vector2.ZERO, size), UITheme.paper3())
 		match mode:
 			0:
-				_round(Rect2(Vector2(size.x * 0.9, 0.0), Vector2(size.x * 0.1, h)), Color(UITheme.gold(), 0.45))
+				var perfect: float = EconomyManager.perfect_cast_threshold()
+				_round(Rect2(Vector2(size.x * perfect, 0.0), Vector2(size.x * (1.0 - perfect), h)), Color(UITheme.gold(), 0.45))
 				_round(Rect2(Vector2.ZERO, Vector2(maxf(h, size.x * value), h)),
-					UITheme.gold() if value >= 0.9 else UITheme.coral())
+					UITheme.gold() if value >= perfect else UITheme.coral())
 				# Repères tous les 10 %.
 				for i in range(1, 10):
 					var tx: float = size.x * float(i) / 10.0
@@ -172,8 +173,9 @@ func set_power(power: float) -> void:
 		_tension_bar.visible = false
 		_fight_labels.visible = false
 		_gauge_panel.reset_size()
-	_gauge_right.text = "Lancer parfait !" if power >= 0.9 else "%d %%" % roundi(power * 100.0)
-	_gauge_right.add_theme_color_override("font_color", UITheme.gold_ink() if power >= 0.9 else UITheme.ink(0.55))
+	var perfect: bool = power >= EconomyManager.perfect_cast_threshold()
+	_gauge_right.text = "Lancer parfait !" if perfect else "%d %%" % roundi(power * 100.0)
+	_gauge_right.add_theme_color_override("font_color", UITheme.gold_ink() if perfect else UITheme.ink(0.55))
 	_power_bar.value = power
 	_power_bar.queue_redraw()
 

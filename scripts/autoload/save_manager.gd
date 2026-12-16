@@ -67,7 +67,7 @@ func load_game() -> bool:
 	return false
 
 
-## Résumé de la sauvegarde sur le disque, sans la charger (manche en cours, prises, temps de jeu) ; vide sinon.
+## Résumé de la sauvegarde sur le disque, sans la charger (manche en cours, prises, temps de jeu, perles) ; vide sinon.
 func peek() -> Dictionary:
 	for path: String in [PATH, BACKUP_PATH]:
 		var data: Dictionary = parse(_read(_path(path)))
@@ -79,6 +79,7 @@ func peek() -> Dictionary:
 			"run": RunState.round_label(int(run.get("round", 1))) if not run.is_empty() else "",
 			"catches": float(stats.get("catches", 0)),
 			"play_time": float(stats.get("play_time", 0)),
+			"pearls": int(data.get("pearls", 0)),
 		}
 	return {}
 
@@ -106,7 +107,7 @@ func migrate(data: Dictionary) -> Dictionary:
 	return data
 
 
-## État complet à écrire : la partie (GameState) et la run en cours, au début de sa manche (RunState).
+## État complet à écrire : la partie et sa méta (GameState) et la run en cours, au début de sa manche (RunState).
 func snapshot() -> Dictionary:
 	var d: Dictionary = GameState.to_dict()
 	d["run"] = RunState.to_save()

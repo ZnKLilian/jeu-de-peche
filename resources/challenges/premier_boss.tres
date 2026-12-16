@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChallengeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/challenge_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"premier_boss"
+display_name = "Tête de boss"
+description = "Gagne une manche boss."
+icon = &"trophy"
+condition = "boss:1"
+pearls = 4
+sort_order = 5

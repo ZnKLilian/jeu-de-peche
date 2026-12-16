@@ -36,7 +36,7 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 | Comptoir de l'étang | vente des prises | étal du marchand entre deux manches | `scripts/world/market_stand.gd`, `scripts/ui/sell_panel.gd` → `shop_panel.gd` |
 | HUD | or, revenu/s, bourriche, vivier, objectifs, jauges de pitié | zone et manche, quota, or, lancers restants, objets | `scripts/ui/economy_hud.gd` → `run_hud.gd`, `fishing_hud.gd` |
 | Aquapédia | bonus de valeur par rang | conservée entre runs ; rangs → déblocages et perles ; seuils abaissés ; pages par zone | `scripts/ui/aquapedia_panel.gd`, `catch_table.gd` |
-| Objectifs | tutoriel puis objectifs sans fin | défis de méta au tableau du village ; tutoriel intégré à la 1re manche | `scripts/data/objectives.gd` → `challenges.gd` |
+| Objectifs | tutoriel puis objectifs sans fin | défis de méta au tableau du village ; tutoriel intégré à la 1re manche | `scripts/data/objectives.gd` supprimé → `resources/challenges/` ✅ |
 | Étang | zone unique avec comptoir et cabane | village (talents, cabane, musée, défis, atelier, départ) autour de la mare ; zone 1 de la run | `scripts/world/pond_zone.gd`, `pond_decor.gd` |
 | Voyage rapide | spots, comptoir, cabane | lieux du village ; en run, spots de la zone | `scripts/ui/travel_panel.gd` |
 | Mise en scène | jusqu'à Mythique, prévue jusqu'à Secret | jusqu'à Mythique + scène de boss | `catch_show.gd` |
@@ -63,9 +63,11 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 | Déroulé des manches, règles de boss | `scripts/run/round_controller.gd`, `scripts/run/boss_rules.gd` |
 | Marchand de manche | règles dans `scripts/autoload/run_state.gd`, panneau `scripts/ui/shop_panel.gd` ✅ |
 | Objets à effet | `scripts/data/item_data.gd`, `resources/items/*.tres` ✅ (effets lus par `RunState.effect()`) |
-| Talents | `scripts/data/talent_data.gd`, `resources/talents/*.tres`, `scripts/ui/talent_tree_panel.gd` |
-| Pêcheurs de départ | `scripts/data/fisher_data.gd`, `resources/fishers/*.tres`, `scripts/ui/fisher_select_panel.gd` |
-| Défis et déblocages | `scripts/data/challenge_data.gd`, `resources/challenges/*.tres`, `scripts/ui/challenge_board.gd`, `unlock_panel.gd` |
+| Méta (perles, talents, déblocages, défis, pêcheurs) | `scripts/autoload/meta_manager.gd`, conditions dans `scripts/core/conditions.gd` ✅ |
+| Talents | `scripts/data/talent_data.gd`, `resources/talents/*.tres` ✅ |
+| Pêcheurs de départ | `scripts/data/fisher_data.gd`, `resources/fishers/*.tres` ✅ |
+| Défis et déblocages | `scripts/data/challenge_data.gd`, `resources/challenges/*.tres`, champ `unlock` des objets et des pêcheurs ✅ |
+| Lieux du village et leurs panneaux | `scripts/world/village_places.gd` (bâtiments), `scripts/ui/village_panel.gd` (un panneau, une page par lieu : talents, cabane, défis, atelier, départ) ✅ |
 | Zones de run | `scripts/data/zone_data.gd`, `resources/zones/*.tres`, une scène par zone |
 | Boss | `resources/fish/<zone>/boss.tres`, combat en 3 phases dans `fishing_controller.gd` |
 | Écrans de fin de manche et de run | `scripts/ui/run_panel.gd` ✅ |
@@ -93,7 +95,7 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 1. ✅ **Nettoyage** : suppressions de la section « Supprimé » ; le jeu se lance toujours, on pêche sans fin à l'étang.
 2. ✅ **Run minimale** : `run_state`, manches, lancers, quota, défaite / victoire sur 2 manches à l'étang, récapitulatif. (Écrite, pas encore essayée dans Godot.)
 3. ✅ **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets. (Écrit, pas encore essayé dans Godot ; run provisoire de 4 manches, étal atteint à pied.)
-4. **Village et méta** : lieux autour de la mare, perles, arbre de talents, Aquapédia conservée, 2 pêcheurs de départ, défis.
+4. ✅ **Village et méta** : lieux autour de la mare, perles, arbre de talents, Aquapédia conservée, 2 pêcheurs de départ, défis, déblocages par conditions. (Écrit, jamais lancé : ni tests, ni jeu.)
 5. **Zones et boss**, une par une (rivière d'abord).
 6. **Contenu et finitions**, puis équilibrage par `run_sim.gd`.
 

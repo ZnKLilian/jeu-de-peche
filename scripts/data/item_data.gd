@@ -24,4 +24,7 @@ extends Resource
 @export var price: float = 10.0
 @export var effect: StringName
 @export var amount: float = 0.0
+## Condition de déblocage (syntaxe de Conditions ; vide : dans les tirages dès le début).
+## Un objet verrouillé n'apparaît pas chez le marchand ; l'atelier du village montre comment l'obtenir.
+@export var unlock: String = ""
 @export var sort_order: int = 0

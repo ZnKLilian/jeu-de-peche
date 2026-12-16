@@ -57,10 +57,11 @@ static func multiplier(muts: Array) -> float:
 
 ## Tire jusqu'à `count` mutations différentes. `active_conditions` liste les circonstances en cours.
 ## Un seul nombre aléatoire par tentative : les chances s'empilent (3 % de mutation permanente au total).
-static func roll(rng: RandomNumberGenerator, count: int, active_conditions: Array = []) -> Array[StringName]:
+## `boost` multiplie toutes les chances (talent Œil pour les écailles : 1,2 ou 1,4).
+static func roll(rng: RandomNumberGenerator, count: int, active_conditions: Array = [], boost: float = 1.0) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for attempt in count:
-		var r: float = rng.randf()
+		var r: float = rng.randf() / maxf(boost, 0.01)
 		for id: StringName in ORDER:
 			var cond: String = condition(id)
 			if cond != "" and not cond in active_conditions:

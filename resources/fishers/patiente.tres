@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FisherData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fisher_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"patiente"
+display_name = "La Patiente"
+title = "Lancers en plus"
+description = "+2 lancers à chaque manche, mais des quotas 15 % plus hauts."
+icon = &"clock"
+color = Color(0.369, 0.604, 0.298, 1)
+start_item = &""
+extra_casts = 2
+quota_factor = 1.15
+start_gold = 0.0
+unlock = "victoires:2"
+sort_order = 2

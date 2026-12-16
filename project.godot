@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Jeu de pêche"
-config/description="Jeu de pêche incrémental en 3D low-poly."
+config/description="Rogue-lite de pêche en 3D low-poly."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
@@ -21,6 +21,7 @@ EventBus="*res://scripts/autoload/event_bus.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 EconomyManager="*res://scripts/autoload/economy_manager.gd"
 RunState="*res://scripts/autoload/run_state.gd"
+MetaManager="*res://scripts/autoload/meta_manager.gd"
 SaveManager="*res://scripts/autoload/save_manager.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChallengeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/challenge_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"belle_peche"
+display_name = "Belle pêche"
+description = "Pêche 1 000 pièces d'or dans une même run."
+icon = &"coin"
+condition = "or_run:1000"
+pearls = 6
+sort_order = 8

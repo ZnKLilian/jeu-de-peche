@@ -1,8 +1,9 @@
 extends Node
 ## Tests headless :  godot --headless --path . res://tests/test_runner.tscn
-## Grands nombres, formules (coûts, paliers, valeur), prises et achats, objectifs, aller-retour de sauvegarde,
+## Grands nombres, formules (coûts, paliers, valeur), prises et achats, aller-retour de sauvegarde,
 ## table des raretés (10 millions de tirages), mutations, Aquapédia, anciennes sauvegardes refusées,
-## run (manches, lancers, quota, victoire, défaite, sauvegarde au début de la manche).
+## run (manches, lancers, quota, victoire, défaite, sauvegarde au début de la manche),
+## méta du village (perles, talents, conditions, déblocages, défis, pêcheurs de départ).
 
 var _failures: int = 0
 var _checks: int = 0
@@ -11,6 +12,7 @@ var GS: Node
 var EM: Node
 var SM: Node
 var RS: Node
+var MM: Node
 
 
 func _ready() -> void:
@@ -22,7 +24,8 @@ func _run() -> void:
 	EM = get_tree().root.get_node_or_null(^"EconomyManager")
 	SM = get_tree().root.get_node_or_null(^"SaveManager")
 	RS = get_tree().root.get_node_or_null(^"RunState")
-	if GS == null or EM == null or SM == null or RS == null:
+	MM = get_tree().root.get_node_or_null(^"MetaManager")
+	if GS == null or EM == null or SM == null or RS == null or MM == null:
 		printerr("Autoloads introuvables.")
 		get_tree().quit(1)
 		return
@@ -30,7 +33,6 @@ func _run() -> void:
 	_test_upgrade_formulas()
 	_test_catch_value()
 	_test_catch_and_buy()
-	_test_objectives()
 	_test_save_roundtrip()
 	_test_rarity_table()
 	_test_rarity_draws()
@@ -43,6 +45,13 @@ func _run() -> void:
 	_test_mod_menu()
 	_test_shop()
 	_test_item_effects()
+	_test_meta_data()
+	_test_conditions()
+	_test_talents()
+	_test_unlocks_and_challenges()
+	_test_fishers()
+	_test_meta_save()
+	_test_village_hud()
 	_test_run_cycle()
 	_test_fisher_animations()
 	_test_footsteps()
@@ -52,7 +61,6 @@ func _run() -> void:
 	_test_pond_life()
 	_test_day_cycle()
 	_test_gear_looks()
-	_test_objectives_fold()
 	_test_fish_patterns()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -181,6 +189,8 @@ func _test_walkable_shore() -> void:
 	var goals: Dictionary = {"comptoir": zone.stand.approach, "cabane": porch}
 	for i in zone.spots.size():
 		goals["poste %d" % (i + 1)] = zone.spots[i].approach
+	for place: Dictionary in zone.village.places:
+		goals["village : %s" % place["name"]] = place["approach"]
 	for i in 48:
 		var w: Vector2 = zone.walk_point(TAU * i / 48.0)
 		goals["sentier %d" % i] = Vector3(w.x, 0.0, w.y)
@@ -194,11 +204,19 @@ func _test_walkable_shore() -> void:
 		_check(ok, "accessible à pied : " + goal)
 	var inside: Vector3 = zone.cabin_xform.origin
 	_check(not zone.can_stand(Vector2(inside.x, inside.z)), "on ne traverse pas la cabane")
+	RS.clear()
 	var places: Array[Dictionary] = zone.places()
-	_check(places.size() == 5, "voyage rapide : cinq lieux")
+	_check(places.size() == 6, "voyage rapide au village : six lieux")
+	RS.start_run(3)
+	var run_places: Array[Dictionary] = zone.places()
+	_check(run_places.size() == zone.spots.size() + 1, "voyage rapide en run : les spots et l'étal")
+	places.append_array(run_places)
+	RS.clear()
 	for place: Dictionary in places:
 		var spot_at: Vector3 = place["at"]
 		_check(zone.can_stand(Vector2(spot_at.x, spot_at.z)), "voyage rapide : on tient debout (%s)" % place["name"])
+	for place: Dictionary in zone.village.places:
+		_check(zone.village.place_near(place["approach"]) == place, "village : E devant %s ouvre ce lieu" % place["name"])
 	zone.free()
 
 
@@ -296,23 +314,6 @@ func _test_fish_patterns() -> void:
 		_check(verts.size() / 3.0 < 2500.0, "%s : modèle léger (%d triangles, %.1f ms)" % [id, verts.size() / 3.0, ms])
 		var box: AABB = mesh.get_aabb()
 		_check(box.size.x < f.length * 1.45 and box.size.y < f.length * (f.height_ratio * 2.2 + 0.3), "%s : rien ne dépasse du corps" % id)
-
-
-## Les objectifs se replient seuls, et se déplient quand l'un d'eux est rempli.
-func _test_objectives_fold() -> void:
-	var hud := EconomyHUD.new()
-	add_child(hud)
-	hud.set_mode("explore")
-	hud._process(0.1)
-	_check(hud._more_clip.visible, "objectifs dépliés au début")
-	for i in 200:
-		hud._process(0.1)
-	_check(not hud._more_clip.visible, "objectifs repliés après un moment")
-	hud._on_objective_completed("essai", BigNumber.new())
-	for i in 10:
-		hud._process(0.1)
-	_check(hud._more_clip.visible and is_equal_approx(hud._unfolded, 1.0), "objectifs dépliés quand l'un est rempli")
-	hud.free()
 
 
 ## La lumière change sans à-coup sur 24 h, et la journée garde les couleurs de base.
@@ -421,20 +422,6 @@ func _test_catch_and_buy() -> void:
 	GS.gold = BigNumber.of(1.0)
 	_check(not EM.can_buy(&"canne") and EM.buy(&"canne") == 0, "pas assez d'or")
 	_check(EM.upgrade(&"bourriche") == null, "plus d'amélioration de bourriche")
-	EM.playing = false
-	GS.reset()
-
-
-func _test_objectives() -> void:
-	GS.reset()
-	EM.playing = true
-	var first: Dictionary = EM.current_objectives()[0]
-	_check(first["kind"] == "sits", "premier objectif : s'installer")
-	GS.add_stat("sits")
-	GS.add_stat("catches")
-	EM.check_objectives()
-	_check(int(GS.objective_index["secondes"]) == 2, "objectifs enchaînés")
-	_check(Objectives.current("secondes", 99)["target"] > 0.0, "objectifs générés à l'infini")
 	EM.playing = false
 	GS.reset()
 
@@ -568,11 +555,11 @@ func _test_collection() -> void:
 	for i in 10:
 		EM.register_catch(gardon, 20.0, false, 0, BigNumber.of(5.0))
 	_check(EM.collection_rank(gardon) == 2, "gardon : Argent après 10 prises")
-	_check(_near(EM.collection_bonus(), 1.0 + 2.0 * EM.RANK_VALUE_BONUS), "bonus d'Aquapédia")
+	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0).to_float(), 4.0), "l'Aquapédia ne change plus la valeur des prises")
 	for f: FishData in EM.zone_species(&"etang"):
 		GS.caught[f.id] = maxi(int(GS.caught.get(f.id, 0)), 1)
 	_check(EM.page_complete(&"etang"), "page complète")
-	_check(Objectives.measure("discovered") == 14.0, "14 espèces découvertes")
+	_check(Conditions.discovered() == 14, "14 espèces découvertes")
 	EM.playing = false
 	GS.reset()
 
@@ -640,7 +627,7 @@ func _test_run_rounds() -> void:
 	r = RS.end_round()
 	_check(not bool(r["success"]) and RS.result == &"defaite" and not RS.active, "quota manqué : défaite")
 	_check(GS.gold.compare(BigNumber.of(40.0)) == 0, "l'or n'est pas prélevé en cas de défaite (10 + 30 de bonus)")
-	_check(RS.can_cast() and not RS.shop_open(), "hors run, la pêche reste libre et le marchand fermé")
+	_check(not RS.can_cast() and not RS.shop_open(), "hors run : pas de lancer, marchand fermé")
 	SM.new_game()
 	_check(not RS.active and RS.current_round == 0, "nouvelle partie : plus de run")
 
@@ -712,6 +699,7 @@ func _test_mod_menu() -> void:
 func _test_shop() -> void:
 	_check(EM.items.size() == 10, "dix objets chargés depuis resources/items")
 	SM.new_game()
+	MM.debug_unlock_all()  # tous les objets peuvent sortir chez le marchand
 	RS.start_run(42)
 	_check(not RS.buy_cast() and not RS.reroll(), "rien à acheter pendant la manche")
 	GS.gold = BigNumber.of(500.0)
@@ -739,7 +727,7 @@ func _test_shop() -> void:
 	_check(RS.casts_left == 9 and RS.bonus_casts == 0, "le lancer acheté sert à la manche suivante")
 	# Emplacements : cinq au plus.
 	for it: ItemData in EM.items:
-		if RS.items.size() < RS.MAX_ITEMS:
+		if RS.items.size() < RS.max_items():
 			RS.debug_toggle_item(it.id)
 	GS.gold = BigNumber.of(10000.0)
 	RS.end_round()
@@ -795,4 +783,184 @@ func _test_item_effects() -> void:
 		if RS.roll_double(rng):
 			doubles += 1
 	_check(absf(doubles / 10000.0 - 0.2) < 0.02, "Hameçon double : une prise sur cinq")
+	SM.new_game()
+
+
+# --- Méta du village ------------------------------------------------------------------------
+
+## Données de la méta : trois branches de cinq talents (~25 runs pour tout l'arbre), deux pêcheurs, des défis.
+func _test_meta_data() -> void:
+	_check(MM.talents.size() == 15, "15 talents chargés")
+	var total: int = 0
+	for b: StringName in TalentData.BRANCHES:
+		var list: Array[TalentData] = MM.branch(b)
+		var tiers: Array[int] = []
+		for t: TalentData in list:
+			tiers.append(t.tier)
+			total += t.spent(t.max_level())
+			_check(t.max_level() >= 1 and t.max_level() <= 3, "%s : 1 à 3 niveaux" % t.id)
+		_check(str(tiers) == "[1, 2, 3, 4, 5]", "branche %s : cinq talents, dans l'ordre" % b)
+	_check(total == 222, "arbre complet : 222 perles (%d)" % total)
+	_check(MM.fishers.size() == 2 and MM.fishers[0].id == &"habitue", "deux pêcheurs, l'Habitué d'abord")
+	_check(MM.challenges.size() == 13, "13 défis")
+	for c: ChallengeData in MM.challenges:
+		_check(c.pearls > 0 and Conditions.describe(c.condition) != c.condition, "défi %s : récompense et condition lisible" % c.id)
+	for it: ItemData in EM.items:
+		_check(it.unlock == "" or Conditions.describe(it.unlock) != it.unlock, "objet %s : condition lisible" % it.id)
+	SM.new_game()
+	_check(MM.unlocked_items().size() == 5, "cinq objets disponibles dès le début")
+	var t: TalentData = MM.talent_data(&"bonne_pioche")
+	_check(t.describe(0) == "+5 % de valeur des prises" or t.describe(0).begins_with("+5 %"), "texte d'un talent : " + t.describe(0))
+
+
+func _test_conditions() -> void:
+	SM.new_game()
+	_check(Conditions.met("") and Conditions.describe("") == "Disponible dès le début", "condition vide : toujours vraie")
+	_check(Conditions.describe("victoires:3") == "Gagne 3 runs" and Conditions.describe("victoires:1") == "Gagne une run",
+		"textes des compteurs")
+	_check(Conditions.progress("victoires:3") == Vector2(0.0, 3.0) and Conditions.progress_text("victoires:3") == "0 / 3", "avancement")
+	GS.stats["victories"] = 3
+	_check(Conditions.met("victoires:3") and not Conditions.met("victoires:4"), "victoires comptées")
+	_check(not Conditions.met("espece:brochet"), "brochet pas encore pêché")
+	GS.caught[&"brochet"] = 2
+	_check(Conditions.met("espece:brochet") and not Conditions.met("espece:brochet:3"), "prises d'une espèce")
+	_check(Conditions.describe("espece:brochet").begins_with("À pêcher : "), "texte d'une espèce")
+	GS.mut_caught["silure:dore"] = 1
+	_check(Conditions.met("mutation:silure:dore") and not Conditions.met("mutation:silure:cristal"), "mutation d'une espèce")
+	GS.stats["wins_patiente"] = 1
+	_check(Conditions.met("victoire_avec:patiente") and not Conditions.met("victoire_avec:habitue"), "victoire avec un pêcheur")
+	_check(not Conditions.met("defi:serie_10"), "défi pas encore réussi")
+	GS.challenges[&"serie_10"] = true
+	_check(Conditions.met("defi:serie_10"), "défi réussi")
+	SM.new_game()
+
+
+func _test_talents() -> void:
+	SM.new_game()
+	_check(not MM.can_buy_talent(&"poignet_souple"), "pas de perles : pas de talent")
+	MM.add_pearls(2)
+	_check(GS.pearls == 2 and GS.pearls_earned == 2, "perles reçues")
+	_check(not MM.talent_open(MM.talent_data(&"oeil_vif")), "deuxième talent fermé tant que le premier n'a pas de niveau")
+	_check(MM.buy_talent(&"poignet_souple") and MM.talent_level(&"poignet_souple") == 1 and GS.pearls == 0, "talent acheté")
+	_check(MM.talent_open(MM.talent_data(&"oeil_vif")) and not MM.talent_open(MM.talent_data(&"fil_tresse")), "le suivant s'ouvre")
+	_check(_near(EM.perfect_cast_threshold(), 0.86), "Poignet souple : lancer parfait dès 86 %")
+	GS.talents[&"pecule"] = 2
+	_check(_near(RS.start_gold(), 20.0), "Pécule : +10 pièces par niveau")
+	GS.talents[&"grande_sacoche"] = 1
+	GS.talents[&"etal_garni"] = 1
+	GS.talents[&"endurance"] = 1
+	_check(RS.max_items() == RS.MAX_ITEMS + 1 and RS.offer_count() == RS.OFFER_COUNT + 1, "Grande sacoche et Étal garni")
+	RS.start_run(8)
+	_check(GS.gold.compare(BigNumber.of(20.0)) == 0 and RS.casts_left == RS.CASTS + 1, "départ : 20 pièces et un lancer de plus")
+	MM.add_pearls(100)
+	_check(not MM.can_buy_talent(&"oeil_vif"), "pas d'achat de talent pendant une run")
+	RS.clear()
+	_check(MM.buy_talent(&"oeil_vif"), "talent acheté au village")
+	GS.talents[&"marchandage"] = 2
+	_check(_near(EM.price_factor(), 0.9), "Marchandage : −5 % par niveau")
+	var spent: int = MM.pearls_spent()
+	var before: int = GS.pearls
+	MM.debug_refund_talents()
+	_check(GS.talents.is_empty() and GS.pearls == before + spent, "talents rendus")
+	var reward: Dictionary = MM.award_run(3, 2, true)
+	_check(int(reward["total"]) == 3 + 6 + 10, "perles de fin de run : 1 par manche, 3 par boss, 10 pour la victoire")
+	SM.new_game()
+
+
+func _test_unlocks_and_challenges() -> void:
+	SM.new_game()
+	EM.playing = true
+	_check(not MM.is_unlocked(&"montre"), "Montre à gousset verrouillée au début")
+	var gardon: FishData = EM.species[&"gardon"]
+	EM.register_catch(gardon, 20.0, false, 1, BigNumber.of(5.0))
+	_check(GS.challenges.has(&"premiere_prise"), "défi « première prise » réussi")
+	_check(GS.pearls >= 2 + MM.PEARLS_BY_RANK[1], "perles du défi et de la découverte (%d)" % GS.pearls)
+	_check(MM.run_challenges.size() >= 1, "défi noté pour le récapitulatif")
+	GS.stats["victories"] = 1
+	MM.check_progress()
+	_check(MM.is_unlocked(&"montre") and MM.unlocked_items().size() == 6, "une victoire débloque la Montre à gousset")
+	_check(GS.challenges.has(&"champion"), "défi « champion » réussi avec la victoire")
+	var pearls: int = GS.pearls
+	MM.check_progress()
+	_check(GS.pearls == pearls, "un défi ne paie qu'une fois")
+	GS.caught[&"brochet"] = 1
+	MM.check_progress()
+	_check(MM.is_unlocked(&"plume_heron"), "pêcher un brochet débloque la Plume de héron")
+	_check(MM.rewards_of(MM.challenge(&"serie_10")).size() == 1, "le défi « série de 10 » débloque un objet")
+	# Chargement : les déblocages se rattrapent sans bruit.
+	SM.new_game()
+	GS.stats["victories"] = 3
+	MM.run_unlocks.clear()
+	EventBus.game_loaded.emit()
+	_check(MM.is_unlocked(&"hamecon_double") and MM.run_unlocks.is_empty(), "au chargement : débloqué en silence")
+	EM.playing = false
+	SM.new_game()
+
+
+func _test_fishers() -> void:
+	SM.new_game()
+	_check(MM.selected_fisher().id == &"habitue", "l'Habitué par défaut")
+	_check(not MM.select_fisher(&"patiente"), "la Patiente est verrouillée")
+	GS.stats["victories"] = 2
+	MM.check_progress()
+	_check(MM.select_fisher(&"patiente") and MM.selected_fisher().id == &"patiente", "la Patiente choisie après deux victoires")
+	RS.start_run(4)
+	_check(RS.fisher == &"patiente" and RS.casts_left == RS.CASTS + 2, "la Patiente : deux lancers de plus")
+	_check(RS.quota.compare(RS.quota_for(1, 1.15)) == 0, "la Patiente : quotas +15 %")
+	_check(not MM.select_fisher(&"habitue"), "pas de changement de pêcheur pendant une run")
+	GS.gold = BigNumber.of(1.0e9)
+	for i in RS.ROUNDS:
+		GS.gold = BigNumber.of(1.0e9)
+		RS.end_round()
+		if RS.active:
+			RS.open_round()
+	_check(RS.result == &"victoire" and int(GS.stat("wins_patiente")) == 1, "victoire comptée pour la Patiente")
+	_check(GS.challenges.has(&"patience"), "défi « patience » réussi")
+	var summary: Dictionary = RS.summary()
+	_check(int(summary["pearls"]["total"]) == RS.ROUNDS + 2 * MM.PEARLS_PER_BOSS + MM.PEARLS_VICTORY,
+		"récapitulatif : perles de fin de run")
+	_check(int(summary["pearls_total"]) >= int(summary["pearls"]["total"]), "récapitulatif : total de la run")
+	SM.new_game()
+
+
+func _test_meta_save() -> void:
+	SM.new_game()
+	GS.pearls = 17
+	GS.pearls_earned = 40
+	GS.talents[&"bonne_pioche"] = 2
+	GS.unlocked[&"montre"] = true
+	GS.challenges[&"premiere_prise"] = true
+	GS.pages_done[&"etang"] = true
+	GS.mut_caught["gardon:dore"] = 3
+	GS.fisher = &"patiente"
+	var snapshot: String = JSON.stringify(GS.to_dict())
+	GS.from_dict(JSON.parse_string(snapshot))
+	_check(JSON.stringify(GS.to_dict()) == snapshot, "méta : aller-retour identique")
+	_check(GS.talents.get(&"bonne_pioche", 0) == 2 and GS.fisher == &"patiente" and GS.unlocked.has(&"montre"), "méta restaurée")
+	var bare: Dictionary = GS.to_dict()
+	for k: String in ["pearls", "pearls_earned", "talents", "unlocked", "challenges", "pages_done", "fisher", "mut_caught"]:
+		bare.erase(k)
+	GS.from_dict(bare)
+	_check(GS.pearls == 0 and GS.talents.is_empty() and GS.fisher == GS.DEFAULT_FISHER, "sauvegarde sans méta : valeurs par défaut")
+	SM.new_game()
+
+
+## HUD au village (perles) et en run (or, quota) ; chaque page du panneau du village se construit.
+func _test_village_hud() -> void:
+	SM.new_game()
+	var hud := EconomyHUD.new()
+	add_child(hud)
+	hud.set_mode("explore")
+	_check(hud._pearl_box.visible and not hud._gold_box.visible and hud._village_card.visible, "HUD au village : perles")
+	RS.start_run(2)
+	_check(hud._gold_box.visible and hud._run_box.visible and not hud._village_card.visible, "HUD en run : or et quota")
+	RS.clear()
+	hud.free()
+	var panel := VillagePanel.new()
+	add_child(panel)
+	for page: StringName in [&"talents", &"cabane", &"defis", &"atelier", &"depart"]:
+		panel.open(page)
+		_check(panel.visible and panel._body.get_child_count() >= 3, "panneau du village : page %s" % page)
+		panel.close_panel()
+	panel.free()
 	SM.new_game()

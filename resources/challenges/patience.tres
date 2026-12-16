@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChallengeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/challenge_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"patience"
+display_name = "Patience récompensée"
+description = "Gagne une run avec La Patiente."
+icon = &"clock"
+condition = "victoire_avec:patiente"
+pearls = 10
+sort_order = 12

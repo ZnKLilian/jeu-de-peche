@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"oeil_ecailles"
+branch = &"fortune"
+tier = 3
+display_name = "Œil pour les écailles"
+effect_text = "%s de chances de mutation"
+icon = &"sparkle"
+effect = &"mutation_chance"
+amount = 0.2
+kind = 0
+costs = PackedInt32Array(4, 7)

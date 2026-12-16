@@ -1,7 +1,9 @@
 extends Node3D
 ## Scène principale : le diorama de l'étang sert de menu principal ; « Nouvelle partie » ou
 ## « Continuer » font entrer dans la peau du pêcheur, qui se lève pour se balader.
-## Près d'un spot de pêche, E pour s'installer (vue de pêche 3/4) ; E ou Échap pour se relever.
+## Entre deux runs, l'étang est le village : arbre des talents, cabane, musée, tableau des défis, atelier ;
+## E devant un lieu l'ouvre. La run part du grand ponton (E, « Partir ») et y revient à la fin.
+## Pendant une run, près d'un spot de pêche, E pour s'installer (vue de pêche 3/4) ; E ou Échap pour se relever.
 ##
 ## Débogage (jamais à l'export) :
 ##   F1 au menu : change de point de vue.
@@ -9,6 +11,8 @@ extends Node3D
 ##   --auto=…,3.5:pecher1,4.0:bot  s'installe au spot 1 (2, 3) et laisse le joueur automatique pêcher.
 ##   --auto=…,comptoir,boutique,or,acheter  comptoir, boutique et or de test.
 ##   --auto=…,finmanche,suivante,nouvellerun  fin de manche, manche suivante, nouvelle run.
+##   --auto=…,partir,village  départ d'une run au grand ponton ; retour au village après le récapitulatif.
+##   --auto=…,talents,cabane,defis,atelier,ponton,perles  panneaux du village ; 50 perles de test.
 ##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
 enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, TRAVELLING }
@@ -89,6 +93,12 @@ var _fps_wait: float = 0.0
 var _spent_for: float = 0.0
 var _dash: DashFX
 var _near_stand: bool = false
+## Panneaux des lieux du village (talents, cabane, défis, atelier, départ).
+var _village: VillagePanel
+## Lieu du village devant lequel se tient le joueur ({} sinon).
+var _near_place: Dictionary = {}
+## Après le récapitulatif de fin de run : une fois relevé, le pêcheur rentre au grand ponton.
+var _home_after_stand: bool = false
 
 
 func _ready() -> void:
@@ -164,9 +174,13 @@ func _build_ui() -> void:
 	layer.add_child(_travel)
 	_run_panel = RunPanel.new()
 	_run_panel.continue_requested.connect(_after_round_report)
-	_run_panel.new_run_requested.connect(_new_run)
+	_run_panel.village_requested.connect(_back_to_village)
 	_run_panel.menu_requested.connect(_leave_to_menu)
 	layer.add_child(_run_panel)
+	_village = VillagePanel.new()
+	_village.closed.connect(_on_overlay_closed)
+	_village.depart_requested.connect(_depart_run)
+	layer.add_child(_village)
 	_shop = ShopPanel.new()
 	_shop.closed.connect(_on_overlay_closed)
 	_shop.next_round_requested.connect(_next_round)
@@ -187,6 +201,7 @@ func _build_ui() -> void:
 	_pause = PAUSE_MENU_SCENE.instantiate() as PauseMenu
 	_pause.resume_requested.connect(_resume)
 	_pause.main_menu_requested.connect(_return_to_menu)
+	_pause.abandon_requested.connect(_abandon_run)
 	_pause.mod_menu_requested.connect(func() -> void:
 		_resume()
 		_open_mod())
@@ -293,11 +308,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_pause_game()
 				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"interact") and not _near_place.is_empty():
+				fisher.cancel_inspect()
+				_visit_place(_near_place)
+				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed(&"interact") and _near_stand:
 				fisher.cancel_inspect()
 				_visit_stand()
 				get_viewport().set_input_as_handled()
-			elif event.is_action_pressed(&"interact") and _near_spot != null:
+			elif event.is_action_pressed(&"interact") and _near_spot != null and RunState.active:
 				fisher.cancel_inspect()
 				_sit(_near_spot)
 				get_viewport().set_input_as_handled()
@@ -341,9 +360,7 @@ func _start_game(resume: bool) -> void:
 		return
 	if not resume or not SaveManager.load_game():
 		SaveManager.new_game()
-	# Pas de run en cours (nouvelle partie, ou la dernière est finie) : une nouvelle commence.
-	if not RunState.active:
-		RunState.start_run()
+	# Pas de run en cours : on arrive au village ; une run sauvegardée en cours reprend là où elle en était.
 	EconomyManager.playing = true
 	state = State.ENTERING
 	_debug_view = false
@@ -391,7 +408,6 @@ func _begin_exploring() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_hint.show_hint()
 	_econ.set_mode("explore")
-	EconomyManager.check_objectives()
 	SaveManager.enabled = true
 	SaveManager.save_game()
 
@@ -474,7 +490,7 @@ func _setup_fishing() -> void:
 	_fishing.line = fishing_line
 	_fishing.zone = zone
 	_fishing.species = POND_FISH
-	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible or _run_panel.visible or _mod.visible or _shop.visible
+	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _overlay_open()
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
@@ -528,7 +544,6 @@ func _begin_fishing() -> void:
 	_hud.set_combo(_fishing.combo, _fishing.combo_multiplier())
 	_econ.set_mode("fishing")
 	GameState.add_stat("sits")
-	EconomyManager.check_objectives()
 	_hud.show_spot_title(_spot.display_name)
 	_show_fishing_hint()
 
@@ -592,6 +607,9 @@ func _end_standing() -> void:
 	_player.active = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _econ.is_shop_open() else Input.MOUSE_MODE_CAPTURED
 	_econ.set_mode("explore")
+	if _home_after_stand:
+		_home_after_stand = false
+		_go_home()
 
 
 ## Vue de pêche 3/4 : derrière l'épaule du pêcheur, côté terre, l'eau devant ; suit un peu le bouchon en combat.
@@ -640,15 +658,18 @@ func _track_bobber() -> void:
 
 # --- Comptoir, boutique et invites ------------------------------------------------
 
-## Invite « E » : le comptoir s'il est tout proche, sinon le spot de pêche le plus proche.
+## Invite « E » : un lieu du village, le comptoir s'il est tout proche, sinon le spot de pêche le plus proche.
 func _update_prompt() -> void:
 	var p: Vector3 = fisher.global_position
 	var a: Vector3 = zone.stand.approach
-	_near_stand = Vector2(p.x - a.x, p.z - a.z).length() < 1.9
-	_near_spot = null if _near_stand else zone.spot_near(p)
+	_near_place = zone.village.place_near(p)
+	_near_stand = _near_place.is_empty() and Vector2(p.x - a.x, p.z - a.z).length() < 1.9
+	_near_spot = null if _near_stand or not _near_place.is_empty() else zone.spot_near(p)
 	var text: String = ""
 	if fisher.is_inspecting() or _overlay_open():
 		text = ""
+	elif not _near_place.is_empty():
+		text = _place_prompt(_near_place)
 	elif _near_stand:
 		if RunState.shop_open():
 			text = "Marchand  ·  %s" % zone.stand.display_name
@@ -657,8 +678,86 @@ func _update_prompt() -> void:
 		else:
 			text = zone.stand.display_name
 	elif _near_spot != null:
-		text = "Pêcher ici  ·  %s" % _near_spot.display_name
+		if RunState.active:
+			text = "Pêcher ici  ·  %s" % _near_spot.display_name
+		else:
+			text = "On pêche pendant une run  ·  départ au grand ponton"
 	_hud.show_prompt(text)
+
+
+## Invite d'un lieu du village : il s'ouvre entre deux runs ; pendant une run, seul le musée reste ouvert.
+func _place_prompt(place: Dictionary) -> String:
+	var id: StringName = place["id"]
+	var label: String = place["name"]
+	if id == &"musee":
+		return "%s  ·  Aquapédia" % label
+	if RunState.active:
+		if id == &"depart":
+			return "%s  ·  run en cours, manche %s" % [label, RunState.round_label(maxi(RunState.current_round, 1))]
+		return "%s  ·  fermé pendant la run" % label
+	if id == &"depart":
+		return "%s  ·  partir en run" % label
+	return label
+
+
+## E devant un lieu du village : son panneau s'ouvre (le musée ouvre l'Aquapédia, à toute heure).
+func _visit_place(place: Dictionary) -> void:
+	var id: StringName = place["id"]
+	if id == &"musee":
+		_open_aquapedia()
+		return
+	if RunState.active:
+		AudioManager.play(&"clic", -8.0, 0.05, 0.7)
+		return
+	_econ.set_shop_open(false)
+	_hold_player()
+	_village.open(id)
+
+
+## « Partir » au grand ponton : la cloche sonne et la run commence ; on pêche depuis les spots.
+func _depart_run() -> void:
+	if RunState.active:
+		_on_overlay_closed()
+		return
+	RunState.start_run()
+	zone.village.ring_bell()
+	AudioManager.play(&"cloche", -4.0, 0.0)
+	_econ.set_mode("explore")
+	_hud.show_spot_title("Manche %s" % RunState.round_label(RunState.current_round))
+	SaveManager.save_game()
+	_on_overlay_closed()
+
+
+## Fin de run, « Retour au village » : le pêcheur se relève s'il pêchait, puis rentre au grand ponton.
+func _back_to_village() -> void:
+	SaveManager.save_game()
+	_econ.set_mode("explore")
+	if state == State.FISHING:
+		_home_after_stand = true
+		_stand()
+		return
+	if state == State.EXPLORING:
+		_go_home()
+
+
+func _go_home() -> void:
+	for place: Dictionary in zone.places():
+		if place.get("id", &"") == &"depart":
+			_travel_to(place)
+			return
+	_on_overlay_closed()
+
+
+## Abandon depuis la pause (après confirmation) : la run est perdue, le récapitulatif s'affiche.
+func _abandon_run() -> void:
+	if state != State.PAUSED or not RunState.active:
+		return
+	_resume()
+	RunState.abandon()
+	_hold_player()
+	AudioManager.play(&"rate", -2.0, 0.0)
+	_run_panel.show_end(RunState.summary(), {})
+	SaveManager.save_game()
 
 
 ## Le marchand salue et la boutique des améliorations s'ouvre (en attendant le marchand de manche).
@@ -671,7 +770,7 @@ func _visit_stand() -> void:
 
 ## Vrai si un panneau couvre le jeu : les touches ne s'adressent qu'à lui.
 func _overlay_open() -> bool:
-	return _aquapedia.visible or _travel.visible or _run_panel.visible or _mod.visible or _shop.visible
+	return _aquapedia.visible or _travel.visible or _run_panel.visible or _mod.visible or _shop.visible or _village.visible
 
 
 # --- Run : fin de manche, manche suivante, nouvelle run -----------------------------
@@ -726,8 +825,10 @@ func _next_round() -> void:
 	_on_overlay_closed()
 
 
+## Mod menu : une nouvelle run tout de suite, où que l'on soit (la run en cours est remplacée).
 func _new_run() -> void:
 	RunState.start_run()
+	_econ.set_mode("explore")
 	SaveManager.save_game()
 	_on_overlay_closed()
 
@@ -1063,6 +1164,23 @@ func _run_debug(delta: float) -> void:
 				if _run_panel.visible:
 					_run_panel.close_panel()
 					_new_run()
+			"partir":
+				if state == State.EXPLORING and not RunState.active:
+					fisher.global_position = zone.village.place(&"depart")["approach"]
+					_depart_run()
+			"village":
+				if _run_panel.visible:
+					_run_panel.close_panel()
+					_back_to_village()
+			"talents", "cabane", "defis", "atelier", "ponton":
+				if _village.visible:
+					_village.close_panel()
+				elif state == State.EXPLORING:
+					var place: Dictionary = zone.village.place(&"depart" if action == "ponton" else StringName(action))
+					fisher.global_position = place["approach"]
+					_visit_place(place)
+			"perles":
+				MetaManager.debug_add_pearls(50)
 			"or":
 				EconomyManager.debug_add_gold(500.0)
 			"aquapedia":
@@ -1129,6 +1247,8 @@ func _run_debug(delta: float) -> void:
 				_return_to_menu()
 			"pecher1", "pecher2", "pecher3":
 				if state == State.EXPLORING:
+					if not RunState.active:  # essais : la run part d'elle-même
+						_depart_run()
 					var spot: FishingSpot = zone.spots[int(action.right(1)) - 1]
 					fisher.global_position = spot.approach
 					_sit(spot)

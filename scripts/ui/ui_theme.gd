@@ -57,6 +57,16 @@ static func leaf() -> Color:
 	return Color("#5E9A4C")
 
 
+## Nacre des perles (monnaie du village) ; `pearl_ink` pour les montants écrits sur le papier.
+static func pearl() -> Color:
+	var pal: Palette = Palette.get_default()
+	return pal.panel.lerp(pal.flower_violet, 0.35).darkened(0.04)
+
+
+static func pearl_ink() -> Color:
+	return Palette.get_default().flower_violet.darkened(0.45)
+
+
 # --- Typographie -----------------------------------------------------------------
 
 ## « regular » (texte), « bold » (titres de cartes, valeurs), « black » (grands titres, montants).

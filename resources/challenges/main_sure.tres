@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChallengeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/challenge_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"main_sure"
+display_name = "Main sûre"
+description = "Réussis 5 ferrages Parfaits dans une même run."
+icon = &"target"
+condition = "parfaits_run:5"
+pearls = 4
+sort_order = 4

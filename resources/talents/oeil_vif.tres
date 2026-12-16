@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"oeil_vif"
+branch = &"pecheur"
+tier = 2
+display_name = "Œil vif"
+effect_text = "%s de fenêtre de ferrage"
+icon = &"hook"
+effect = &"hook"
+amount = 0.06
+kind = 0
+costs = PackedInt32Array(3, 5, 7)

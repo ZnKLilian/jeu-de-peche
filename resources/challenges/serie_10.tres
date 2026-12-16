@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChallengeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/challenge_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"serie_10"
+display_name = "En série"
+description = "Enchaîne 10 prises sans en rater une."
+icon = &"flame"
+condition = "combo:10"
+pearls = 5
+sort_order = 3

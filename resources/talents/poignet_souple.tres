@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"poignet_souple"
+branch = &"pecheur"
+tier = 1
+display_name = "Poignet souple"
+effect_text = "%s de jauge pour le lancer parfait"
+icon = &"rod"
+effect = &"perfect_cast"
+amount = 0.04
+kind = 0
+costs = PackedInt32Array(2, 3, 5)
