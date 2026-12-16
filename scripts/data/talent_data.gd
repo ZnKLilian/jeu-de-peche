@@ -1,7 +1,7 @@
 class_name TalentData
 extends Resource
 ## Talent de l'arbre du village : un bonus permanent léger, payé en perles.
-## L'arbre a trois branches (Pêcheur, Fortune, Marchand) de cinq talents chacune, à débloquer dans l'ordre :
+## L'arbre a trois branches (Pêcheur, Fortune, Marchand) de huit talents chacune, à débloquer dans l'ordre :
 ## un talent s'achète dès que le précédent de sa branche a au moins un niveau.
 ##
 ## Effets (`effect`, `amount` par niveau), lus par MetaManager.talent() :
@@ -13,7 +13,12 @@ extends Resource
 ## - combo_max : plafond du combo +amount ;
 ## - discount : prix du marchand −amount ; start_gold : +amount pièces au départ de la run ;
 ## - free_reroll : relances gratuites par visite ; offer_count : objets proposés en plus ;
-## - item_slots : emplacements d'objets en plus.
+## - item_slots : emplacements d'objets en plus ;
+## - wait : attente avant la touche −amount ; perfect : bonus du ferrage Parfait +amount ;
+##   run_miss : une fois par run, le premier échec rend son lancer ;
+## - mutant_value : valeur des poissons mutés +amount ; boss_pearls : perles en plus par boss vaincu ;
+##   pearl_gain : perles de fin de run +amount ;
+## - cast_discount : prix des lancers en plus −amount ; sell_bonus : part du prix rendue à la vente +amount.
 
 enum Kind { PERCENT_UP, PERCENT_DOWN, FLAT }
 
@@ -27,7 +32,7 @@ const BRANCH_TEXTS := {
 
 @export var id: StringName
 @export var branch: StringName = &"pecheur"
-## Place dans la branche (1 à 5).
+## Place dans la branche (1 à 8).
 @export var tier: int = 1
 @export var display_name: String
 ## Phrase d'effet, avec %s pour le montant total (ex. « %s de valeur des prises »).

@@ -162,6 +162,8 @@ func _build_pearls(summary: Dictionary) -> void:
 		parts.append("boss %d" % int(reward["bosses"]))
 	if int(reward.get("victory", 0)) > 0:
 		parts.append("victoire %d" % int(reward["victory"]))
+	if int(reward.get("bonus", 0)) > 0:
+		parts.append("Pluie de perles %d" % int(reward["bonus"]))
 	if total - end_total > 0:
 		parts.append("défis et Aquapédia %d" % (total - end_total))
 	var detail: String = "  ·  ".join(parts) if not parts.is_empty() else "Aucune cette fois : gagne une manche pour en rapporter."

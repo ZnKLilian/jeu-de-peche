@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"pluie_perles"
+branch = &"fortune"
+tier = 7
+display_name = "Pluie de perles"
+effect_text = "%s de perles de fin de run"
+icon = &"pearl"
+effect = &"pearl_gain"
+amount = 0.2
+kind = 0
+costs = PackedInt32Array(12, 16)

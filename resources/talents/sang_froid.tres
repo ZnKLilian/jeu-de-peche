@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"sang_froid"
+branch = &"pecheur"
+tier = 7
+display_name = "Sang-froid"
+effect_text = "Une fois par run, le premier échec rend son lancer"
+icon = &"medal"
+effect = &"run_miss"
+amount = 1.0
+kind = 2
+costs = PackedInt32Array(14)

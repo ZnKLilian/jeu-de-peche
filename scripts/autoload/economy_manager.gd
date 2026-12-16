@@ -89,13 +89,13 @@ func item_value_multiplier(fish: FishData, muts: Array) -> float:
 	if Rarities.rank(fish.rarity) <= Rarities.rank(&"peu_commun"):
 		m *= maxf(RunState.effect(&"common_value"), 1.0)
 	if not muts.is_empty():
-		m *= maxf(RunState.effect(&"mutant_value"), 1.0)
+		m *= maxf(RunState.effect(&"mutant_value"), 1.0) * (1.0 + MetaManager.talent(&"mutant_value"))  # Reflets rares
 	return m
 
 
 ## Bonus d'un ferrage Parfait : ×1,25, ou plus avec le Bouchon fétiche.
 func perfect_bonus() -> float:
-	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus"))
+	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus")) + MetaManager.talent(&"perfect")  # Coup parfait
 
 
 func item(id: StringName) -> ItemData:
@@ -337,7 +337,7 @@ func rod_value_bonus() -> float:
 
 ## Multiplicateur de l'attente (l'attente réelle ne descend jamais sous MIN_WAIT).
 func wait_factor() -> float:
-	return maxf(1.0 - effect(&"appat"), 0.1)
+	return maxf(1.0 - effect(&"appat") - MetaManager.talent(&"wait"), 0.1)  # talent Patience
 
 
 func line_bonus() -> float:

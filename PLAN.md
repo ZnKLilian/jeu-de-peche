@@ -95,7 +95,7 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 1. ✅ **Nettoyage** : suppressions de la section « Supprimé » ; le jeu se lance toujours, on pêche sans fin à l'étang.
 2. ✅ **Run minimale** : `run_state`, manches, lancers, quota, défaite / victoire sur 2 manches à l'étang, récapitulatif. (Écrite, pas encore essayée dans Godot.)
 3. ✅ **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets. (Écrit, pas encore essayé dans Godot ; run provisoire de 4 manches, étal atteint à pied.)
-4. ✅ **Village et méta** : lieux autour de la mare, perles, arbre de talents, Aquapédia conservée, 2 pêcheurs de départ, défis, déblocages par conditions. (Écrit, jamais lancé : ni tests, ni jeu.)
+4. ✅ **Village et méta** : lieux autour de la mare, perles, arbre de talents (3 branches × 8), Aquapédia conservée, 2 pêcheurs de départ, défis, déblocages par conditions. (Écrit, jamais lancé : ni tests, ni jeu.)
 5. **Zones et boss**, une par une (rivière d'abord).
 6. **Contenu et finitions**, puis équilibrage par `run_sim.gd`.
 

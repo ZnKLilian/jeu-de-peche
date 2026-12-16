@@ -790,7 +790,7 @@ func _test_item_effects() -> void:
 
 ## Données de la méta : trois branches de cinq talents (~25 runs pour tout l'arbre), deux pêcheurs, des défis.
 func _test_meta_data() -> void:
-	_check(MM.talents.size() == 15, "15 talents chargés")
+	_check(MM.talents.size() == 24, "24 talents chargés")
 	var total: int = 0
 	for b: StringName in TalentData.BRANCHES:
 		var list: Array[TalentData] = MM.branch(b)
@@ -799,7 +799,7 @@ func _test_meta_data() -> void:
 			tiers.append(t.tier)
 			total += t.spent(t.max_level())
 			_check(t.max_level() >= 1 and t.max_level() <= 3, "%s : 1 à 3 niveaux" % t.id)
-		_check(str(tiers) == "[1, 2, 3, 4, 5]", "branche %s : cinq talents, dans l'ordre" % b)
+		_check(str(tiers) == "[1, 2, 3, 4, 5, 6, 7, 8]", "branche %s : huit talents, dans l'ordre" % b)
 	_check(total == 222, "arbre complet : 222 perles (%d)" % total)
 	_check(MM.fishers.size() == 2 and MM.fishers[0].id == &"habitue", "deux pêcheurs, l'Habitué d'abord")
 	_check(MM.challenges.size() == 13, "13 défis")
@@ -864,6 +864,25 @@ func _test_talents() -> void:
 	_check(GS.talents.is_empty() and GS.pearls == before + spent, "talents rendus")
 	var reward: Dictionary = MM.award_run(3, 2, true)
 	_check(int(reward["total"]) == 3 + 6 + 10, "perles de fin de run : 1 par manche, 3 par boss, 10 pour la victoire")
+	# Talents des rangs 5 à 7 (repris de l'arbre à huit talents par branche).
+	GS.talents[&"nacre"] = 1
+	GS.talents[&"pluie_perles"] = 1
+	reward = MM.award_run(3, 2, true)
+	_check(int(reward["bosses"]) == 8 and int(reward["bonus"]) == 4 and int(reward["total"]) == 25,
+		"Nacre : 4 perles par boss ; Pluie de perles : +20 % (21 → 25)")
+	GS.talents.clear()
+	GS.talents[&"patience"] = 2
+	GS.talents[&"coup_parfait"] = 1
+	_check(_near(EM.wait_factor(), 0.9) and _near(EM.perfect_bonus(), EM.PERFECT_BONUS + 0.05), "Patience et Coup parfait")
+	GS.talents.clear()
+	GS.talents[&"sang_froid"] = 1
+	RS.start_run(4321)
+	RS.use_cast()
+	var left: int = RS.casts_left
+	_check(RS.on_catch_failed() and RS.casts_left == left + 1, "Sang-froid : le premier échec rend son lancer")
+	_check(not RS.on_catch_failed(), "Sang-froid : une fois par run")
+	RS.clear()
+	GS.talents.clear()
 	SM.new_game()
 
 

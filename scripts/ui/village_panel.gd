@@ -1,7 +1,7 @@
 class_name VillagePanel
 extends Control
 ## Panneaux des lieux du village (entre deux runs), un seul panneau à plusieurs pages :
-## - &"talents" : l'arbre des talents, trois branches de cinq, payés en perles ;
+## - &"talents" : l'arbre des talents, trois branches de huit, payés en perles ;
 ## - &"cabane" : choix du pêcheur de départ ;
 ## - &"defis" : le tableau des défis, leur avancement et leurs récompenses ;
 ## - &"atelier" : le catalogue de ce qui se débloque (objets, pêcheurs) et comment ;

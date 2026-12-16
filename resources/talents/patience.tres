@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"patience"
+branch = &"pecheur"
+tier = 5
+display_name = "Patience"
+effect_text = "%s d'attente avant la touche"
+icon = &"bait"
+effect = &"wait"
+amount = 0.05
+kind = 1
+costs = PackedInt32Array(5, 8, 11)

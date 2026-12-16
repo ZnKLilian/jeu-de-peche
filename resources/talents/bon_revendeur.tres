@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"bon_revendeur"
+branch = &"marchand"
+tier = 6
+display_name = "Bon revendeur"
+effect_text = "%s du prix payé rendu à la vente d'un objet"
+icon = &"bag"
+effect = &"sell_bonus"
+amount = 0.15
+kind = 0
+costs = PackedInt32Array(6, 9)

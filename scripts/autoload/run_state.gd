@@ -69,6 +69,8 @@ var casts_bought: int = 0
 var bonus_casts: int = 0
 ## Gant de cuir : vrai une fois le lancer rendu dans la manche.
 var miss_refunded: bool = false
+## Talent Sang-froid : vrai une fois le lancer rendu dans la run.
+var run_miss_used: bool = false
 ## Casses, fuites et ferrages ratés de la manche en cours (une manche boss sans échec compte pour un défi).
 var round_misses: int = 0
 
@@ -104,6 +106,7 @@ func clear() -> void:
 	casts_bought = 0
 	bonus_casts = 0
 	miss_refunded = false
+	run_miss_used = false
 	round_misses = 0
 	_saved = {}
 
@@ -367,16 +370,23 @@ func has_item(id: StringName) -> bool:
 	return id in items
 
 
-## Casse, fuite ou ferrage raté : compté pour la manche ; le Gant de cuir rend le lancer, une fois par manche.
-## Vrai s'il l'a rendu.
+## Casse, fuite ou ferrage raté : compté pour la manche ; le Gant de cuir rend le lancer, une fois par manche,
+## sinon le talent Sang-froid, une fois par run. Vrai si le lancer a été rendu.
 func on_catch_failed() -> bool:
-	if active and round_open:
-		round_misses += 1
-	if not active or not round_open or miss_refunded or effect(&"miss_refund") <= 0.0:
+	if not active or not round_open:
 		return false
-	miss_refunded = true
-	_refund_cast(&"miss_refund")
-	return true
+	round_misses += 1
+	if not miss_refunded and effect(&"miss_refund") > 0.0:
+		miss_refunded = true
+		_refund_cast(&"miss_refund")
+		return true
+	if not run_miss_used and MetaManager.talent(&"run_miss") > 0.0:
+		run_miss_used = true
+		casts_left += 1
+		EventBus.casts_changed.emit(casts_left)
+		EventBus.item_triggered.emit(&"sang_froid", "Sang-froid : +1 lancer")
+		return true
+	return false
 
 
 ## Hameçon double : vrai si cette prise compte deux fois.
@@ -412,7 +422,7 @@ func item_price(id: StringName) -> BigNumber:
 
 ## Ce que rend la vente d'un objet : la moitié du prix payé.
 func sell_value(id: StringName) -> BigNumber:
-	return BigNumber.of(floorf(float(item_paid.get(id, 0.0)) * 0.5))
+	return BigNumber.of(floorf(float(item_paid.get(id, 0.0)) * (0.5 + MetaManager.talent(&"sell_bonus"))))
 
 
 ## Prix de la prochaine relance : les premières de la visite sont offertes avec le talent Relance offerte.
@@ -424,7 +434,8 @@ func reroll_cost() -> BigNumber:
 
 
 func cast_price() -> BigNumber:
-	return EconomyManager.discounted(BigNumber.of(roundf(CAST_PRICE * pow(CAST_GROWTH, casts_bought))))
+	var off: float = 1.0 - MetaManager.talent(&"cast_discount")  # talent Prix d'ami
+	return EconomyManager.discounted(BigNumber.of(maxf(1.0, roundf(CAST_PRICE * pow(CAST_GROWTH, casts_bought) * off))))
 
 
 func can_buy_item(id: StringName) -> bool:
@@ -561,6 +572,7 @@ func _snapshot() -> void:
 		"items": paid,
 		"order": items.map(func(id: StringName) -> String: return String(id)),
 		"casts_bought": casts_bought, "bonus_casts": bonus_casts, "miss_refunded": miss_refunded,
+		"run_miss_used": run_miss_used,
 		"stats": {
 			"catches": int(stats.get("catches", 0)), "perfects": int(stats.get("perfects", 0)),
 			"earned": (stats.get("earned", BigNumber.new()) as BigNumber).to_save(),
@@ -607,6 +619,7 @@ func from_save(d: Variant) -> void:
 	casts_bought = maxi(int(data.get("casts_bought", 0)), 0)
 	bonus_casts = maxi(int(data.get("bonus_casts", 0)), 0)
 	miss_refunded = bool(data.get("miss_refunded", false))
+	run_miss_used = bool(data.get("run_miss_used", false))
 	var s: Variant = data.get("stats", {})
 	if s is Dictionary:
 		stats["catches"] = maxi(int(s.get("catches", 0)), 0)

@@ -6,7 +6,7 @@
 script = ExtResource("1_s")
 id = &"endurance"
 branch = &"pecheur"
-tier = 5
+tier = 8
 display_name = "Endurance"
 effect_text = "%s lancer à chaque manche"
 icon = &"clock"

@@ -79,14 +79,17 @@ func add_pearls(n: int) -> void:
 	EventBus.pearls_changed.emit(GameState.pearls)
 
 
-## Perles de fin de run : { rounds, bosses, victory, total }. Elles sont versées aussitôt.
+## Perles de fin de run : { rounds, bosses, victory, bonus, total }. Elles sont versées aussitôt.
+## Talents : Nacre (+1 par boss et par niveau), Pluie de perles (+20 % du tout par niveau, dans `bonus`).
 func award_run(rounds_won: int, bosses_won: int, victory: bool) -> Dictionary:
 	var reward: Dictionary = {
 		"rounds": rounds_won * PEARLS_PER_ROUND,
-		"bosses": bosses_won * PEARLS_PER_BOSS,
+		"bosses": bosses_won * (PEARLS_PER_BOSS + int(talent(&"boss_pearls"))),
 		"victory": PEARLS_VICTORY if victory else 0,
 	}
-	reward["total"] = int(reward["rounds"]) + int(reward["bosses"]) + int(reward["victory"])
+	var base: int = int(reward["rounds"]) + int(reward["bosses"]) + int(reward["victory"])
+	reward["bonus"] = roundi(base * talent(&"pearl_gain"))
+	reward["total"] = base + int(reward["bonus"])
 	add_pearls(reward["total"])
 	return reward
 

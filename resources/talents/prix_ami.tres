@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"prix_ami"
+branch = &"marchand"
+tier = 5
+display_name = "Prix d'ami"
+effect_text = "%s sur le prix des lancers en plus"
+icon = &"rod"
+effect = &"cast_discount"
+amount = 0.15
+kind = 1
+costs = PackedInt32Array(6, 9)

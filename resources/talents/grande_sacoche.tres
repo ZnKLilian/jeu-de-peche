@@ -6,7 +6,7 @@
 script = ExtResource("1_s")
 id = &"grande_sacoche"
 branch = &"marchand"
-tier = 5
+tier = 8
 display_name = "Grande sacoche"
 effect_text = "Un emplacement d'objet en plus (6 au lieu de 5)"
 icon = &"bag"

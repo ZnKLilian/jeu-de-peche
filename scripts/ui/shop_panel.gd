@@ -224,7 +224,7 @@ func _build_owned(col: VBoxContainer) -> void:
 		text.add_child(desc)
 		var back: BigNumber = RunState.sell_value(id)
 		var sell := _buy_button("Vendre · +%s" % back.format(), true, 150.0, &"Light")
-		sell.tooltip_text = "Rend la moitié du prix payé"
+		sell.tooltip_text = "Rend %d %% du prix payé" % roundi((0.5 + MetaManager.talent(&"sell_bonus")) * 100.0)
 		sell.pressed.connect(func() -> void: _act(RunState.sell_item(id), "clic"))
 		row.add_child(sell)
 
