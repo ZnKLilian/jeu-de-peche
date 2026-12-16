@@ -97,7 +97,14 @@ void fragment() {
 
 	// Épaisseur d'eau verticale entre la surface et ce qui est derrière.
 	float depth_raw = texture(depth_texture, SCREEN_UV).r;
-	vec4 view_scene = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
+	// En mode Compatibilité (OpenGL), la profondeur va de 0 à 1 et doit être ramenée à -1..1 ;
+	// sans cela l'épaisseur tombe à zéro et toute la surface passe en écume.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(SCREEN_UV, depth_raw) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth_raw);
+#endif
+	vec4 view_scene = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	view_scene.xyz /= view_scene.w;
 	vec3 world_scene = (INV_VIEW_MATRIX * vec4(view_scene.xyz, 1.0)).xyz;
 	vec3 world_surface = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

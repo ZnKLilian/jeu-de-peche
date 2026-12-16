@@ -258,3 +258,4 @@ Village et méta, choix par défaut (à contester si besoin) :
 - Pêcheurs : l'Habitué (sans bonus) et la Patiente (+2 lancers, quotas +15 %, après 2 victoires) ; même modèle 3D pour l'instant.
 - Fin de run : « Retour au village » (fondu jusqu'au grand ponton) ; abandon depuis la pause en deux pressions (confirmation), la run compte comme perdue.
 - Sauvegarde : reste en version 4, les champs de la méta s'ajoutent (absents = méta à zéro) ; « Nouvelle partie » efface aussi la méta.
+- **Eau en OpenGL** : en mode Compatibilité, la profondeur lue par le shader de l'eau va de 0 à 1 ; elle est ramenée à -1..1 (`CURRENT_RENDERER == RENDERER_COMPATIBILITY`), sinon l'épaisseur d'eau tombait à zéro et toute la surface passait en écume grise. Même rendu qu'en Vulkan, sans chemin de repli à part.

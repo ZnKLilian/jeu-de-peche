@@ -238,7 +238,7 @@ Pour essayer le jeu sur une machine faible (puce graphique intégrée, vieux por
 
 5. **Options → Essais → Compteur d'images** : en bas à gauche, images par seconde, qualité utilisée et pilote de rendu (vulkan, d3d12 ou opengl3). À noter pour comparer d'une machine à l'autre.
 
-Vérifié en captures (Godot 4.7.2, scénario `--auto`) : Basse, Moyenne et Haute s'affichent sans défaut au bout du ponton. Éteindre la SSAO en cours de partie noircissait les objets au matériau standard (pêcheur, barque, comptoir) : elle reste donc toujours allumée, au plus bas hors Haute. Pas encore essayé : le rendu OpenGL (l'eau lit la profondeur de l'image) et une vraie machine faible.
+Vérifié en captures (Godot 4.7.2, scénario `--auto`) : Basse, Moyenne et Haute s'affichent sans défaut au bout du ponton. Éteindre la SSAO en cours de partie noircissait les objets au matériau standard (pêcheur, barque, comptoir) : elle reste donc toujours allumée, au plus bas hors Haute. Rendu OpenGL vérifié en captures (Godot 4.8, sans carte graphique) : l'eau s'affichait gris clair uni, car la profondeur y va de 0 à 1 au lieu de -1 à 1 ; le shader la convertit maintenant, et l'eau a ses trois teintes, ses reflets et son écume. Pas encore essayé : une vraie machine faible.
 
 ### Commandes
 
@@ -317,7 +317,7 @@ Actions possibles pour `--auto` : entrer, partir (départ d'une run au grand pon
 - Musique calme par zone.
 
 **Technique**
-- Fluidité du rendu (herbe, eau) mesurée seulement sur une RTX 2080 Ti : à vérifier sur un GPU intégré, en qualité Basse et en OpenGL (voir « Sur un petit ordinateur »).
+- Fluidité du rendu (herbe, eau) mesurée seulement sur une RTX 2080 Ti : à vérifier sur un GPU intégré et en qualité Basse (OpenGL vu seulement en captures, sans carte graphique) (voir « Sur un petit ordinateur »).
 - Découper `fisher.gd` (locomotion, gestes, inspection) ; les pièces du corps sont déjà dans `fisher_body.gd`.
 - Transformer les scénarios `--auto` en tests de non-régression.
 - Exposer les réglages avec `@export` ; niveaux de détail et options graphiques.
