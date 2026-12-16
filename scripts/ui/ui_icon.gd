@@ -299,6 +299,40 @@ func _draw() -> void:
 			_circle(Vector2(12, 12), 9.5, c)
 			_line(Vector2(12, 12), Vector2(12, 6.5), 2.0, light)
 			_line(Vector2(12, 12), Vector2(15.5, 14), 2.0, light)
+		&"pearl":  # perle nacrée et son reflet
+			_circle(Vector2(12, 13), 8.6, dark)
+			_circle(Vector2(12, 12.2), 8.4, c)
+			_circle(Vector2(9.4, 9.2), 2.6, Color(1, 1, 1, 0.75))
+			_ring(Vector2(12, 12.2), 6.0, 1.2, Color(light, 0.6), 0.3, 1.6)
+		&"tree":  # arbre des talents : tronc et trois touffes
+			_rect(Vector2(10.5, 13), Vector2(13.5, 21.5), dark, 1.0)
+			_line(Vector2(12, 15), Vector2(7, 11), 1.8, dark)
+			_line(Vector2(12, 14), Vector2(17, 10), 1.8, dark)
+			_circle(Vector2(6.5, 10), 4.2, c)
+			_circle(Vector2(17.5, 9.5), 4.2, c)
+			_circle(Vector2(12, 6.5), 5.0, c)
+			_circle(Vector2(12, 6.5), 1.6, light)
+		&"board":  # tableau des défis : panneau sur deux pieds, fiches épinglées
+			_line(Vector2(5, 6), Vector2(5, 22), 2.0, dark)
+			_line(Vector2(19, 6), Vector2(19, 22), 2.0, dark)
+			_rect(Vector2(3, 4), Vector2(21, 16), c, 2.0)
+			_rect(Vector2(5.5, 6.5), Vector2(11, 11.5), light, 0.8)
+			_rect(Vector2(13, 7.5), Vector2(18.5, 13.5), light, 0.8)
+			_circle(Vector2(8.2, 6.8), 1.1, dark)
+			_circle(Vector2(15.8, 7.8), 1.1, dark)
+		&"hammer":
+			_line(Vector2(6, 20), Vector2(15, 9), 2.6, dark)
+			_poly([Vector2(10.5, 6), Vector2(16, 2.5), Vector2(21.5, 9), Vector2(16, 12.5)], c)
+			_poly([Vector2(16, 2.5), Vector2(18, 1.5), Vector2(22.5, 7), Vector2(21.5, 9)], light)
+		&"bell":
+			_poly([Vector2(5, 17), Vector2(7, 9), Vector2(10, 5.5), Vector2(14, 5.5), Vector2(17, 9), Vector2(19, 17)], c)
+			_rect(Vector2(3.5, 16.2), Vector2(20.5, 18.6), dark, 1.2)
+			_circle(Vector2(12, 20.2), 1.9, dark)
+			_ring(Vector2(12, 4.6), 1.6, 1.4, dark)
+			_line(Vector2(8.6, 9), Vector2(7.6, 14), 1.2, Color(light, 0.7))
+		&"flag":  # départ de la run
+			_line(Vector2(5.5, 3), Vector2(5.5, 22), 2.0, dark)
+			_poly([Vector2(6, 3.5), Vector2(19.5, 6.5), Vector2(6, 12.5)], c)
 		&"r_commun":
 			_circle(Vector2(12, 12), 7.5, c)
 		&"r_peu_commun":

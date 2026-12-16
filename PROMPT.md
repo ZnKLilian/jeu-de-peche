@@ -241,3 +241,19 @@ Ajouts après la run minimale :
 - **Objets noirs et tachetés hors qualité haute** : la cause était l'extinction de la SSAO en cours de partie (constaté en captures, un réglage à la fois). La SSAO reste toujours allumée, au plus bas en basse et moyenne. La moyenne garde aussi les ombres en deux plans (pas d'ombre orthogonale), avec un filtre moins doux.
 - **Marchand (étape 3)**, choix validés : run provisoire de **4 manches** à l'étang (le marchand passe 3 fois) ; on va **à pied** jusqu'à l'étal entre deux manches (E), et la manche suivante se lance depuis l'étal ; les améliorations ne s'achètent **plus qu'au marchand** (plus de Tab).
 - **Marchand**, choix par défaut : 10 premiers objets (Trèfle, Ver doré, Plume de héron, Bouchon fétiche, Bas de laine, Écaille dorée, Plomb lesté, Montre à gousset, Gant de cuir, Hameçon double) ; prix des objets ×1,6 par manche comme les quotas ; un objet acheté sort de l'offre, pas de doublons ; offre tirée de la graine (la même après une reprise) ; la sauvegarde chez le marchand revient à l'arrivée (achats annulés si on quitte avant de lancer la manche). Améliorations rééquilibrées pour une run : prix base × 1,5^niveau, effets plus forts par niveau, plus de paliers ×2 ; matériel visible tous les 2 niveaux.
+
+Village et méta (étape 4), choix validés :
+- **Lieux du village fermés pendant la run** : on les visite entre deux runs ; l'Aquapédia (touche C, et le musée) reste ouverte partout.
+- **Arbre de talents en trois branches en ligne** (Pêcheur, Fortune, Marchand), cinq talents chacune, 1 à 3 niveaux, à prendre dans l'ordre ; **arbre complet en environ 25 runs** (222 perles).
+- **Déblocages progressifs** : objets (et pêcheurs) se débloquent au fil des victoires, des défis et des poissons pêchés. Système générique : une condition texte dans chaque `.tres` (`unlock`), lue par `Conditions`, pour pouvoir en ajouter beaucoup plus tard sans code.
+
+Village et méta, choix par défaut (à contester si besoin) :
+- On ne pêche plus hors run : au village, les spots invitent à partir du grand ponton.
+- Village sur la carte de l'étang (zone 1 de la run) : arbre des talents, musée et atelier en retrait du sentier, tableau des défis à l'entrée du ponton, arche et cloche du départ sur les planches ; la cabane existante devient la cabane du pêcheur.
+- Un seul panneau de village à plusieurs pages ; le musée ouvre l'Aquapédia ; l'atelier est un catalogue des déblocages (conditions et avancement), sans dépense.
+- Perles : 1 par manche gagnée, +3 par boss, +10 pour la victoire ; Aquapédia : 1 à la découverte, puis 1, 2, 3 aux rangs Argent, Or, Diamant, 5 par page complète. Le bonus de valeur de l'Aquapédia est retiré (remplacé par les perles).
+- Les anciens objectifs (tutoriel et sans fin) sont retirés ; 13 défis les remplacent, payés aussitôt, une seule fois.
+- 5 objets disponibles au départ ; Montre (1 victoire), Hameçon double (3 victoires), Plume de héron (un brochet), Écaille dorée (une carpe koï), Plomb lesté (défi « 10 prises d'affilée »).
+- Pêcheurs : l'Habitué (sans bonus) et la Patiente (+2 lancers, quotas +15 %, après 2 victoires) ; même modèle 3D pour l'instant.
+- Fin de run : « Retour au village » (fondu jusqu'au grand ponton) ; abandon depuis la pause en deux pressions (confirmation), la run compte comme perdue.
+- Sauvegarde : reste en version 4, les champs de la méta s'ajoutent (absents = méta à zéro) ; « Nouvelle partie » efface aussi la méta.

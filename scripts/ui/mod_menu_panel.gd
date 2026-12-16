@@ -1,7 +1,8 @@
 class_name ModMenuPanel
 extends Control
 ## Mod menu (option « Mod menu » cochée, touche F8 en jeu) : se donner de l'or et du matériel,
-## avancer dans la run, imposer les prises, débloquer l'Aquapédia, changer l'heure et la vitesse du jeu.
+## avancer dans la run, imposer les prises, gérer perles, talents et déblocages, débloquer l'Aquapédia,
+## changer l'heure et la vitesse du jeu.
 ## Ce qui touche aux autoloads se fait ici ; ce qui touche à la scène passe par `request` (main.gd).
 
 signal closed
@@ -191,6 +192,29 @@ func _build_run(col: VBoxContainer) -> void:
 
 
 func _build_world(col: VBoxContainer) -> void:
+	var meta := _section(col, "Village et perles")
+	_value_line(meta, func() -> String:
+		return "%d perles  ·  %d placées dans l'arbre  ·  %d / %d défis" % [GameState.pearls, MetaManager.pearls_spent(),
+			GameState.challenges.size(), MetaManager.challenges.size()])
+	var pr := _row(meta)
+	for n: int in [10, 100]:
+		_small(pr, "+%d perles" % n, func() -> void:
+			MetaManager.debug_add_pearls(n)
+			_save_done("+%d perles" % n))
+	_small(pr, "Vider", func() -> void:
+		MetaManager.debug_add_pearls(-GameState.pearls)
+		_save_done("Plus une perle"))
+	var mr := _row(meta)
+	_small(mr, "Tout débloquer", func() -> void:
+		MetaManager.debug_unlock_all()
+		_save_done("Objets et pêcheurs débloqués"))
+	_small(mr, "Rendre les talents", func() -> void:
+		MetaManager.debug_refund_talents()
+		_save_done("Talents rendus, perles reversées"))
+	_small(_row(meta), "Méta à zéro (talents, déblocages, défis)", func() -> void:
+		MetaManager.debug_reset_meta()
+		_save_done("Méta remise à zéro ; les perles des talents sont rendues"))
+
 	var book := _section(col, "Aquapédia")
 	_value_line(book, func() -> String:
 		var seen: int = 0

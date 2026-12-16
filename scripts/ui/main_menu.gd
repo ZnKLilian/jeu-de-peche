@@ -57,11 +57,11 @@ func _ready() -> void:
 	badge.add_theme_constant_override("separation", 10)
 	_panel.add_child(badge)
 	badge.add_child(UIIcon.make(&"hook", 22, UITheme.coral()))
-	badge.add_child(UITheme.eyebrow("Pêche tranquille  ·  incrémental", UITheme.coral().darkened(0.1), 15))
+	badge.add_child(UITheme.eyebrow("Rogue-lite de pêche", UITheme.coral().darkened(0.1), 15))
 	var title := UITheme.title("Jeu de pêche", 92)
 	title.add_theme_constant_override("line_spacing", -12)
 	_panel.add_child(title)
-	_panel.add_child(UITheme.make_label("Un étang, une canne, et tout le temps du monde.", 24, 0.6, &"bold"))
+	_panel.add_child(UITheme.make_label("Un étang, un village, et des runs à quota.", 24, 0.6, &"bold"))
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0.0, 22.0)
 	_panel.add_child(spacer)
@@ -120,9 +120,9 @@ func _refresh_continue() -> void:
 		var info: Dictionary = SaveManager.peek()
 		if not info.is_empty():
 			var run: String = info.get("run", "")
-			_continue_info.text = "%s  ·  %d prises  ·  %s de jeu" % [
-				"Manche %s en cours" % run if run != "" else "Nouvelle run", int(info.get("catches", 0)),
-				play_time_text(float(info.get("play_time", 0.0)))]
+			_continue_info.text = "%s  ·  %d perles  ·  %d prises  ·  %s de jeu" % [
+				"Manche %s en cours" % run if run != "" else "Au village", int(info.get("pearls", 0)),
+				int(info.get("catches", 0)), play_time_text(float(info.get("play_time", 0.0)))]
 		_continue_info.visible = _continue_info.text != ""
 
 
@@ -228,7 +228,7 @@ func _build_confirm() -> void:
 	head.add_child(titles)
 	titles.add_child(UITheme.eyebrow("Nouvelle partie", UITheme.coral().darkened(0.1)))
 	titles.add_child(UITheme.title("Repartir de zéro ?", 34))
-	var info := UITheme.make_label("Ta partie en cours sera remplacée : run en cours, Aquapédia et records repartent de zéro.", 20, 0.7)
+	var info := UITheme.make_label("Ta partie en cours sera remplacée : run en cours, perles, talents, déblocages, défis, Aquapédia et records repartent de zéro.", 20, 0.7)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(560.0, 0.0)
 	box.add_child(info)

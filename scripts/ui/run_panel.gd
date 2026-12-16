@@ -2,18 +2,19 @@ class_name RunPanel
 extends Control
 ## Panneaux de la run, par-dessus le jeu :
 ## - bilan d'une manche gagnée (bonus des lancers, intérêts, quota prélevé), qui renvoie vers le marchand de l'étal ;
-## - récapitulatif de fin de run, gagnée ou perdue (prises, or pêché, meilleure prise, durée).
+## - récapitulatif de fin de run, gagnée ou perdue (prises, or pêché, meilleure prise, durée), avec les perles
+##   gagnées, les défis réussis et ce qui s'est débloqué ; il renvoie au village.
 
 ## « Aller au marchand » : le bilan se ferme, le joueur marche jusqu'à l'étal.
 signal continue_requested
-## « Nouvelle run » après le récapitulatif.
-signal new_run_requested
+## « Retour au village » après le récapitulatif.
+signal village_requested
 ## « Menu principal » après le récapitulatif.
 signal menu_requested
 
 var _panel: PanelContainer
 var _box: VBoxContainer
-## Action du bouton principal (Entrée) : &"next" ou &"new_run".
+## Action du bouton principal (Entrée) : &"next" ou &"village".
 var _primary: StringName = &""
 
 
@@ -91,7 +92,7 @@ func show_round(report: Dictionary) -> void:
 ## Récapitulatif de fin de run. `report` : bilan de la dernière manche (vide après un abandon).
 func show_end(summary: Dictionary, report: Dictionary) -> void:
 	_clear()
-	_primary = &"new_run"
+	_primary = &"village"
 	var won: bool = summary["result"] == &"victoire"
 	_box.add_child(UITheme.eyebrow("Run n° %d  ·  graine %d" % [int(GameState.stat("runs")), int(summary["seed"])]))
 	var title: Label = UITheme.title("Run gagnée !" if won else "Run perdue", 44)
@@ -121,18 +122,69 @@ func show_end(summary: Dictionary, report: Dictionary) -> void:
 	else:
 		grid.add_child(_stat(&"trophy", "Meilleure prise", "%s  ·  %s" % [best["name"], (best["value"] as BigNumber).format()],
 			Rarities.color(best["rarity"]).darkened(0.2)))
+	_build_pearls(summary)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	_box.add_child(buttons)
-	var menu := UITheme.icon_button(&"home", "Menu principal", 240.0, &"Secondary", 22, 20)
+	var menu := UITheme.icon_button(&"exit", "Menu principal", 240.0, &"Secondary", 22, 20)
 	menu.pressed.connect(_on_menu)
 	buttons.add_child(menu)
-	var again := UITheme.icon_button(&"play", "Nouvelle run", 260.0, &"Primary", 22, 22)
-	again.pressed.connect(_on_new_run)
-	buttons.add_child(again)
-	_box.add_child(_enter_hint("nouvelle run"))
+	var home := UITheme.icon_button(&"home", "Retour au village", 300.0, &"Primary", 22, 22)
+	home.pressed.connect(_on_village)
+	buttons.add_child(home)
+	_box.add_child(_enter_hint("retour au village"))
 	_open()
+
+
+## Perles de la run (fin de run, puis défis et Aquapédia en chemin), défis réussis et déblocages.
+func _build_pearls(summary: Dictionary) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.card_box(14.0))
+	_box.add_child(card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	card.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	col.add_child(head)
+	var t := UITheme.make_label("Perles gagnées", 20, 1.0, &"bold")
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var total: int = int(summary.get("pearls_total", 0))
+	head.add_child(VillagePanel.pearl_counter(total, 26, "+"))
+	var reward: Dictionary = summary.get("pearls", {})
+	var end_total: int = int(reward.get("total", 0))
+	var parts: Array[String] = []
+	if int(reward.get("rounds", 0)) > 0:
+		parts.append("manches %d" % int(reward["rounds"]))
+	if int(reward.get("bosses", 0)) > 0:
+		parts.append("boss %d" % int(reward["bosses"]))
+	if int(reward.get("victory", 0)) > 0:
+		parts.append("victoire %d" % int(reward["victory"]))
+	if total - end_total > 0:
+		parts.append("défis et Aquapédia %d" % (total - end_total))
+	var detail: String = "  ·  ".join(parts) if not parts.is_empty() else "Aucune cette fois : gagne une manche pour en rapporter."
+	col.add_child(UITheme.make_label(detail, 15, 0.6, &"bold"))
+	var done: Array = summary.get("challenges", [])
+	if not done.is_empty():
+		col.add_child(_tag_line(&"check", "Défis réussis : " + ", ".join(done), UITheme.leaf().darkened(0.25)))
+	var unlocks: Array = summary.get("unlocks", [])
+	if not unlocks.is_empty():
+		col.add_child(_tag_line(&"sparkle", "Débloqué : " + ", ".join(unlocks), UITheme.teal().darkened(0.2)))
+	col.add_child(UITheme.make_label("Au village : %d perles  ·  l'arbre des talents t'attend." % GameState.pearls, 14, 0.5))
+
+
+func _tag_line(icon: StringName, text: String, col: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(UIIcon.make(icon, 18, col))
+	var l := UITheme.make_label(text, 15, 1.0, &"bold")
+	l.add_theme_color_override("font_color", col)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	return row
 
 
 func close_panel() -> void:
@@ -147,8 +199,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _primary == &"next":
 			_on_next()
-		elif _primary == &"new_run":
-			_on_new_run()
+		elif _primary == &"village":
+			_on_village()
 
 
 func _on_next() -> void:
@@ -157,10 +209,10 @@ func _on_next() -> void:
 	continue_requested.emit()
 
 
-func _on_new_run() -> void:
+func _on_village() -> void:
 	close_panel()
 	AudioManager.play(&"clic", -4.0, 0.05, 1.1)
-	new_run_requested.emit()
+	village_requested.emit()
 
 
 func _on_menu() -> void:

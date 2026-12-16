@@ -134,18 +134,18 @@ func _rebuild() -> void:
 			found += 1
 		_grid.add_child(_card(f))
 	_title.text = EconomyManager.ZONE_NAMES.get(_zone, String(_zone)) + ("  ·  " + _spot_name if _spot_name != "" else "")
-	var bonus: float = (EconomyManager.collection_bonus() - 1.0) * 100.0
 	var luck: float = EconomyManager.luck(false) * 100.0
 	_chips.add_child(_chip(&"fish", "Découvertes", "%d / %d" % [found, list.size()], UITheme.teal()))
-	_chips.add_child(_chip(&"coin", "Bonus de valeur", "+%s %%" % FishingHUD.fr(bonus, 1), UITheme.gold_ink()))
+	_chips.add_child(_chip(&"pearl", "Perles", str(GameState.pearls), UITheme.pearl_ink()))
 	_chips.add_child(_chip(&"clover", "Chance", "+%s %%" % FishingHUD.fr(luck, 0), UITheme.leaf().darkened(0.15)))
 	var muts: PackedStringArray = []
 	for m: StringName in Mutations.ORDER:
 		if Mutations.condition(m) == "":
 			muts.append("%s %s %% (×%s)" % [Mutations.display_name(m), FishingHUD.fr(Mutations.chance(m) * 100.0, 2),
 				FishingHUD.fr(Mutations.multiplier_of(m), 0)])
-	_footer.text = ("Rangs Bronze, Argent, Or, Diamant : +0,5 %% de valeur chacun ; page complète : +5 %%. " +
-		"Probabilités %s.\nMutations : %s.") % [
+	_footer.text = ("Perles : %d à la découverte d'une espèce, puis %d, %d et %d aux rangs Argent, Or et Diamant ; %d par page complète. " +
+		"Probabilités %s.\nMutations : %s.") % [MetaManager.PEARLS_BY_RANK[1], MetaManager.PEARLS_BY_RANK[2],
+		MetaManager.PEARLS_BY_RANK[3], MetaManager.PEARLS_BY_RANK[4], MetaManager.PEARLS_PAGE,
 		"de ce spot" if _spot_name != "" else "moyennes de la zone", ",  ".join(muts)]
 
 

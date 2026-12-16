@@ -11,4 +11,5 @@ icon = &"clock"
 price = 13.0
 effect = &"extra_casts"
 amount = 2.0
+unlock = "victoires:1"
 sort_order = 8

@@ -11,6 +11,13 @@ const MAP_SPAN: float = 380.0          ## côté des cartes de hauteur et de tei
 const GROUND_SHADER: Shader = preload("res://shaders/ground.gdshader")
 const CABIN_ANGLE: float = PI + 0.2    ## direction de la cabane par rapport au ponton
 const CELL: float = 8.0                ## taille des cases du hachage spatial du décor
+## Lieux du village en retrait du sentier : identifiant → [angle depuis le ponton, recul (m), rayon aplani (m)].
+## Tous sont du côté opposé à la caméra de pêche (rive nord et ouest) : ils ne masquent jamais l'eau.
+const VILLAGE_SITES := {
+	&"talents": [0.68, 14.0, 5.5],
+	&"musee": [1.28, 12.5, 5.0],
+	&"atelier": [2.78, 11.0, 4.6],
+}
 
 @export var seed_value: int = 7
 @export var pond_center: Vector2 = Vector2(0.0, -2.0)
@@ -57,6 +64,11 @@ var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
 var leafy_trees: Array[Vector3] = []   ## pieds des feuillus, bouleaux et saules
 ## Cabane de la rive d'en face (repère local : -Z vers l'étang).
 var cabin_xform: Transform3D
+## Lieux du village (arbre des talents, musée, atelier, tableau des défis, départ au grand ponton) :
+## identifiant → repère local, -Z tourné vers ceux qui arrivent.
+var village_sites: Dictionary = {}
+## Arbre des talents, musée, atelier, tableau des défis et arche du grand ponton.
+var village: VillagePlaces
 var _flats: Array[Vector4] = []        # terrains aplanis : x, z, rayon, hauteur
 var _bare: Array[Vector3] = []         # sol nu, sans herbe ni fleurs : x, z, rayon
 var _path_image: Image                 # distance au sentier en mètres (plafonnée à 3)
@@ -84,6 +96,10 @@ func _ready() -> void:
 	decor.name = "Lieux"
 	add_child(decor)
 	decor.build(self)
+	village = VillagePlaces.new()
+	village.name = "Village"
+	add_child(village)
+	village.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
@@ -115,6 +131,7 @@ func set_daylight(sky: Color, night: float) -> void:
 	_cloud_mat.emission = sky
 	decor.set_night(night)
 	stand.set_night(night)
+	village.set_night(night)
 	life.set_night(night)
 
 
@@ -277,6 +294,39 @@ func _compute_spots() -> void:
 		for iz in range(-5, 4):
 			var w3: Vector3 = cabin_xform * Vector3(ix * 0.95, 0.0, iz * 0.8)
 			_insert(_obstacles, Vector2(w3.x, w3.z), 0.65)
+	_compute_village()
+
+
+## Emplacements du village : terrain aplani, décor aléatoire tenu à l'écart, herbe dégagée.
+func _compute_village() -> void:
+	var dir: Vector2 = dock_direction.normalized()
+	for id: StringName in VILLAGE_SITES:
+		var site: Array = VILLAGE_SITES[id]
+		var d: Vector2 = dir.rotated(site[0])
+		var p: Vector2 = walk_point(site[0]) + d * float(site[1])
+		var level: float = clampf(ground_height(p), 0.4, 3.0)
+		_flats.append(Vector4(p.x, p.y, site[2], level))
+		village_sites[id] = Transform3D(Basis.looking_at(Vector3(-d.x, 0.0, -d.y), Vector3.UP), Vector3(p.x, level, p.y))
+		_insert(_placed, p, float(site[2]) + 2.5)
+		_bare.append(Vector3(p.x, p.y, float(site[2]) * 0.75))
+	# Tableau des défis : à l'entrée du ponton, du côté opposé au comptoir, tourné vers le chemin.
+	var side := Vector2(-dir.y, dir.x)
+	var bp: Vector2 = _dock_root + dir * 3.4 + side * 3.8
+	for k in 20:
+		if ground_height(bp) > 0.35:
+			break
+		bp += dir * 0.4
+	var face: Vector2 = (_dock_root + dir * 3.0 - bp).normalized()
+	var blevel: float = maxf(ground_height(bp), 0.35)
+	_flats.append(Vector4(bp.x, bp.y, 1.4, blevel))
+	village_sites[&"defis"] = Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y), Vector3.UP), Vector3(bp.x, blevel, bp.y))
+	_insert(_placed, bp, 2.4)
+	_bare.append(Vector3(bp.x, bp.y, 1.6))
+	# Arche du grand ponton : à l'entrée des planches, -Z tourné vers l'eau (le long du ponton).
+	village_sites[&"depart"] = Transform3D(Basis.looking_at(Vector3(-dir.x, 0.0, -dir.y), Vector3.UP),
+		Vector3(_dock_root.x, 0.0, _dock_root.y))
+	for k: float in [-1.0, 1.0]:
+		_insert(_placed, _dock_root + side * k * (DOCK_HALF_WIDTH + 0.4), 1.0)
 
 
 ## Point du sentier dans la direction du ponton tournée de `angle` (0 = ponton). Il fait le tour de l'étang.
@@ -289,13 +339,21 @@ func shore_along(d: Vector2) -> Vector2:
 	return _shore_along(d)
 
 
-## Lieux du voyage rapide : { name, icon, at: où l'on arrive, yaw: regard }.
+## Lieux du voyage rapide : { name, icon, at: où l'on arrive, yaw: regard } (et id pour ceux du village).
+## Au village : les lieux du village ; en run : les spots de pêche et l'étal du marchand.
 func places() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var spots_out: Array[Dictionary] = []
 	for spot: FishingSpot in spots:
-		out.append(_place(spot.display_name, &"rod", spot.approach, spot.seat.origin + spot.facing() * 4.0))
-	out.append(_place(stand.display_name, &"bag", stand.approach, stand.global_position))
-	out.append(_place("Cabane du pêcheur", &"home", cabin_xform * Vector3(-0.9, 0.0, -5.2), cabin_xform.origin))
+		spots_out.append(_place(spot.display_name, &"rod", spot.approach, spot.seat.origin + spot.facing() * 4.0))
+	if RunState.active:
+		out.append_array(spots_out)
+		out.append(_place(stand.display_name, &"bag", stand.approach, stand.global_position))
+		return out
+	for p: Dictionary in village.places:
+		var entry: Dictionary = _place(p["name"], p["icon"], p["approach"], p["look"])
+		entry["id"] = p["id"]
+		out.append(entry)
 	return out
 
 
@@ -365,6 +423,13 @@ func _compute_paths() -> void:
 	_stamp_path(walk_point(CABIN_ANGLE), Vector2(porch.x, porch.z))
 	var front: Vector3 = _stand_xform * Vector3(0.0, 0.0, -1.5)
 	_stamp_path(_dock_root + dir * 3.0, Vector2(front.x, front.z))
+	# Allées du village : du sentier jusqu'au seuil de chaque lieu.
+	for id: StringName in VILLAGE_SITES:
+		var site: Array = VILLAGE_SITES[id]
+		var door: Vector3 = village_sites[id] * Vector3(0.0, 0.0, -float(site[2]) * 0.55)
+		_stamp_path(walk_point(site[0]), Vector2(door.x, door.z))
+	var board: Vector3 = village_sites[&"defis"] * Vector3(0.0, 0.0, -1.2)
+	_stamp_path(_dock_root + dir * 3.0, Vector2(board.x, board.z))
 	_path_texture = ImageTexture.create_from_image(_path_image)
 
 

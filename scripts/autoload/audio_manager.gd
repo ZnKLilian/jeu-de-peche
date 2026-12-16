@@ -63,6 +63,8 @@ func _ready() -> void:
 	_streams[&"caisse"] = _chime([1567.98, 2093.0, 1760.0, 2349.32, 2637.02, 3135.96], 0.045, 0.7, 0.12)
 	_streams[&"achat"] = _chime([659.25, 987.77, 1318.51], 0.05, 0.4, 0.15)
 	_streams[&"objectif"] = _chime([523.25, 659.25, 783.99, 1046.5, 1318.51], 0.06, 1.0, 0.15)
+	# Cloche du grand ponton (départ d'une run) : trois coups graves qui résonnent.
+	_streams[&"cloche"] = _chime([392.0, 392.0, 392.0, 587.33], 0.42, 2.6, 0.2)
 
 
 ## Joue un son ; `pitch_jitter` varie légèrement la hauteur pour éviter la répétition mécanique.

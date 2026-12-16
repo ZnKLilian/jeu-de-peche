@@ -167,7 +167,7 @@ func _build_offers(col: VBoxContainer) -> void:
 		var none := UITheme.make_label("Plus rien à proposer pour cette visite.", 17, 0.55, &"bold")
 		row.add_child(none)
 		return
-	var full: bool = RunState.items.size() >= RunState.MAX_ITEMS
+	var full: bool = RunState.items.size() >= RunState.max_items()
 	for id: StringName in RunState.offers:
 		var it: ItemData = EconomyManager.item(id)
 		var card := _card(row)
@@ -196,11 +196,11 @@ func _build_offers(col: VBoxContainer) -> void:
 
 
 func _build_owned(col: VBoxContainer) -> void:
-	col.add_child(UITheme.eyebrow("Tes objets  (%d / %d)" % [RunState.items.size(), RunState.MAX_ITEMS]))
+	col.add_child(UITheme.eyebrow("Tes objets  (%d / %d)" % [RunState.items.size(), RunState.max_items()]))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
 	col.add_child(list)
-	for i in RunState.MAX_ITEMS:
+	for i in RunState.max_items():
 		var card := _card(list, 10.0)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)

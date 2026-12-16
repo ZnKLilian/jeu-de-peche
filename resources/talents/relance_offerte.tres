@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"relance_offerte"
+branch = &"marchand"
+tier = 3
+display_name = "Relance offerte"
+effect_text = "Première relance de chaque visite offerte"
+icon = &"star"
+effect = &"free_reroll"
+amount = 1.0
+kind = 2
+costs = PackedInt32Array(8)

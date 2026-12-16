@@ -1,11 +1,14 @@
 class_name PauseMenu
 extends Control
 ## Menu de pause (Échap pendant la balade) : reprise, options, menu, et un petit bilan de la partie.
+## Pendant une run : « Abandonner la run », qui demande confirmation (la run est alors perdue).
 
 signal resume_requested
 signal main_menu_requested
 ## Bouton « Mod menu » (visible seulement si l'option est cochée).
 signal mod_menu_requested
+## Abandon de la run confirmé.
+signal abandon_requested
 
 var _panel: PanelContainer
 var _resume: IconButton
@@ -13,6 +16,9 @@ var _stats: HBoxContainer
 var _options_center: CenterContainer
 var _options: OptionsPanel
 var _mod_button: IconButton
+var _abandon: IconButton
+## Le bouton d'abandon attend une seconde pression pour confirmer.
+var _abandon_armed: bool = false
 
 
 func _ready() -> void:
@@ -72,6 +78,9 @@ func _ready() -> void:
 	_mod_button.tooltip_text = "Touche F8 en jeu"
 	_mod_button.pressed.connect(func() -> void: mod_menu_requested.emit())
 	box.add_child(_mod_button)
+	_abandon = UITheme.icon_button(&"flag", "Abandonner la run", 460.0, &"Secondary", 22, 22)
+	_abandon.pressed.connect(_on_abandon)
+	box.add_child(_abandon)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
@@ -103,6 +112,8 @@ func _ready() -> void:
 func open() -> void:
 	visible = true
 	_mod_button.visible = Cheats.enabled()
+	_abandon.visible = RunState.active
+	_disarm()
 	_close_options()
 	_refresh_stats()
 	modulate.a = 0.0
@@ -115,6 +126,26 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	_disarm()
+
+
+## Première pression : le bouton demande confirmation ; seconde pression : la run est abandonnée.
+func _on_abandon() -> void:
+	if not _abandon_armed:
+		_abandon_armed = true
+		_abandon.set_label("Confirmer : la run sera perdue")
+		_abandon.theme_type_variation = &"Primary"
+		AudioManager.play(&"clic", -6.0, 0.05, 0.8)
+		return
+	_disarm()
+	abandon_requested.emit()
+
+
+func _disarm() -> void:
+	_abandon_armed = false
+	if _abandon != null:
+		_abandon.set_label("Abandonner la run")
+		_abandon.theme_type_variation = &"Secondary"
 
 
 ## Échap : ferme d'abord les options, sinon reprend la partie.

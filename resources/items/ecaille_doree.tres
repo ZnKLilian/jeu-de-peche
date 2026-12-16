@@ -11,4 +11,5 @@ icon = &"star"
 price = 12.0
 effect = &"mutant_value"
 amount = 2.0
+unlock = "espece:carpe_koi"
 sort_order = 6

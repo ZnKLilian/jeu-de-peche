@@ -1,9 +1,9 @@
 class_name EconomyHUD
 extends Control
-## Interface de l'économie : or et manche en cours (quota, lancers) en haut à gauche, objectifs dessous,
-## raccourcis en haut à droite,
-## boutique des améliorations en tiroir (Tab), et célébrations (objectifs, paliers, rangs d'Aquapédia).
-## Les objectifs se replient seuls sur le premier ; ils se déplient quand l'un est rempli et avec la boutique.
+## Interface de l'économie : en run, or et manche en cours (quota, lancers) en haut à gauche ; au village,
+## les perles et un rappel du départ au grand ponton. Raccourcis en haut à droite,
+## boutique des améliorations en tiroir (Tab, inutilisé depuis le marchand de manche), et célébrations
+## (paliers, rangs d'Aquapédia, défis réussis, déblocages).
 
 signal shop_toggled(open: bool)
 signal aquapedia_requested
@@ -20,9 +20,6 @@ const TILE_ICONS := {
 	&"canne": &"rod", &"appat": &"bait", &"ligne": &"line", &"moulinet": &"reel",
 	&"hamecon": &"hook", &"chance": &"clover",
 }
-## Durée (s) pendant laquelle les trois objectifs restent dépliés.
-const UNFOLD_TIME: float = 9.0
-const TIER_COLORS := {"secondes": Color("#E07A5F"), "minutes": Color("#3E8A9C"), "heures": Color("#7C8794")}
 
 
 ## Jauge arrondie (option : segmentée).
@@ -64,7 +61,10 @@ class FillBar:
 var _pal: Palette
 var _mode: String = "hidden"
 var _top: PanelContainer
+var _gold_box: HBoxContainer
 var _gold_label: Label
+var _pearl_box: HBoxContainer
+var _pearl_label: Label
 var _gold_shown: float = 0.0
 var _gold_tween: Tween
 var _run_box: HBoxContainer
@@ -77,13 +77,8 @@ var _shop_hint: HBoxContainer
 var _casts_label: Label
 var _casts_icon: UIIcon
 var _end_hint: HBoxContainer
-var _objectives: PanelContainer
-var _objective_rows: Array[Dictionary] = []
-var _more_clip: Control
-var _more: VBoxContainer
-var _more_hint: HBoxContainer
-var _unfold_left: float = UNFOLD_TIME
-var _unfolded: float = 1.0
+## Au village : rappel de ce qu'on y fait et du départ au grand ponton.
+var _village_card: PanelContainer
 var _shortcuts: HBoxContainer
 var _shop_chip: Button
 var _book_chip: Button
@@ -106,14 +101,16 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_top()
-	_build_objectives()
+	_build_village_card()
 	_build_shortcuts()
 	_build_shop()
 	_build_toast()
 	EventBus.gold_changed.connect(func(_g: BigNumber) -> void: _refresh_gold(true))
 	EventBus.upgrade_bought.connect(_on_upgrade_bought)
-	EventBus.objectives_changed.connect(_refresh_objectives)
-	EventBus.objective_completed.connect(_on_objective_completed)
+	EventBus.pearls_changed.connect(func(_p: int) -> void: _refresh_pearls(true))
+	EventBus.challenge_completed.connect(_on_challenge_completed)
+	EventBus.content_unlocked.connect(_on_content_unlocked)
+	EventBus.run_ended.connect(func(_s: Dictionary) -> void: _refresh_run())
 	EventBus.game_loaded.connect(refresh)
 	EventBus.collection_rank_up.connect(_on_rank_up)
 	EventBus.run_started.connect(_refresh_run)
@@ -128,7 +125,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_fold_objectives(delta)
 
 
 # --- API ---------------------------------------------------------------------------
@@ -136,11 +132,8 @@ func _process(delta: float) -> void:
 ## "hidden" (menu), "explore" ou "fishing".
 func set_mode(mode: String) -> void:
 	var on: bool = mode != "hidden"
-	if on and _mode == "hidden":
-		_unfold_left = UNFOLD_TIME  # début de partie : tout est montré un moment
 	_mode = mode
 	_top.visible = on
-	_objectives.visible = on
 	if not on and _shop_open:
 		set_shop_open(false)
 	_refresh_shortcuts()
@@ -151,8 +144,8 @@ func set_mode(mode: String) -> void:
 func refresh() -> void:
 	_gold_shown = GameState.gold.to_float()
 	_refresh_gold(false)
+	_refresh_pearls(false)
 	_refresh_run()
-	_refresh_objectives()
 	_refresh_shop()
 	_refresh_shortcuts()
 
@@ -224,26 +217,6 @@ func celebrate(text: String, color: Color, icon: StringName = &"sparkle") -> voi
 		_next_toast()
 
 
-## Déplie ou replie doucement les objectifs suivants, sans jamais cacher le premier.
-func _fold_objectives(delta: float) -> void:
-	if not _objectives.visible:
-		return
-	_unfold_left = maxf(_unfold_left - delta, 0.0)
-	var target: float = 1.0 if _shop_open or _unfold_left > 0.0 else 0.0
-	if _unfolded != target:
-		_unfolded = move_toward(_unfolded, target, delta * 3.5)
-		_layout_objectives()
-
-
-func _layout_objectives() -> void:
-	var u: float = smoothstep(0.0, 1.0, _unfolded)
-	_more_clip.visible = u > 0.0
-	_more_clip.modulate.a = u
-	_more_clip.custom_minimum_size.y = _more.get_combined_minimum_size().y * u
-	_more_hint.modulate.a = 1.0 - u
-	_objectives.reset_size()
-
-
 # --- Rafraîchissement -------------------------------------------------------------------
 
 func _refresh_gold(animate: bool) -> void:
@@ -269,11 +242,22 @@ func _set_gold_text(v: float) -> void:
 		_shop_gold.text = _gold_label.text
 
 
-## Manche en cours : numéro, quota (or en poche / quota), lancers restants. Cachée hors run.
+func _refresh_pearls(animate: bool) -> void:
+	if _pearl_label == null:
+		return
+	_pearl_label.text = str(GameState.pearls)
+	if animate and _pearl_box.visible:
+		_bump(_pearl_label)
+
+
+## Manche en cours : numéro, quota (or en poche / quota), lancers restants. Au village : les perles à la place.
 func _refresh_run() -> void:
 	if _run_box == null:
 		return
 	_run_box.visible = RunState.active
+	_gold_box.visible = RunState.active
+	_pearl_box.visible = not RunState.active
+	_village_card.visible = _mode != "hidden" and not RunState.active
 	if not RunState.active:
 		_top.reset_size()
 		return
@@ -295,22 +279,6 @@ func _refresh_run() -> void:
 	if RunState.shop_open():
 		_quota_label.text = "%s / %s" % [GameState.gold.format(), quota.format()]
 		_round_label.text = "Avant la manche %s" % RunState.round_label(RunState.current_round)
-
-
-func _refresh_objectives() -> void:
-	var list: Array[Dictionary] = EconomyManager.current_objectives()
-	for i in mini(list.size(), _objective_rows.size()):
-		var o: Dictionary = list[i]
-		var row: Dictionary = _objective_rows[i]
-		(row["text"] as Label).text = o["text"]
-		(row["progress"] as Label).text = Objectives.progress_text(o)
-		var reward: float = o["reward"]
-		(row["reward_box"] as Control).visible = reward > 0.0
-		(row["reward"] as Label).text = BigNumber.of(reward).format()
-		var p: float = clampf(Objectives.measure(o["kind"]) / maxf(float(o["target"]), 1e-9), 0.0, 1.0)
-		var bar: FillBar = row["bar"]
-		bar.value = p
-		bar.queue_redraw()
 
 
 func _refresh_shop() -> void:
@@ -374,11 +342,14 @@ func _on_upgrade_bought(id: StringName, level: int, milestone: bool) -> void:
 		AudioManager.play(&"achat", -2.0)
 
 
-func _on_objective_completed(text: String, reward: BigNumber) -> void:
-	_unfold_left = UNFOLD_TIME
+func _on_challenge_completed(c: ChallengeData) -> void:
 	AudioManager.play(&"objectif", -2.0, 0.0)
-	var suffix: String = "   +%s" % reward.format() if not reward.is_zero() else ""
-	celebrate("Objectif rempli : %s%s" % [text, suffix], UITheme.leaf().darkened(0.2), &"check")
+	celebrate("Défi réussi : %s   +%d perles" % [c.display_name, c.pearls], UITheme.leaf().darkened(0.2), &"check")
+
+
+func _on_content_unlocked(kind: StringName, _id: StringName, display_name: String) -> void:
+	var what: String = "Nouveau pêcheur à la cabane" if kind == &"fisher" else "Nouvel objet chez le marchand"
+	celebrate("%s : %s" % [what, display_name], UITheme.teal().darkened(0.2), &"sparkle")
 
 
 func _on_rank_up(fish: FishData, rank: int) -> void:
@@ -440,10 +411,24 @@ func _build_top() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_top.add_child(row)
-	row.add_child(UIIcon.make(&"coin", 38))
+	_gold_box = HBoxContainer.new()
+	_gold_box.add_theme_constant_override("separation", 12)
+	row.add_child(_gold_box)
+	_gold_box.add_child(UIIcon.make(&"coin", 38))
 	_gold_label = UITheme.make_label("0", 32, 1.0, &"black")
 	_gold_label.custom_minimum_size = Vector2(96.0, 0.0)
-	row.add_child(_gold_label)
+	_gold_box.add_child(_gold_label)
+	# Au village : les perles, seule monnaie qui reste d'une run à l'autre.
+	_pearl_box = HBoxContainer.new()
+	_pearl_box.add_theme_constant_override("separation", 10)
+	_pearl_box.visible = false
+	row.add_child(_pearl_box)
+	_pearl_box.add_child(UIIcon.make(&"pearl", 36, UITheme.pearl()))
+	_pearl_label = UITheme.make_label("0", 32, 1.0, &"black")
+	_pearl_label.add_theme_color_override("font_color", UITheme.pearl_ink())
+	_pearl_label.custom_minimum_size = Vector2(56.0, 0.0)
+	_pearl_box.add_child(_pearl_label)
+	_pearl_box.add_child(UITheme.eyebrow("perles", UITheme.ink(0.5), 12))
 	# Manche en cours : quota à atteindre avec l'or en poche, lancers restants.
 	_run_box = HBoxContainer.new()
 	_run_box.add_theme_constant_override("separation", 12)
@@ -499,85 +484,33 @@ func _build_top() -> void:
 	_shop_hint.add_child(UITheme.make_label("marchand à l'étal (T : voyager)", 13, 0.55))
 
 
-func _build_objectives() -> void:
-	_objectives = PanelContainer.new()
-	_objectives.add_theme_stylebox_override("panel", UITheme.hud_box(16.0, 20))
-	_objectives.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_objectives.position = Vector2(24.0, 102.0)
-	_objectives.custom_minimum_size = Vector2(370.0, 0.0)
-	add_child(_objectives)
+func _build_village_card() -> void:
+	_village_card = PanelContainer.new()
+	_village_card.add_theme_stylebox_override("panel", UITheme.hud_box(16.0, 20))
+	_village_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_village_card.position = Vector2(24.0, 102.0)
+	_village_card.custom_minimum_size = Vector2(370.0, 0.0)
+	_village_card.visible = false
+	add_child(_village_card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	_objectives.add_child(box)
+	box.add_theme_constant_override("separation", 6)
+	_village_card.add_child(box)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
-	head.add_child(UIIcon.make(&"target", 18, UITheme.ink(0.55)))
-	var title: Label = UITheme.eyebrow("Objectifs")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	_more_hint = HBoxContainer.new()
-	_more_hint.add_theme_constant_override("separation", 6)
-	_more_hint.modulate.a = 0.0
-	head.add_child(_more_hint)
-	_more_hint.add_child(UITheme.keycap("Tab", 11))
-	_more_hint.add_child(UITheme.make_label("tout voir", 13, 0.55))
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 0)
-	box.add_child(stack)
-	_more_clip = Control.new()
-	_more_clip.clip_contents = true
-	_more_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_more = VBoxContainer.new()
-	_more.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_more.add_theme_constant_override("separation", 10)
-	_more.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_more_clip.add_child(_more)
-	_more.add_child(Control.new())  # marge au-dessus du premier trait
-	var first: bool = true
-	for tier: String in Objectives.TIERS:
-		if not first:
-			_more.add_child(UITheme.divider())
-		var item := VBoxContainer.new()
-		item.add_theme_constant_override("separation", 5)
-		(stack if first else _more).add_child(item)
-		first = false
-		var top := HBoxContainer.new()
-		top.add_theme_constant_override("separation", 8)
-		item.add_child(top)
-		var tier_col: Color = TIER_COLORS[tier]
-		top.add_child(UITheme.pill(Objectives.TIER_LABELS[tier].to_upper(), Color(tier_col, 0.16), tier_col.darkened(0.2), 11, &"eyebrow"))
-		var spacer := Control.new()
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(spacer)
-		var reward_box := HBoxContainer.new()
-		reward_box.add_theme_constant_override("separation", 4)
-		top.add_child(reward_box)
-		reward_box.add_child(UIIcon.make(&"coin", 16))
-		var reward := UITheme.make_label("", 15, 1.0, &"bold")
-		reward.add_theme_color_override("font_color", UITheme.gold_ink())
-		reward_box.add_child(reward)
-		var text := UITheme.make_label("", 19, 1.0, &"bold")
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.custom_minimum_size = Vector2(338.0, 0.0)
-		item.add_child(text)
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 10)
-		item.add_child(line)
-		var bar := FillBar.new()
-		bar.custom_minimum_size = Vector2(0.0, 7.0)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.color = tier_col
-		bar.back = UITheme.paper3()
-		line.add_child(bar)
-		var progress := UITheme.make_label("", 14, 0.55, &"bold")
-		line.add_child(progress)
-		_objective_rows.append({"text": text, "progress": progress, "reward": reward, "reward_box": reward_box, "bar": bar})
-	stack.add_child(_more_clip)
-	# La hauteur des textes sur deux lignes n'est connue qu'après la mise en page.
-	_more.minimum_size_changed.connect(_layout_objectives)
-	_layout_objectives()
+	head.add_child(UIIcon.make(&"home", 18, UITheme.ink(0.55)))
+	head.add_child(UITheme.eyebrow("Village  ·  entre deux runs"))
+	var text := UITheme.make_label("Talents, pêcheur, défis : prépare-toi, puis pars du grand ponton.", 17, 1.0, &"bold")
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size = Vector2(338.0, 0.0)
+	box.add_child(text)
+	var keys := HBoxContainer.new()
+	keys.add_theme_constant_override("separation", 6)
+	box.add_child(keys)
+	keys.add_child(UITheme.keycap("E", 11))
+	keys.add_child(UITheme.make_label("entrer  ·", 13, 0.55))
+	keys.add_child(UITheme.keycap("T", 11))
+	keys.add_child(UITheme.make_label("voyager jusqu'à un lieu", 13, 0.55))
 
 
 ## Raccourcis en haut à droite : Aquapédia (C) et boutique (Tab), cliquables et rappelant leur touche.

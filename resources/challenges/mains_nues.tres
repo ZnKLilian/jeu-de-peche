@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ChallengeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/challenge_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"mains_nues"
+display_name = "À mains nues"
+description = "Gagne une run sans jamais avoir eu d'objet."
+icon = &"helper"
+condition = "victoire_sans_objet:1"
+pearls = 12
+sort_order = 13

@@ -13,7 +13,7 @@ Rogue-lite de pêche 3D en **Godot 4.8 stable** (GDScript typé, Forward+). Vér
 
 ## Repères techniques
 
-- Autoloads : EventBus (signaux), GameState (partie : or, améliorations, collection, statistiques), EconomyManager (prises, tirage, améliorations, objectifs), RunState (manches, lancers, quota), SaveManager, AudioManager.
+- Autoloads : EventBus (signaux), GameState (partie : or, améliorations, collection, statistiques, méta), EconomyManager (prises, tirage, améliorations), RunState (manches, lancers, quota), MetaManager (perles, talents, déblocages, défis, pêcheurs de départ), SaveManager, AudioManager.
 - Données en Resources `.tres` dans `resources/` ; aucune couleur codée en dur (palette et `UITheme`).
 - Sauvegarde versionnée (version 4, la première du rogue-lite) : `GameState.to_dict()` + `RunState.to_save()` via `SaveManager.snapshot()`.
 - Modèles, icônes et sons générés par le code : aucun asset externe sauf la police Nunito (OFL).

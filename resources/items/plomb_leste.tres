@@ -11,4 +11,5 @@ icon = &"weight"
 price = 10.0
 effect = &"combo_step"
 amount = 0.1
+unlock = "defi:serie_10"
 sort_order = 7

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"bonne_pioche"
+branch = &"fortune"
+tier = 1
+display_name = "Bonne pioche"
+effect_text = "%s de valeur des prises"
+icon = &"coin"
+effect = &"value"
+amount = 0.05
+kind = 0
+costs = PackedInt32Array(2, 3, 5)

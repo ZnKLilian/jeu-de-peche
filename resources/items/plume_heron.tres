@@ -11,4 +11,5 @@ icon = &"sparkle"
 price = 14.0
 effect = &"rare_refund"
 amount = 1.0
+unlock = "espece:brochet"
 sort_order = 3

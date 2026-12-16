@@ -17,7 +17,6 @@ enum Phase { OFF, READY, CHARGING, CASTING, WAITING, TREMBLE, BITE, FIGHT, REVEA
 
 const IDLE_AFTER: float = 10.0            ## ligne rentrée depuis ce temps (s) : le joueur ne pêche plus
 const CHARGE_PERIOD: float = 1.4          ## aller-retour complet de la jauge de lancer (s)
-const PERFECT_CAST: float = 0.9           ## zone 90 à 100 % : +10 % de chance
 const LUCKY_BONUS: float = 0.10
 const WAIT_MIN: float = 2.0
 const WAIT_MAX: float = 6.0
@@ -162,7 +161,8 @@ func is_busy() -> bool:
 
 
 func combo_multiplier() -> float:
-	return minf(COMBO_MAX, 1.0 + maxf(COMBO_STEP, RunState.effect(&"combo_step")) * combo)
+	var cap: float = COMBO_MAX + MetaManager.talent(&"combo_max")  # talent Série dorée : jusqu'à ×2,5
+	return minf(cap, 1.0 + maxf(COMBO_STEP, RunState.effect(&"combo_step")) * combo)
 
 
 # --- Boucle -----------------------------------------------------------------
@@ -192,6 +192,8 @@ func _process(delta: float) -> void:
 					_set_phase(Phase.CHARGING)
 				elif RunState.shop_open():
 					feedback.emit("Le marchand t'attend à l'étal", &"info", fisher.rod_tip.global_position)
+				elif not RunState.active:
+					feedback.emit("On ne pêche qu'en run : départ au grand ponton", &"info", fisher.rod_tip.global_position)
 				else:
 					feedback.emit("Plus de lancers", &"info", fisher.rod_tip.global_position)
 		Phase.CHARGING:
@@ -266,7 +268,7 @@ func _cast() -> void:
 		power_changed.emit(-1.0)
 		_set_phase(Phase.READY)
 		return
-	_lucky = _power >= PERFECT_CAST
+	_lucky = _power >= EconomyManager.perfect_cast_threshold()  # 90 à 100 % (plus tôt avec Poignet souple)
 	var f: Vector3 = _spot.facing()
 	var side: Vector3 = f.cross(Vector3.UP).normalized()
 	var dist: float = lerpf(_spot.cast_min, _spot.cast_max, _power)

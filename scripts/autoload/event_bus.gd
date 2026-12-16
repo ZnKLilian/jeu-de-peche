@@ -5,10 +5,16 @@ extends Node
 signal gold_changed(gold: BigNumber)
 ## Une amélioration a été achetée ; `milestone` vaut vrai si un palier ×2 vient d'être franchi.
 signal upgrade_bought(id: StringName, level: int, milestone: bool)
-## Les objectifs affichés ont changé (progression ou nouvel objectif).
-signal objectives_changed
-## Un objectif vient d'être rempli.
-signal objective_completed(text: String, reward: BigNumber)
+## Les perles du joueur ont changé (valeur actuelle).
+signal pearls_changed(pearls: int)
+## Un talent de l'arbre vient d'être pris (nouveau niveau).
+signal talent_bought(id: StringName, level: int)
+## Un défi du tableau vient d'être réussi (ses perles sont versées).
+signal challenge_completed(challenge: ChallengeData)
+## Du contenu vient d'être débloqué : `kind` vaut &"item" (objet) ou &"fisher" (pêcheur de départ).
+signal content_unlocked(kind: StringName, id: StringName, display_name: String)
+## Le pêcheur de départ choisi à la cabane a changé.
+signal fisher_changed(id: StringName)
 ## Le joueur s'est installé à un spot de pêche.
 signal spot_joined(spot_name: String)
 ## Une espèce passe un rang de collection (1 = Bronze … 4 = Diamant).
