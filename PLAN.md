@@ -93,12 +93,12 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 ## 3. Ordre des travaux
 
 1. ✅ **Nettoyage** : suppressions de la section « Supprimé » ; le jeu se lance toujours, on pêche sans fin à l'étang.
-2. ✅ **Run minimale** : `run_state`, manches, lancers, quota, défaite / victoire sur 2 manches à l'étang, récapitulatif. (Écrite, pas encore essayée dans Godot.)
-3. ✅ **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets. (Écrit, pas encore essayé dans Godot ; run provisoire de 4 manches, étal atteint à pied.)
-4. ✅ **Village et méta** : lieux autour de la mare, perles, arbre de talents (3 branches × 8), Aquapédia conservée, 2 pêcheurs de départ, défis, déblocages par conditions. (Écrit, jamais lancé : ni tests, ni jeu.)
-- ✅ **Combats par espèce, bouchon lumineux, luminosité** (hors étapes, à la demande) : neuf façons de se battre, bouchon à antenne lumineuse, réglage de luminosité, caméra de combat qui garde la silhouette dans le cadre. (Écrit, jamais lancé : ni tests ni captures.)
+2. ✅ **Run minimale** : `run_state`, manches, lancers, quota, défaite / victoire sur 2 manches à l'étang, récapitulatif. (Tests sans affichage et captures OpenGL : bilan de manche, quota atteint, manche boss.)
+3. ✅ **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets. (Run provisoire de 4 manches, étal atteint à pied. Tests et captures OpenGL de l'étal.)
+4. ✅ **Village et méta** : lieux autour de la mare, perles, arbre de talents (3 branches × 8), Aquapédia conservée, 2 pêcheurs de départ, défis, déblocages par conditions. (Tests et captures OpenGL : village, arbre des talents, Aquapédia. Pas encore vus en capture : cabane, défis, atelier, récapitulatif de fin de run.)
+- ✅ **Combats par espèce, bouchon lumineux, luminosité** (hors étapes, à la demande) : neuf façons de se battre, bouchon à antenne lumineuse, réglage de luminosité, caméra de combat qui garde la silhouette dans le cadre. (Écrit, jamais lancé : ni tests ni captures ; sur la branche `main-ysjg6h`, pas encore dans `main`.)
 - ✅ **Ambiance nocturne** (hors étapes, à la demande) : nuit sans fin, silhouette colossale dans le ciel qui réagit à la manche, sons graves, interface sombre. (Tests et captures OpenGL ; pas encore vu en Vulkan ni sur une vraie machine.)
-5. **Zones et boss**, une par une (rivière d'abord).
+5. **Zones et boss**, une par une. ⏳ En cours : **zone 1, l'Étang**, d'abord son ambiance (dérangeante, qui fait un peu peur, décor fourni, petits bruitages) ; les autres zones suivront sur le même modèle une fois la zone 1 validée.
 6. **Contenu et finitions**, puis équilibrage par `run_sim.gd`.
 
 ## 4. Risques

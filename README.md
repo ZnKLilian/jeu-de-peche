@@ -4,9 +4,9 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Cons
 
 ## Reprendre le travail
 
-1. **Où on en est** : étapes 1 (nettoyage), 2 (run minimale), 3 (marchand de manche) et 4 (village et méta) de la refonte faites, voir « État actuel » ci-dessous. Les étapes 2 à 4 n'ont pas encore été essayées dans Godot ; l'étape 4 n'a même jamais été lancée.
-2. **Ce qu'il faut faire d'abord** : ouvrir le projet dans l'éditeur Godot une fois (il enregistre les nouvelles classes : `VillagePlaces`, `VillagePanel`, `Conditions`, `TalentData`…), lancer les tests sans affichage, puis jouer : le village, un départ au grand ponton, une run (quatre manches, le marchand), le retour au village, l'arbre des talents, une reprise avec Continuer.
-3. **Étape suivante** : 5, les zones et les boss, rivière d'abord (voir [PLAN.md](PLAN.md), « Ordre des travaux »).
+1. **Où on en est** : étapes 1 (nettoyage), 2 (run minimale), 3 (marchand de manche) et 4 (village et méta) de la refonte faites, plus l'ambiance nocturne ; vérifiées par les tests sans affichage et des captures OpenGL. Les combats par espèce, le bouchon lumineux et la luminosité sont écrits mais pas encore lancés.
+2. **Ce qu'il faut faire d'abord** : ouvrir le projet dans l'éditeur Godot une fois (il crée les `.uid` manquants), lancer les tests sans affichage, puis jouer quelques combats et une run complète.
+3. **Étape en cours** : 5, les zones et les boss, en commençant par la zone 1, l'Étang (voir [PLAN.md](PLAN.md), « Ordre des travaux »).
 4. **Décisions déjà prises** : dans [PROMPT.md](PROMPT.md), « Journal des modifications v3 → v4 » (validées, et choix par défaut à contester).
 5. **Version de Godot : 4.8 stable** (fixée dans `project.godot`). Ne pas ouvrir le projet avec une version plus ancienne : la 4.7 réécrit `config/features` et peut ne pas connaître certaines API.
 
