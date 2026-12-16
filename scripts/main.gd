@@ -1153,6 +1153,8 @@ func _run_debug(delta: float) -> void:
 			"continuer":
 				_start_game(true)
 			"comptoir", "marchand":
+				if _run_panel.visible:
+					_run_panel.close_panel()  # comme le joueur : le bilan refermé, il va à l'étal
 				if state == State.EXPLORING:
 					fisher.global_position = zone.stand.approach
 					_visit_stand()

@@ -86,7 +86,7 @@ float smin(float a, float b, float k) {
 
 // Centre de la tête, en (lacet, hauteur) radians : monte avec `watcher_rise`, se balance lentement.
 vec2 head_center(float t) {
-	return vec2(sin(t * 0.07) * 0.012, mix(0.12, 0.25, watcher_rise) + sin(t * 0.05 + 1.0) * 0.005);
+	return vec2(sin(t * 0.07) * 0.012, mix(0.09, 0.17, watcher_rise) + sin(t * 0.05 + 1.0) * 0.005);
 }
 
 // Distance signée à la silhouette : épaules voûtées, cou, tête, cornes, mains sur les crêtes.
@@ -140,6 +140,9 @@ void sky() {
 		vec2 p = vec2(atan(dot(e, right), dot(e, w)), asin(clamp(EYEDIR.y, -1.0, 1.0)));
 
 		float d = watcher_sdf(p, t);
+		// Halo de brume autour d'elle : la silhouette se découpe sur un ciel un peu plus clair.
+		float aura = exp(-max(d, 0.0) / 0.09) * smoothstep(-0.02, 0.08, p.y) * (0.5 + 0.5 * watcher_rise);
+		col = mix(col, horizon_color.rgb * 1.9 + eye_color.rgb * 0.035 * watcher_rise, aura * 0.75);
 		float body = 1.0 - smoothstep(-0.0025, 0.0025, d);
 		// Le bas se perd dans la brume de l'horizon ; un liseré de lune sur le haut.
 		vec3 body_col = mix(horizon_color.rgb * 0.7, watcher_color.rgb, smoothstep(-0.02, 0.09, p.y));

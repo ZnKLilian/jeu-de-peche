@@ -46,7 +46,7 @@ func _ready() -> void:
 	_streams[&"pas_sable"] = _step(0.17, 0.16, 60.0, 0.1, 0.5)
 	_streams[&"ralenti"] = _whoosh(1.4, 0.6, 0.015, 0.09)
 	_build_ambience()
-	_streams[&"ruee"] = _whoosh(0.8, 0.5, 0.03, 0.3)
+	_streams[&"ruee"] = _whoosh(0.8, 0.38, 0.03, 0.3)  # assez bas pour ne jamais saturer (bruit tiré au hasard)
 	_streams[&"lancer"] = _whoosh(0.3, 0.25, 0.05, 0.3)
 	_streams[&"ferrage"] = _whoosh(0.2, 0.35, 0.12, 0.35)
 	_streams[&"plouf"] = _plouf()

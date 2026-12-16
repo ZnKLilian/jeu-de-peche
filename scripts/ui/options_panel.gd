@@ -30,9 +30,9 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 14)
 	box.add_child(head)
 	var tile := PanelContainer.new()
-	var tsb := UITheme.box(UITheme.ink(0.75), 16, 0.0, 0.0)
+	var tsb := UITheme.box(UITheme.paper().lerp(UITheme.ink(), 0.22), 16, 0.0, 0.0)
 	tsb.border_width_bottom = 4
-	tsb.border_color = UITheme.ink()
+	tsb.border_color = UITheme.shade()
 	tile.add_theme_stylebox_override("panel", tsb)
 	tile.custom_minimum_size = Vector2(60.0, 60.0)
 	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER

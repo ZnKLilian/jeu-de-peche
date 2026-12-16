@@ -1,14 +1,13 @@
 class_name SkyWatcher
 extends Node
 ## La silhouette colossale du ciel. Elle se tient face au regard, derrière les montagnes,
-## et ne se déplace vraiment que lorsqu'on ne la regarde pas. Elle se dresse quand les lancers filent
+## et ne se déplace vraiment que lorsqu'on ne la regarde pas (elle se replace alors d'un coup). Elle se dresse quand les lancers filent
 ## sans que le quota suive, fixe le bouchon pendant le combat, plisse les yeux quand un poisson s'échappe,
 ## s'agite en manche boss et se penche, tous les yeux ouverts, sur une manche perdue.
 ## Ambiance seule : aucun chiffre de la partie ne dépend d'elle. Le dessin est dans `sky.gdshader`.
 
-const SLOW_TURN: float = 0.02     ## rad/s tant qu'elle est dans le champ : on ne la voit presque pas bouger
-const FAST_TURN: float = 0.8      ## rad/s hors du champ
-const HIDDEN_ANGLE: float = 0.9   ## au-delà de cet écart (rad) avec le regard, elle est hors du champ
+const SLOW_TURN: float = 0.03     ## rad/s tant qu'elle est dans le champ : on ne la voit presque pas bouger
+const VIEW_MARGIN: float = 0.12   ## marge (rad) sous la moitié du champ horizontal : en deçà, on la voit
 const SIDE_OFFSET: float = 0.1    ## se tient un peu à droite du regard (rad)
 const MAX_EYES: float = 8.0
 
@@ -128,9 +127,11 @@ func _process(delta: float) -> void:
 	var view: Vector2 = _view_dir()
 	var target: Vector2 = view.rotated(-SIDE_OFFSET)
 	var gap: float = dir.angle_to(target)
-	var seen: bool = absf(dir.angle_to(view)) < HIDDEN_ANGLE
-	var step: float = (SLOW_TURN if seen else FAST_TURN) * delta
-	dir = dir.rotated(clampf(gap, -step, step)).normalized()
+	var seen: bool = absf(dir.angle_to(view)) < _half_view() - VIEW_MARGIN
+	if seen:
+		dir = dir.rotated(clampf(gap, -SLOW_TURN * delta, SLOW_TURN * delta)).normalized()
+	else:
+		dir = target  # hors du champ, elle se replace d'un coup : quand on la regarde, elle est déjà là
 
 	# Regard : sur le pêcheur (un peu vers le bas), sur le bouchon pendant le combat, avec de petits sauts.
 	_saccade_wait -= delta
@@ -152,6 +153,12 @@ func _push() -> void:
 		return
 	_rig.apply_watcher({"dir": dir, "rise": presence, "open": _open, "eyes": _eyes, "gaze": _gaze,
 		"agitation": _agitation, "glow": presence * _open})
+
+
+## Moitié du champ de vision horizontal de la caméra (rad).
+func _half_view() -> float:
+	var aspect: float = camera.get_viewport().get_visible_rect().size.aspect()
+	return atan(tan(deg_to_rad(camera.fov) * 0.5) * aspect)
 
 
 ## Direction horizontale du regard de la caméra.

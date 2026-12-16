@@ -16,19 +16,19 @@ Plusieurs scripts récents n'ont pas encore leur fichier `.uid` (`run_state.gd`,
 
 Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (normale puis boss), un quota d'or à tenir avec un nombre de lancers limité, un marchand entre les manches, et une méta-progression (perles, arbre de talents, Aquapédia, pêcheurs de départ, défis) au village autour de la mare. Cahier des charges : [PROMPT.md](PROMPT.md) v4 ; inventaire de ce qui est gardé, transformé ou supprimé : [PLAN.md](PLAN.md).
 
-## Ambiance : nuit sans fin et silhouette dans le ciel (écrit, pas encore lancé)
+## Ambiance : nuit sans fin et silhouette dans le ciel
 
-**Il fait toujours nuit, et quelque chose regarde.** L'ambiance est lourde et menaçante. Ni les tests ni le jeu n'ont été lancés depuis ce changement : rien de ce qui suit n'a encore été vu à l'écran.
+**Il fait toujours nuit, et quelque chose regarde.** L'ambiance est lourde et menaçante. Vérifié par les tests (583, aucun échec) et en captures OpenGL avec Godot 4.8 (sans carte graphique) : menu, village, vue de pêche avec menace faible et forte, combat, manche boss, talents, Aquapédia, pause, bilan de manche et marchand. Pas encore vu : en Vulkan, sur une vraie machine, et le son (pas de carte son ici).
 
 - **Nuit sans fin** (`scripts/world/night_cycle.gd`) : il ne fait jamais jour. Lune pâle et voilée qui glisse très lentement, ambiance froide, brouillard proche (la rive d'en face se devine, les montagnes ne sont plus que des ombres), couleurs ternies. Lanternes, feu de camp, vitres et lucioles restent allumés. Le réglage « Moment de la journée » a disparu des options et du mod menu.
-- **La silhouette** (`scripts/world/sky_watcher.gd`, dessinée dans `shaders/sky.gdshader`) : une forme colossale voûtée, cornue, qui se dresse derrière les montagnes ; ses longs doigts s'agrippent aux crêtes, des nuages lourds passent devant. Elle se tient face au regard et ne se déplace vraiment que lorsqu'on ne la regarde pas. Jusqu'à huit yeux rougeoyants s'ouvrent un à un, clignent chacun à leur rythme, et leurs pupilles fendues suivent le pêcheur. Sa lueur rougit l'ambiance et le brouillard quand elle approche.
+- **La silhouette** (`scripts/world/sky_watcher.gd`, dessinée dans `shaders/sky.gdshader`) : une forme colossale voûtée, cornue, qui se dresse derrière les montagnes ; ses longs doigts s'agrippent aux crêtes, des nuages lourds passent devant. Elle se tient face au regard et ne se déplace vraiment que lorsqu'on ne la regarde pas : hors du champ, elle se replace d'un coup. Un halo de brume la découpe sur le ciel. Les anciens cumulus en 3D ont été retirés : les nuages sont dessinés dans le ciel, où ils ne passent pas devant elle. Jusqu'à huit yeux rougeoyants s'ouvrent un à un, clignent chacun à leur rythme, et leurs pupilles fendues suivent le pêcheur. Sa lueur rougit l'ambiance et le brouillard quand elle approche.
 - **Elle réagit sans rien changer aux règles** : elle se dresse et ouvre des yeux à mesure que les lancers filent sans que le quota suive (`SkyWatcher.pressure`) ; ouvre grand les yeux et fixe le bouchon pendant une touche et le combat ; plisse les yeux quand un poisson s'échappe ; s'agite en manche boss ; se retire un peu quand le quota est tenu ; se penche, tous les yeux ouverts, sur une manche perdue. Au menu, elle reste tapie, les yeux mi-clos. Aucun chiffre de la partie ne dépend d'elle.
 - **Vue de pêche** : la caméra vise 1,5 m au-dessus de l'eau (`SKY_LIFT` dans `main.gd`), pour que le tiers haut de l'image montre le ciel.
 - **Son** : bourdon grave qui enfle avec la présence de la silhouette, souffle immense au loin de temps en temps, grillons qui se taisent quand elle approche.
 - **Interface sombre** : panneaux couleur encre, texte couleur d'os, ombres presque noires (`ui_paper`, `ui_ink`, `ui_shade` dans la palette). Les couleurs vives écrites sur un panneau passent par `UITheme.deep`, qui les éclaircit.
 - **Essais** : `--auto=…,menace_0.9` impose la présence de la silhouette (0 à 1), `menace` la rend à la partie.
 
-À vérifier en premier : que le ciel compile (OpenGL et Vulkan), que la silhouette et ses yeux se voient bien depuis la vue de pêche, que l'image ne soit pas trop noire, et la lisibilité de tous les panneaux sur fond sombre (Aquapédia, marchand, village, options, récapitulatif).
+À vérifier sur une vraie machine : le rendu Vulkan, le son (bourdon, souffle), et si l'image est assez claire sur un écran ordinaire (pas encore de réglage de luminosité). Non vus en captures : options, récapitulatif de fin de run, cabane, défis, atelier.
 
 ## Village et méta-progression (étape 4 de la refonte)
 

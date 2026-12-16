@@ -26,7 +26,7 @@ func _ready() -> void:
 	theme = UITheme.get_theme()
 	visible = false
 	var dim := ColorRect.new()
-	dim.color = UITheme.ink(0.35)
+	dim.color = UITheme.shade(0.5)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 

@@ -48,7 +48,6 @@ var _placed: Dictionary = {}           # Vector2i -> Array[Vector3] (x, z, rayon
 var _obstacles: Dictionary = {}        # Vector2i -> Array[Vector3] (x, z, rayon) infranchissables
 var _floaters: Array[Node3D] = []
 var _float_bases: Array[float] = []
-var _clouds: Array[Node3D] = []
 var _piers: Array = []                 # [racine: Vector2, bout: Vector2, demi-largeur, hauteur du plancher]
 var _rock_spot: Transform3D            # dalle du gros rocher (origine au centre, -Z vers l'eau)
 var _signs: Array[Transform3D] = []    # panneaux des spots
@@ -58,7 +57,6 @@ var stand: MarketStand
 var grass: GrassField
 var life: PondLife
 var decor: PondDecor
-var _cloud_mat: StandardMaterial3D
 var pads: Array[Node3D] = []           ## nénuphars
 var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
 var leafy_trees: Array[Vector3] = []   ## pieds des feuillus, bouleaux et saules
@@ -109,26 +107,23 @@ func _ready() -> void:
 	_build_lily_pads()
 	_build_grass()
 	_build_flowers()
-	_build_clouds()
+	# Plus de cumulus en 3D : les nuages de la nuit sont dessinés dans le ciel (sky.gdshader),
+	# où ils ne passent pas devant la silhouette qui s'y tient.
 	life = PondLife.new()
 	life.name = "Vie"
 	add_child(life)
 	life.build(self)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	for i in _floaters.size():
 		var n: Node3D = _floaters[i]
 		n.position.y = water.height_at(n.global_position) + _float_bases[i]
-	for c: Node3D in _clouds:
-		# Dérive lente autour de la vallée : jamais de nuage qui disparaît d'un coup.
-		c.transform = Transform3D(Basis(Vector3.UP, delta * 0.0035), Vector3.ZERO) * c.transform
 
 
 ## Ciel `sky` et part de nuit (0 à 1), donnés par `NightCycle` (toujours la nuit).
 func set_daylight(sky: Color, night: float) -> void:
 	water.set_sky(sky)
-	_cloud_mat.emission = sky
 	decor.set_night(night)
 	stand.set_night(night)
 	village.set_night(night)
@@ -1248,33 +1243,3 @@ func _build_flowers() -> void:
 			(lists[kind] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(
 				Vector3.ONE * _rng.randf_range(0.85, 1.35)), ground_point(p)))
 	_instance_variants(meshes, lists, false, 95.0)
-
-
-## Deux couches : de gros cumulus au-dessus des montagnes, visibles en balade et au menu, et quelques-uns plus haut.
-func _build_clouds() -> void:
-	var mat := LowPolyShapes.MATTE.duplicate() as StandardMaterial3D
-	_cloud_mat = mat
-	mat.disable_fog = true  # ils sont plus loin que le décor mais doivent rester nets et blancs
-	mat.emission_enabled = true
-	mat.emission = _pal.sky
-	mat.emission_energy_multiplier = 0.42
-	var white: Color = Color.WHITE.lerp(_pal.panel, 0.35)
-	for i in 16:
-		var b := LowPolyMesh.new()
-		var shade_fn := func(dir: Vector3) -> Color:
-			return white.lerp(_pal.sky, 0.12) if dir.y < -0.25 else white
-		var puffs: int = _rng.randi_range(4, 6)
-		for k in puffs:
-			var mid: float = 1.0 - absf(float(k) / float(puffs - 1) * 2.0 - 1.0)  # plus haut au milieu
-			var r: float = _rng.randf_range(11.0, 15.0) + mid * 14.0
-			LowPolyShapes.blob(b, Vector3((k - puffs * 0.5) * 16.0, r * 0.35, _rng.randf_range(-4.0, 4.0)),
-				Vector3(r, r * 0.72, r * 0.8), 1, white, _rng, 0.08, 0.0, Basis.IDENTITY, shade_fn)
-		var low: bool = i < 11
-		var a: float = TAU * (float(i) + _rng.randf_range(-0.3, 0.3)) / 11.0
-		var dist: float = _rng.randf_range(330.0, 400.0) if low else _rng.randf_range(150.0, 260.0)
-		var height: float = _rng.randf_range(82.0, 125.0) if low else _rng.randf_range(110.0, 150.0)
-		var pos := Vector3(cos(a) * dist, height, pond_center.y + sin(a) * dist)
-		# Tournés vers l'étang, pour montrer leur grand côté.
-		var cloud := LowPolyShapes.make_instance(self, b.commit(mat),
-			Transform3D(Basis(Vector3.UP, PI * 0.5 - a), pos), false)
-		_clouds.append(cloud)
