@@ -124,6 +124,8 @@ func _build_ambience() -> void:
 	_streams[&"grincement"] = _creak()
 	_streams[&"hululement"] = _hoot()
 	_streams[&"chauve_souris"] = _bat_chirp()
+	# Rivière (zone 2) : battoir des lavandières sur la pierre du lavoir, joué par RiverFolk.
+	_streams[&"battoir"] = _battoir()
 	for k in 5:
 		_songs.append(_birdsong(k))
 
@@ -660,6 +662,21 @@ func _bat_chirp() -> AudioStreamWAV:
 
 
 ## Grincement : une corde qui frotte sur du bois sous le poids de ce qui y pend.
+## Battoir : linge mouillé frappé sur la pierre (choc sourd et claquement humide), puis l'écho de la vallée.
+func _battoir() -> AudioStreamWAV:
+	var buf := _buffer(0.9)
+	var lp: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.35
+		var hit: float = sin(TAU * (95.0 + 160.0 * exp(-t * 40.0)) * t) * exp(-t * 22.0) * 0.55 + lp * exp(-t * 70.0) * 0.9
+		buf[i] = hit
+	var echo: int = int(0.21 * RATE)
+	for i in range(buf.size() - 1, echo - 1, -1):
+		buf[i] += buf[i - echo] * 0.32
+	return _normalized(buf, 0.8)
+
+
 func _creak() -> AudioStreamWAV:
 	var buf := _buffer(1.1)
 	var phase: float = 0.0

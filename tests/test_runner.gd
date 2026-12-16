@@ -515,6 +515,10 @@ func _test_river() -> void:
 	for x: float in [-110.0, -80.0, -30.0, 20.0, 70.0, 110.0]:
 		var w: Vector2 = zone.trail_point(x)
 		goals["chemin de halage (x = %d)" % int(x)] = Vector3(w.x, 0.0, w.y)
+	goals["lavoir"] = zone.lavoir_xform * Vector3(0.0, 0.0, 1.6)
+	var bridge_u: Vector2 = (zone.bridge_ends[1] - zone.bridge_ends[0]).normalized()
+	var shrine: Vector2 = zone.bridge_ends[0] - bridge_u * 4.2
+	goals["ex-voto du pont"] = Vector3(shrine.x, 0.0, shrine.y)
 	for goal: String in goals:
 		var g: Vector3 = goals[goal]
 		var cell := Vector2i(((Vector2(g.x, g.z) - origin) / STEP).round())
@@ -525,6 +529,44 @@ func _test_river() -> void:
 		_check(ok, "rivière : accessible à pied : " + goal)
 	var across: Vector2 = zone.bank_point(0.0, -1.0) + zone.outward(0.0, -1.0) * 3.0
 	_check(not zone.can_stand(across), "rivière : on ne traverse pas à pied jusqu'à la rive nord")
+	# Folklore : lavoir, linceuls, moulin, pont rompu et ses ex-voto, lavandières.
+	var folk: RiverFolk = zone.river_folk
+	var c: Dictionary = folk.counts
+	_check(int(c["lavoir"]) == 1 and int(c["moulin"]) == 1 and int(c["pont"]) == 1, "rivière : lavoir, moulin et pont rompu posés")
+	_check(int(c["linceuls"]) >= 4, "rivière : des linceuls sèchent sur les berges (%d cordes)" % int(c["linceuls"]))
+	_check(int(c["ex_voto"]) >= 8, "rivière : ex-voto des noyés sur le pont (%d)" % int(c["ex_voto"]))
+	_check(int(c["lavandieres"]) == 5, "rivière : cinq lavandières (%d)" % int(c["lavandieres"]))
+	var wheel: Node3D = folk._wheel
+	var low_before: Vector3 = wheel.global_transform * Vector3(0.0, -2.0, 0.0)
+	folk._process(0.4)
+	var low_after: Vector3 = wheel.global_transform * Vector3(0.0, -2.0, 0.0)
+	var flow: Vector2 = zone.downstream(RiverZone.MILL_X)
+	_check(Vector2(low_after.x - low_before.x, low_after.z - low_before.z).dot(flow) < -0.05,
+		"rivière : la roue du moulin tourne à contre-courant")
+	# Une lavandière s'efface quand on approche, puis revient quand on s'est éloigné et qu'on ne la regarde plus.
+	var cam := Camera3D.new()
+	zone.add_child(cam)
+	var walker := Node3D.new()
+	zone.add_child(walker)
+	folk.watch(cam, walker)
+	folk.in_game = true
+	var w0: Dictionary = folk.washers[0]
+	var body: Node3D = w0["node"]
+	walker.global_position = body.global_position + Vector3(3.0, 0.0, 0.0)
+	cam.global_position = body.global_position + Vector3(0.0, 2.0, 6.0)
+	cam.look_at(body.global_position)
+	for i in 40:
+		folk._process(0.1)
+	_check(int(w0["state"]) == RiverFolk.Fig.GONE and not body.visible, "lavandière : elle s'efface quand on approche")
+	walker.global_position = body.global_position + Vector3(0.0, 0.0, 60.0)
+	cam.global_position = body.global_position + Vector3(0.0, 2.0, 40.0)
+	cam.look_at(cam.global_position + Vector3(0.0, 0.0, 10.0))
+	w0["wait"] = 0.05
+	for i in 30:
+		folk._process(0.1)
+	_check(int(w0["state"]) == RiverFolk.Fig.SHOWN and body.visible and float(w0["alpha"]) > 0.0, "lavandière : elle revient quand on s'éloigne")
+	var w1: Dictionary = folk.washers[1]
+	_check(int(w1["state"]) != RiverFolk.Fig.SHOWN or float(w1["alpha"]) > 0.5, "lavandière : celle qu'on ne regarde pas reste")
 	zone.free()
 
 	# Combat dans le courant : la ligne se tend seule, la zone verte monte ; un joueur attentif sort quand même

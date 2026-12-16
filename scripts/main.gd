@@ -1305,8 +1305,9 @@ func _run_debug(delta: float) -> void:
 				_debug_camera.look_at_from_position(from, from + flat * 40.0 + Vector3(0.0, 9.0, 0.0))
 				_debug_camera.fov = 70.0
 				_debug_camera.make_current()
-			"plan_riviere", "plan_barque", "plan_berge":
-				# Rivière : vue d'ensemble depuis l'amont, débarcadère et comptoir, chemin de halage vers l'aval.
+			"plan_riviere", "plan_barque", "plan_berge", "plan_lavoir", "plan_moulin", "plan_pont", "plan_exvoto":
+				# Rivière : vue d'ensemble depuis l'amont, débarcadère et comptoir, chemin de halage vers l'aval,
+				# puis le folklore : lavoir, moulin à la roue inversée, pont rompu et ses ex-voto.
 				if not zone is RiverZone:
 					continue
 				var river := zone as RiverZone
@@ -1330,6 +1331,25 @@ func _run_debug(delta: float) -> void:
 						var ahead: Vector2 = river.trail_point(-4.0)
 						_debug_camera.look_at_from_position(Vector3(foot.x, river.ground_height(foot) + 1.9, foot.y),
 							Vector3(ahead.x, river.ground_height(ahead) + 1.0, ahead.y))
+					"plan_lavoir":
+						var lt: Transform3D = river.lavoir_xform
+						_debug_camera.look_at_from_position(lt * Vector3(6.5, 2.6, 8.0), lt * Vector3(0.0, 0.9, 0.3))
+					"plan_moulin":
+						var mx: float = RiverZone.MILL_X - 16.0
+						var mill: Vector3 = river.mill_xform.origin
+						_debug_camera.look_at_from_position(Vector3(mx, 3.0, river.center_z(mx) + 3.0), mill + Vector3(0.0, 2.0, 0.0))
+					"plan_pont", "plan_exvoto":
+						var sb: Vector2 = river.bridge_ends[0]
+						var u: Vector2 = (river.bridge_ends[1] - sb).normalized()
+						if action == "plan_pont":
+							var from_p: Vector2 = river.trail_point(RiverZone.BRIDGE_X - 16.0)
+							var mid: Vector2 = sb.lerp(river.bridge_ends[1], 0.5)
+							_debug_camera.look_at_from_position(Vector3(from_p.x, river.ground_height(from_p) + 2.4, from_p.y), Vector3(mid.x, 1.4, mid.y))
+						else:
+							var eye_v: Vector2 = sb - u * 6.0 + u.orthogonal() * 1.5
+							var wall: Vector2 = sb - u * 2.4
+							_debug_camera.look_at_from_position(Vector3(eye_v.x, river.ground_height(eye_v) + 1.7, eye_v.y),
+								Vector3(wall.x, river.ground_height(wall) + 1.1, wall.y))
 				_debug_camera.fov = 62.0
 				_debug_camera.make_current()
 			"plan_hameau", "plan_ferme", "plan_cimetiere":

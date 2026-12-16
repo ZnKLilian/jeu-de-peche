@@ -15,9 +15,20 @@ const WALK_BACK: float = 70.0          ## ni plus loin de la rive
 const WATER_X: float = 175.0           ## demi-longueur de la surface d'eau (la rivière se perd plus loin entre les monts)
 ## Position (x, le long de la vallée) des trois spots : ponton des barques, pierre du gué, saules noyés.
 const SPOT_X: Array[float] = [-6.0, -50.0, 44.0]
+## Folklore (RiverFolk) : lavoir couvert (rive sud), moulin (rive nord), pont rompu des noyés.
+const LAVOIR_X: float = -28.0
+const MILL_X: float = 64.0
+const BRIDGE_X: float = 20.0
 
 ## Où la barque dépose le pêcheur : { at: Vector3, yaw }.
 var arrival: Dictionary = {}
+## Repères du folklore : X le long du courant, -Z vers l'eau ; origine au bord de l'eau.
+var lavoir_xform: Transform3D
+var mill_xform: Transform3D
+## Pont rompu : bouts sur la rive sud et sur la rive nord.
+var bridge_ends: Array[Vector2] = []
+## Lavandières, lavoir, linceuls, moulin, pont des noyés.
+var river_folk: RiverFolk
 
 
 func _init() -> void:
@@ -49,6 +60,10 @@ func _ready() -> void:
 	decor.name = "Rivière"
 	add_child(decor)
 	decor.build(self)
+	river_folk = RiverFolk.new()
+	river_folk.name = "Lavandieres"
+	add_child(river_folk)
+	river_folk.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
@@ -72,6 +87,15 @@ func set_daylight(sky: Color, night: float) -> void:
 
 func arrival_title() -> String:
 	return "La Rivière"
+
+
+func set_presence(in_game: bool, fishing: bool) -> void:
+	river_folk.in_game = in_game
+	river_folk.fishing = fishing
+
+
+func watch(camera: Camera3D, fisher: Node3D) -> void:
+	river_folk.watch(camera, fisher)
 
 
 # --- Lit de la rivière ----------------------------------------------------------
@@ -251,6 +275,49 @@ func _compute_layout() -> void:
 		_insert(_placed, Vector2(t.origin.x, t.origin.z), 0.6)
 	for k: float in [-1.0, 1.0]:
 		_insert(_placed, _dock_root + side1 * k * (DOCK_HALF_WIDTH + 0.4), 1.0)
+	_compute_folk_sites()
+
+
+## Terrains aplanis et repères du lavoir, du moulin et du pont rompu (le décor est posé par RiverFolk).
+func _compute_folk_sites() -> void:
+	var t: Vector2 = downstream(LAVOIR_X)
+	var n: Vector2 = outward(LAVOIR_X)
+	var bank: Vector2 = bank_point(LAVOIR_X)
+	var floor_at: Vector2 = bank + n * 2.6
+	_flats.append(Vector4(floor_at.x, floor_at.y, 2.0, 0.32))
+	_insert(_placed, floor_at, 5.0)
+	# Le terrain aplani déborde un peu sur l'eau : le lavoir se pose sur la nouvelle berge.
+	bank = _water_edge(bank, n)
+	lavoir_xform = Transform3D(Basis(Vector3(t.x, 0.0, t.y), Vector3.UP, Vector3(n.x, 0.0, n.y)), Vector3(bank.x, 0.0, bank.y))
+	# Moulin : sur la rive nord, sa roue au bord de l'eau.
+	var nm: Vector2 = outward(MILL_X, -1.0)
+	var bm: Vector2 = bank_point(MILL_X, -1.0)
+	var heart: Vector2 = bm + nm * 6.4
+	var level: float = clampf(ground_height(heart), 0.8, 2.0)
+	_flats.append(Vector4(heart.x, heart.y, 3.2, level))
+	bm = _water_edge(bm, nm)
+	var z3 := Vector3(nm.x, 0.0, nm.y)
+	mill_xform = Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), Vector3(bm.x, level, bm.y))
+	_insert(_placed, heart, 7.0)
+	_insert(_placed, bm, 3.5)
+	# Pont rompu : une culée sur chaque rive, aplanie.
+	bridge_ends = [bank_point(BRIDGE_X), bank_point(BRIDGE_X, -1.0)]
+	var u: Vector2 = (bridge_ends[1] - bridge_ends[0]).normalized()
+	for k in 2:
+		var away: Vector2 = -u if k == 0 else u
+		var foot: Vector2 = bridge_ends[k] + away * 1.2
+		_flats.append(Vector4(foot.x, foot.y, 2.4, clampf(ground_height(foot), 0.4, 1.2)))
+		_insert(_placed, foot, 4.0)
+
+
+## Avance depuis `from` vers l'eau (à l'opposé de `n`) jusqu'au bord, une fois les terrains aplanis.
+func _water_edge(from: Vector2, n: Vector2) -> Vector2:
+	var p: Vector2 = from
+	for k in 60:
+		if ground_height(p - n * 0.2) < 0.0:
+			break
+		p -= n * 0.2
+	return p
 
 
 func _build_stand() -> void:
