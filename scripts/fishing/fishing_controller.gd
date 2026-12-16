@@ -142,6 +142,25 @@ func stop() -> void:
 	_set_phase(Phase.OFF)
 
 
+## Fin de manche forcée (mod menu, essais) pendant un lancer : le poisson en jeu est perdu,
+## la ligne revient sous le scion et la jauge disparaît.
+func abandon_cast() -> void:
+	if is_settled():
+		return
+	_clear_shadow()
+	_clear_reveal()
+	fisher.reel_speed = 0.0
+	bite_window.emit(false)
+	fisher.rod_swing = 0.0
+	fisher.rod_bend = 0.0
+	line.tension = 0.0
+	bobber.dip = 0.0
+	bobber.shake = 0.0
+	fight_changed.emit(0.0, 0.5, _green_width(), 0.0, 0.0)
+	power_changed.emit(-1.0)
+	_set_phase(Phase.READY)
+
+
 ## Une amélioration a changé : la bourriche se redessine.
 func refresh_gear() -> void:
 	_creel.refresh()
@@ -175,10 +194,11 @@ func _process(delta: float) -> void:
 	_update_trophy(delta)
 	fisher.reel_speed = 1.6 if phase == Phase.REELING else 0.0
 	var pressed: bool = Input.is_action_pressed(&"fish_action")
-	if input_blocker.is_valid() and input_blocker.call() and not _held:
-		pressed = false
+	var blocked: bool = input_blocker.is_valid() and input_blocker.call() and not _held
 	if debug_bot:
 		pressed = _bot_pressed()
+	if blocked:
+		pressed = false  # un panneau ouvert (bilan, marchand…) : ni le joueur ni le pêcheur automatique ne pêchent
 	var just_pressed: bool = pressed and not _held
 	var just_released: bool = not pressed and _held
 	_held = pressed
@@ -768,7 +788,7 @@ func debug_catch() -> void:
 func _bot_pressed() -> bool:
 	match phase:
 		Phase.READY:
-			return _t > 0.6
+			return _t > 0.6 and RunState.can_cast()
 		Phase.CHARGING:
 			return _power < 0.93 or _t < 0.3
 		Phase.BITE:

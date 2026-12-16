@@ -807,6 +807,8 @@ func _end_round() -> void:
 	var report: Dictionary = RunState.end_round()
 	if report.is_empty():
 		return
+	if state == State.FISHING:
+		_fishing.abandon_cast()  # fin forcée en plein lancer : rien ne reste à pêcher derrière le bilan
 	_econ.set_shop_open(false)
 	_hold_player()
 	if bool(report["success"]) and not bool(report["last"]):

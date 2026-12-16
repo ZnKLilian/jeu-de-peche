@@ -242,7 +242,8 @@ func show_feedback(text: String, kind: StringName, screen_pos: Vector2, on_scree
 	var at: Vector2 = screen_pos if on_screen else view * Vector2(0.5, 0.4)
 	l.reset_size()
 	at.x = clampf(at.x - l.size.x * 0.5, 24.0, view.x - l.size.x - 24.0)
-	at.y = clampf(at.y - 190.0, 90.0, view.y - 260.0)
+	# Assez bas pour ne jamais passer sous les annonces du haut (défis, déblocages : jusqu'à ~150 px).
+	at.y = clampf(at.y - 190.0, 200.0, view.y - 260.0)
 	l.position = at
 	l.pivot_offset = l.size * 0.5
 	l.scale = Vector2(0.6, 0.6)
