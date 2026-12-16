@@ -6,7 +6,7 @@ extends Control
 ## Ce qui touche aux autoloads se fait ici ; ce qui touche à la scène passe par `request` (main.gd).
 
 signal closed
-## Actions que seul main.gd sait faire : &"win_round", &"lose_round", &"catch", &"hour" (valeur : heure, -1 = cycle),
+## Actions que seul main.gd sait faire : &"win_round", &"lose_round", &"catch",
 ## &"gear" (matériel changé), &"new_run", &"goto" (valeur : numéro de manche).
 signal request(action: StringName, value: Variant)
 
@@ -53,7 +53,7 @@ func _ready() -> void:
 	titles.add_theme_constant_override("separation", 0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
-	titles.add_child(UITheme.eyebrow("Triche  ·  F8 ou Échap pour fermer", UITheme.coral().darkened(0.2)))
+	titles.add_child(UITheme.eyebrow("Triche  ·  F8 ou Échap pour fermer", UITheme.deep(UITheme.coral(), 0.2)))
 	titles.add_child(UITheme.title("Mod menu", 38))
 	var close := UITheme.icon_button(&"close", "", 52.0, &"Secondary", 20)
 	close.custom_minimum_size = Vector2(52.0, 52.0)
@@ -235,23 +235,13 @@ func _build_world(col: VBoxContainer) -> void:
 		_save_done("Aquapédia et records effacés"))
 
 	var world := _section(col, "Monde")
-	var hours: Array[float] = [-1.0, 7.4, 11.0, 18.9, 23.5]
-	var hour_names: Array[String] = ["Cycle", "Matin", "Jour", "Soir", "Nuit"]
-	var hour_row := _row(world)
-	for i in hours.size():
-		var h: float = hours[i]
-		var label: String = hour_names[i]
-		_small(hour_row, label, func() -> void:
-			request.emit(&"hour", h)
-			_done("Heure : %s" % label.to_lower()))
 	_selector(world, "Vitesse", Cheats.SPEEDS.size(),
 		func() -> int: return Cheats.SPEEDS.find(Cheats.speed),
 		func(i: int) -> String: return "×%s" % FishingHUD.fr(Cheats.SPEEDS[i], 2),
 		func(i: int) -> void: Cheats.set_speed(Cheats.SPEEDS[i]))
 	_small(_row(world), "Tout redevient normal", func() -> void:
 		Cheats.reset()
-		request.emit(&"hour", -1.0)
-		_done("Lancers, vitesse, tirages et heure remis comme avant"))
+		_done("Lancers, vitesse et tirages remis comme avant"))
 
 
 # --- Ouverture ---------------------------------------------------------------------------

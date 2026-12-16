@@ -16,7 +16,21 @@ Plusieurs scripts récents n'ont pas encore leur fichier `.uid` (`run_state.gd`,
 
 Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (normale puis boss), un quota d'or à tenir avec un nombre de lancers limité, un marchand entre les manches, et une méta-progression (perles, arbre de talents, Aquapédia, pêcheurs de départ, défis) au village autour de la mare. Cahier des charges : [PROMPT.md](PROMPT.md) v4 ; inventaire de ce qui est gardé, transformé ou supprimé : [PLAN.md](PLAN.md).
 
-## État actuel : village et méta-progression (étape 4 de la refonte)
+## Ambiance : nuit sans fin et silhouette dans le ciel (écrit, pas encore lancé)
+
+**Il fait toujours nuit, et quelque chose regarde.** L'ambiance est lourde et menaçante. Ni les tests ni le jeu n'ont été lancés depuis ce changement : rien de ce qui suit n'a encore été vu à l'écran.
+
+- **Nuit sans fin** (`scripts/world/night_cycle.gd`) : il ne fait jamais jour. Lune pâle et voilée qui glisse très lentement, ambiance froide, brouillard proche (la rive d'en face se devine, les montagnes ne sont plus que des ombres), couleurs ternies. Lanternes, feu de camp, vitres et lucioles restent allumés. Le réglage « Moment de la journée » a disparu des options et du mod menu.
+- **La silhouette** (`scripts/world/sky_watcher.gd`, dessinée dans `shaders/sky.gdshader`) : une forme colossale voûtée, cornue, qui se dresse derrière les montagnes ; ses longs doigts s'agrippent aux crêtes, des nuages lourds passent devant. Elle se tient face au regard et ne se déplace vraiment que lorsqu'on ne la regarde pas. Jusqu'à huit yeux rougeoyants s'ouvrent un à un, clignent chacun à leur rythme, et leurs pupilles fendues suivent le pêcheur. Sa lueur rougit l'ambiance et le brouillard quand elle approche.
+- **Elle réagit sans rien changer aux règles** : elle se dresse et ouvre des yeux à mesure que les lancers filent sans que le quota suive (`SkyWatcher.pressure`) ; ouvre grand les yeux et fixe le bouchon pendant une touche et le combat ; plisse les yeux quand un poisson s'échappe ; s'agite en manche boss ; se retire un peu quand le quota est tenu ; se penche, tous les yeux ouverts, sur une manche perdue. Au menu, elle reste tapie, les yeux mi-clos. Aucun chiffre de la partie ne dépend d'elle.
+- **Vue de pêche** : la caméra vise 1,5 m au-dessus de l'eau (`SKY_LIFT` dans `main.gd`), pour que le tiers haut de l'image montre le ciel.
+- **Son** : bourdon grave qui enfle avec la présence de la silhouette, souffle immense au loin de temps en temps, grillons qui se taisent quand elle approche.
+- **Interface sombre** : panneaux couleur encre, texte couleur d'os, ombres presque noires (`ui_paper`, `ui_ink`, `ui_shade` dans la palette). Les couleurs vives écrites sur un panneau passent par `UITheme.deep`, qui les éclaircit.
+- **Essais** : `--auto=…,menace_0.9` impose la présence de la silhouette (0 à 1), `menace` la rend à la partie.
+
+À vérifier en premier : que le ciel compile (OpenGL et Vulkan), que la silhouette et ses yeux se voient bien depuis la vue de pêche, que l'image ne soit pas trop noire, et la lisibilité de tous les panneaux sur fond sombre (Aquapédia, marchand, village, options, récapitulatif).
+
+## Village et méta-progression (étape 4 de la refonte)
 
 **Entre deux runs, l'étang est le village.** « Nouvelle partie » ou « Continuer » (sans run en cours) font arriver au village ; on n'y pêche pas (« On pêche pendant une run · départ au grand ponton »). Une run en cours dans la sauvegarde reprend là où elle en était. Lieux (E devant chacun ; T pour y voyager) :
 
@@ -92,7 +106,7 @@ Pour essayer le jeu sans tout rejouer : **Options → Essais → Mod menu**, pui
 - **Village et perles** : +10 / +100 perles, vider ; tout débloquer (objets et pêcheurs) ; rendre les talents ; méta à zéro (talents rendus, déblocages et défis effacés).
 - **Prochaines prises** : rareté et mutation imposées (ou hasard), prise immédiate (installé, ligne rentrée), 10 prises simulées.
 - **Aquapédia** : tout débloquer (rang Diamant, records à la taille maximale) ou tout effacer.
-- **Monde** : moment de la journée, vitesse du jeu (×0,25 à ×4), « tout redevient normal ».
+- **Monde** : vitesse du jeu (×0,25 à ×4), « tout redevient normal ».
 
 L'or et le matériel donnés deviennent le départ de la manche : ils restent si on quitte puis reprend. Lancers infinis, vitesse et tirages imposés ne sont pas enregistrés ; ils repartent à zéro quand on décoche l'option, et la vitesse revient à ×1 au menu principal.
 
@@ -106,7 +120,7 @@ L'or et le matériel donnés deviennent le départ de la manche : ils restent si
 - Le dipneuste et la carpe étoilée sont mis de côté dans `resources/fish_reserve/` (passés en Mythique) pour les zones à débloquer.
 - Les objectifs sont restés jusqu'aux défis de méta (étape 4), qui les remplacent.
 
-Pas essayés non plus dans Godot : le cycle jour-nuit, le matériel visible et les motifs des poissons.
+Pas essayés non plus dans Godot : le matériel visible et les motifs des poissons.
 
 ## Raretés et collection (étape 5, 2e partie)
 
@@ -134,7 +148,7 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 - **Végétation** (`pond_zone.gd`) : feuillus (quelques-uns dorés), sapins dentelés, bosquets de bouleaux, saules pleureurs près de l'eau, souches et troncs couchés, galets. Les arbres sont découpés en secteurs : ceux qui sont hors champ ne sont pas dessinés.
 - **Lieux marquants** (`pond_decor.gd`) : cabane fumante en face du grand ponton, barque amarrée et barque tirée au sec, clôtures, lanternes, bancs. Chaque spot a son identité : barque et bouée au ponton, feu de camp et cairn au rocher, roselière dense et saules au petit ponton.
 - **Vie** (`pond_life.gd`, maillages dans `critter_meshes.gd`) : famille de canards, héron qui change de poste quand on l'approche, grenouilles qui plongent, passereaux qui s'envolent du sentier, vol d'oiseaux au loin, papillons près des fleurs, libellules au bord de l'eau, pollen et feuilles. Décoratif : aucun effet sur la pêche. Coassements et plongeons suivent le volume « Ambiance ».
-- **Moment de la journée** (`day_cycle.gd`) : cycle d'environ un quart d'heure, qui commence en fin de matinée. Le soleil se couche derrière la cabane, face au grand ponton ; la nuit, lune, étoiles, lanternes, feu de camp, lucioles et grillons. Réglage dans Options > Affichage (Cycle, Matin, Jour, Soir, Nuit). Aucun effet sur la pêche. Les couleurs de chaque moment sont dans `_build_keys`, l'heure n'est pas sauvegardée.
+- **Nuit sans fin** (`night_cycle.gd`) : remplace l'ancien cycle jour-nuit (voir « Ambiance » plus haut). Lune voilée, rares étoiles, lanternes, feu de camp, lucioles et grillons. Aucun effet sur la pêche. Couleurs dans la palette (groupe « Nuit menaçante »).
 - **Placer un nouvel élément** : `zone.reserve()` écarte le décor aléatoire, `zone.block()` bloque le passage, `zone.clear_grass()` retire l'herbe. Un test vérifie que tout reste accessible à pied.
 
 ## Économie et sauvegarde
@@ -167,7 +181,7 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 - **Combo :** +5 % par prise consécutive (jusqu'à ×2), remis à zéro sur un ferrage raté, une casse ou une fuite.
 - **Première prise garantie :** attente de 2 s, gardon, combat court qui ne peut pas échouer.
 - **Mise en scène des belles prises** (un clic la passe) : Rare, gerbe d'éclats ; Épique, ralenti, zoom et traînée ; Légendaire, colonne de lumière et ciel assombri ; Mythique, la caméra tourne autour du pêcheur et des ondes parcourent l'étang.
-- **Ambiance** : vent, oiseaux, clapotis (plus fort près de l'eau) et bruits de pas selon le sol (planches, sable, herbe). Volumes séparés dans Options > Son.
+- **Ambiance** : vent, clapotis, grillons, bourdon grave et souffle de la silhouette du ciel (plus fort près de l'eau) et bruits de pas selon le sol (planches, sable, herbe). Volumes séparés dans Options > Son.
 - **Sons** doux générés par le jeu (lancer, plouf, touches, ferrage, moulinet, carillons de prise).
 
 **Animations du pêcheur**
@@ -281,7 +295,7 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 & $godot --path . -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, partir (départ d'une run au grand ponton), village (referme le récapitulatif et rentre au village), talents / cabane / defis / atelier / ponton (ouvre ou referme le panneau du lieu), perles (+50), avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot ; une run part d'elle-même si besoin), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir ou marchand (va à l'étal et ouvre le marchand entre deux manches), finmanche / suivante (referme le bilan ou le marchand et lance la manche suivante) / nouvellerun (run), relance / acheterobjet (premier objet de l'offre) / objet_<id> (donne ou retire un objet, ex. objet_trefle), or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, partir (départ d'une run au grand ponton), village (referme le récapitulatif et rentre au village), talents / cabane / defis / atelier / ponton (ouvre ou referme le panneau du lieu), perles (+50), avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot ; une run part d'elle-même si besoin), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir ou marchand (va à l'étal et ouvre le marchand entre deux manches), finmanche / suivante (referme le bilan ou le marchand et lance la manche suivante) / nouvellerun (run), relance / acheterobjet (premier objet de l'offre) / objet_<id> (donne ou retire un objet, ex. objet_trefle), or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / menace_<x> (présence de la silhouette du ciel imposée, de 0 à 1) / menace (la rend à la partie) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 

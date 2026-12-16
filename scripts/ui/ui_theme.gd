@@ -1,8 +1,10 @@
 class_name UITheme
 extends RefCounted
 ## Système visuel de l'interface : couleurs, typographie, panneaux, boutons à relief, touches dessinées.
-## Style « carnet de pêche » : papier crème mat, encre bleu nuit, corail pour l'action principale,
-## or pour l'argent, eau pour les informations. Tout est construit ici, à partir de la palette.
+## Style « carnet de pêche nocturne » : panneaux couleur encre, texte couleur d'os, ombres presque noires,
+## corail pour l'action principale, or pour l'argent, eau pour les informations.
+## Tout est construit ici, à partir de la palette (`ui_paper`, `ui_ink`, `ui_shade`).
+## Les couleurs vives écrites sur les panneaux passent par `deep` : éclaircies pour rester lisibles sur le fond sombre.
 
 static var _theme: Theme
 static var _fonts: Dictionary = {}
@@ -15,21 +17,31 @@ const BUNDLED_FONT: String = "res://assets/fonts/Nunito.ttf"
 # --- Couleurs -----------------------------------------------------------------
 
 static func ink(alpha: float = 1.0) -> Color:
-	return Color(Palette.get_default().text, alpha)
+	return Color(Palette.get_default().ui_ink, alpha)
 
 
 static func paper() -> Color:
-	return Palette.get_default().panel
+	return Palette.get_default().ui_paper
 
 
-## Papier légèrement plus sombre : cartes posées sur un panneau.
+## Panneau un peu plus clair : cartes posées sur un panneau.
 static func paper2() -> Color:
-	return paper().darkened(0.045)
+	return paper().lerp(ink(), 0.05)
 
 
-## Creux : puits, pistes de jauges, fonds de segments.
+## Creux : puits, pistes de jauges, fonds de segments (plus clairs que le panneau, pour qu'on les voie).
 static func paper3() -> Color:
-	return paper().darkened(0.095)
+	return paper().lerp(ink(), 0.1)
+
+
+## Ombres portées et texte posé sur les boutons clairs (or) : presque noir.
+static func shade(alpha: float = 1.0) -> Color:
+	return Color(Palette.get_default().ui_shade, alpha)
+
+
+## Couleur vive écrite sur un panneau (titres, montants, icônes) : éclaircie de `amount` pour ressortir sur l'encre.
+static func deep(c: Color, amount: float = 0.2) -> Color:
+	return c.lightened(amount * 0.8)
 
 
 static func line() -> Color:
@@ -48,9 +60,9 @@ static func gold() -> Color:
 	return Color("#E3B23C")
 
 
-## Or lisible sur le papier (montants, récompenses).
+## Or lisible sur les panneaux (montants, récompenses).
 static func gold_ink() -> Color:
-	return Color("#A87719")
+	return gold().lightened(0.08)
 
 
 static func leaf() -> Color:
@@ -64,7 +76,7 @@ static func pearl() -> Color:
 
 
 static func pearl_ink() -> Color:
-	return Palette.get_default().flower_violet.darkened(0.45)
+	return Palette.get_default().flower_violet.lightened(0.25)
 
 
 # --- Typographie -----------------------------------------------------------------
@@ -134,7 +146,7 @@ static func box(bg: Color, radius: int, shadow_alpha: float, margin: float) -> S
 	sb.anti_aliasing_size = 0.8
 	sb.set_content_margin_all(margin)
 	if shadow_alpha > 0.0:
-		sb.shadow_color = ink(shadow_alpha)
+		sb.shadow_color = shade(shadow_alpha)
 		sb.shadow_size = 16
 		sb.shadow_offset = Vector2(0.0, 6.0)
 	return sb
@@ -144,8 +156,8 @@ static func box(bg: Color, radius: int, shadow_alpha: float, margin: float) -> S
 static func panel_box(margin: float = 28.0, radius: int = 26) -> StyleBoxFlat:
 	var sb := box(paper(), radius, 0.0, margin)
 	sb.set_border_width_all(2)
-	sb.border_color = paper().darkened(0.07)
-	sb.shadow_color = ink(0.2)
+	sb.border_color = paper().lerp(ink(), 0.12)
+	sb.shadow_color = shade(0.55)
 	sb.shadow_size = 26
 	sb.shadow_offset = Vector2(0.0, 10.0)
 	return sb
@@ -155,8 +167,8 @@ static func panel_box(margin: float = 28.0, radius: int = 26) -> StyleBoxFlat:
 static func hud_box(margin: float = 14.0, radius: int = 22) -> StyleBoxFlat:
 	var sb := box(Color(paper(), 0.96), radius, 0.0, margin)
 	sb.set_border_width_all(2)
-	sb.border_color = Color(1, 1, 1, 0.55)
-	sb.shadow_color = ink(0.16)
+	sb.border_color = ink(0.1)
+	sb.shadow_color = shade(0.45)
 	sb.shadow_size = 14
 	sb.shadow_offset = Vector2(0.0, 5.0)
 	return sb
@@ -293,16 +305,16 @@ static func get_theme() -> Theme:
 	t.set_color("font_color", "Label", ink())
 
 	# Boutons : secondaire (papier), principal (corail), discret, doré.
-	_button_styles(t, "Button", paper2(), paper().darkened(0.17), ink())
+	_button_styles(t, "Button", paper2(), paper().darkened(0.5), ink())
 	t.set_type_variation("Secondary", "Button")
-	_button_styles(t, "Secondary", paper2(), paper().darkened(0.17), ink())
+	_button_styles(t, "Secondary", paper2(), paper().darkened(0.5), ink())
 	# Même bouton, plus clair : pour ressortir sur une carte, qui a déjà la teinte du bouton secondaire.
 	t.set_type_variation("Light", "Button")
-	_button_styles(t, "Light", paper().lightened(0.5), paper().darkened(0.17), ink())
+	_button_styles(t, "Light", paper().lerp(ink(), 0.16), paper().darkened(0.5), ink())
 	t.set_type_variation("Primary", "Button")
 	_button_styles(t, "Primary", coral(), coral().darkened(0.25), Color.WHITE)
 	t.set_type_variation("Gold", "Button")
-	_button_styles(t, "Gold", gold(), gold().darkened(0.3), ink())
+	_button_styles(t, "Gold", gold(), gold().darkened(0.3), shade())
 	t.set_type_variation("Ghost", "Button")
 	var ghost := box(Color(0, 0, 0, 0), RADIUS, 0.0, 12.0)
 	ghost.content_margin_left = 18
@@ -321,8 +333,8 @@ static func get_theme() -> Theme:
 	t.set_type_variation("Segment", "Button")
 	var seg := box(Color(0, 0, 0, 0), 12, 0.0, 8.0)
 	var seg_hover := box(ink(0.05), 12, 0.0, 8.0)
-	var seg_on := box(paper(), 12, 0.0, 8.0)
-	seg_on.shadow_color = ink(0.14)
+	var seg_on := box(paper().lerp(ink(), 0.16), 12, 0.0, 8.0)
+	seg_on.shadow_color = shade(0.4)
 	seg_on.shadow_size = 6
 	seg_on.shadow_offset = Vector2(0.0, 2.0)
 	t.set_stylebox("normal", "Segment", seg)
@@ -398,7 +410,7 @@ static func _button_styles(t: Theme, type: String, face: Color, lip: Color, text
 	t.set_stylebox("hover", type, lip_box(face.lightened(0.06) if face.get_luminance() < 0.8 else face.darkened(0.03), lip, false))
 	t.set_stylebox("pressed", type, lip_box(face.darkened(0.04), lip, true))
 	t.set_stylebox("hover_pressed", type, lip_box(face.darkened(0.04), lip, true))
-	var dis := lip_box(paper3(), paper().darkened(0.13), false)
+	var dis := lip_box(paper3(), paper().darkened(0.45), false)
 	t.set_stylebox("disabled", type, dis)
 	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		t.set_color(c, type, text)
@@ -413,7 +425,7 @@ static func _switch_texture(on: bool) -> ImageTexture:
 	var w: int = 64
 	var h: int = 36
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var bg: Color = teal() if on else paper().darkened(0.16)
+	var bg: Color = teal() if on else paper().lerp(ink(), 0.22)
 	var knob_x: float = w - h * 0.5 if on else h * 0.5
 	for y in h:
 		for x in w:

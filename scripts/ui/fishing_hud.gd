@@ -36,7 +36,7 @@ class GaugeBar:
 				_round(Rect2(Vector2(z0, 0.0), Vector2(z1 - z0, h)), UITheme.leaf().lightened(0.25))
 				var x: float = clampf(value, 0.0, 1.0) * size.x
 				var in_zone: bool = x >= z0 and x <= z1
-				var needle: Color = UITheme.ink() if in_zone else UITheme.coral().darkened(0.15)
+				var needle: Color = UITheme.ink() if in_zone else UITheme.deep(UITheme.coral(), 0.15)
 				_round(Rect2(Vector2(x - 4.0, -7.0), Vector2(8.0, h + 14.0)), needle)
 				draw_circle(Vector2(x, -9.0), 8.0, needle)
 				draw_circle(Vector2(x, -9.0), 3.2, UITheme.paper())
@@ -192,7 +192,7 @@ func set_fight(tension: float, zone_center: float, zone_width: float, progress: 
 		_fight_labels.visible = true
 		_gauge_panel.reset_size()
 	_gauge_right.text = "%d %%" % roundi(progress * 100.0)
-	_gauge_right.add_theme_color_override("font_color", UITheme.teal().darkened(0.1))
+	_gauge_right.add_theme_color_override("font_color", UITheme.deep(UITheme.teal(), 0.1))
 	_tension_bar.value = tension
 	_tension_bar.zone_center = zone_center
 	_tension_bar.zone_width = zone_width
@@ -224,14 +224,14 @@ func set_combo(count: int, multiplier: float) -> void:
 
 ## Message bref qui monte et s'efface ; près du bouchon s'il est à l'écran, sinon au centre.
 func show_feedback(text: String, kind: StringName, screen_pos: Vector2, on_screen: bool) -> void:
-	var col: Color = _pal.text
+	var col: Color = UITheme.ink()
 	match kind:
 		&"perfect":
 			col = UITheme.gold_ink()
 		&"good":
-			col = UITheme.leaf().darkened(0.2)
+			col = UITheme.deep(UITheme.leaf(), 0.2)
 		&"bad":
-			col = UITheme.coral().darkened(0.2)
+			col = UITheme.deep(UITheme.coral(), 0.2)
 	# Le nouveau message remplace les précédents.
 	for old: Node in _feedback_layer.get_children():
 		var oc := old as Control
@@ -311,12 +311,12 @@ func show_catch(info: Dictionary) -> void:
 	tags.add_theme_constant_override("v_separation", 6)
 	var gold_soft := Color(UITheme.gold(), 0.25)
 	if info["perfect"]:
-		tags.add_child(UITheme.icon_pill(&"hook", "Parfait +25 %", gold_soft, UITheme.gold_ink().darkened(0.2), 14))
+		tags.add_child(UITheme.icon_pill(&"hook", "Parfait +25 %", gold_soft, UITheme.deep(UITheme.gold_ink(), 0.2), 14))
 	if info["lucky"]:
-		tags.add_child(UITheme.icon_pill(&"clover", "Lancer parfait", Color(UITheme.leaf(), 0.18), UITheme.leaf().darkened(0.3), 14))
+		tags.add_child(UITheme.icon_pill(&"clover", "Lancer parfait", Color(UITheme.leaf(), 0.18), UITheme.deep(UITheme.leaf(), 0.3), 14))
 	if int(info["combo"]) > 1:
 		tags.add_child(UITheme.icon_pill(&"flame", "Combo ×%s" % fr(info["combo_multiplier"], 2), Color(UITheme.coral(), 0.18),
-			UITheme.coral().darkened(0.3), 14))
+			UITheme.deep(UITheme.coral(), 0.3), 14))
 	var rank_up: int = int(info.get("rank_up", 0))
 	if rank_up > 1:
 		tags.add_child(UITheme.icon_pill(&"medal", "Aquapédia : %s" % CatchTable.RANK_NAMES[rank_up],
@@ -428,7 +428,7 @@ func _build_gauges() -> void:
 	slack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_fight_labels.add_child(slack)
 	var snap := UITheme.make_label("Casse !", 13, 1.0, &"bold")
-	snap.add_theme_color_override("font_color", UITheme.coral().darkened(0.15))
+	snap.add_theme_color_override("font_color", UITheme.deep(UITheme.coral(), 0.15))
 	_fight_labels.add_child(snap)
 	add_child(_gauge_panel)
 	_gauge_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -459,7 +459,7 @@ func _build_combo() -> void:
 	row.add_child(UIIcon.make(&"flame", 26, UITheme.coral()))
 	row.add_child(UITheme.eyebrow("Combo", UITheme.ink(0.5), 13))
 	_combo_label = UITheme.make_label("", 26, 1.0, &"black")
-	_combo_label.add_theme_color_override("font_color", UITheme.coral().darkened(0.2))
+	_combo_label.add_theme_color_override("font_color", UITheme.deep(UITheme.coral(), 0.2))
 	row.add_child(_combo_label)
 	_combo_sub = UITheme.make_label("", 16, 0.55, &"bold")
 	row.add_child(_combo_sub)
@@ -509,7 +509,7 @@ func _chip(text: String, bg: Color, fg: Color, font_size: int = 20) -> PanelCont
 func _outlined_label(text: String, font_size: int, col: Color) -> Label:
 	var l := UITheme.make_label(text, font_size, 1.0, &"black")
 	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", _pal.panel)
+	l.add_theme_color_override("font_outline_color", UITheme.paper())
 	l.add_theme_constant_override("outline_size", 12)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l

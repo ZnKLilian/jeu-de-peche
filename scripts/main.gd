@@ -13,6 +13,7 @@ extends Node3D
 ##   --auto=…,finmanche,suivante,nouvellerun  fin de manche, manche suivante, nouvelle run.
 ##   --auto=…,partir,village  départ d'une run au grand ponton ; retour au village après le récapitulatif.
 ##   --auto=…,talents,cabane,defis,atelier,ponton,perles  panneaux du village ; 50 perles de test.
+##   --auto=…,menace_0.9,menace  impose la présence de la silhouette du ciel (0 à 1), puis la rend à la partie.
 ##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
 enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, TRAVELLING }
@@ -74,7 +75,10 @@ const DEBUG_CAMERAS: Dictionary = {
 	"plan_camp": [Vector3(-14.5, 3.4, -21.0), Vector3(-22.0, 1.0, -27.5), 50.0],
 	"plan_soleil": [Vector3(8.0, 3.0, 24.0), Vector3(-6.0, 6.0, -30.0), 65.0],
 }
-var _cycle: DayCycle
+## Hauteur (m) visée au-dessus de l'eau par la caméra de pêche, pour laisser voir le ciel.
+const SKY_LIFT: float = 1.5
+var _cycle: NightCycle
+var _watcher: SkyWatcher
 var _debug_camera: Camera3D
 var _debug_follow: Node3D          # animal suivi par la caméra de contrôle
 var _debug_reach: float = 1.0
@@ -125,15 +129,19 @@ func _ready() -> void:
 	add_child(_dash)
 	_build_ui()
 	_setup_fishing()
-	_cycle = DayCycle.new()
-	_cycle.name = "Jour"
+	_cycle = NightCycle.new()
+	_cycle.name = "Nuit"
 	add_child(_cycle)
+	_watcher = SkyWatcher.new()
+	_watcher.name = "Silhouette"
+	add_child(_watcher)
 	EventBus.upgrade_bought.connect(func(_id: StringName, _level: int, _milestone: bool) -> void: _refresh_gear())
 	EventBus.game_loaded.connect(_refresh_gear)
 	EventBus.run_started.connect(_refresh_gear)
 	_refresh_gear()
 	_parse_debug_args()
-	_cycle.setup(get_tree().get_first_node_in_group(&"eclairage") as LightingRig, zone)
+	_cycle.setup(_cycle_rig(), zone)
+	_watcher.setup(_cycle_rig(), camera, _fishing, bobber)
 	_menu.show_menu(true)
 	print("Pêcheur : %d triangles ; prêt en %d ms" % [fisher.triangle_count, Time.get_ticks_msec()])
 
@@ -240,6 +248,7 @@ func _process(delta: float) -> void:
 			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
 	_update_fov(delta)
 	_cycle.running = not state in [State.MENU, State.PAUSED]
+	_watcher.in_game = state != State.MENU
 	var at: Vector3 = fisher.global_position
 	zone.grass.walker = at
 	zone.life.walker = at
@@ -623,10 +632,11 @@ func _fishing_camera_transform(spot: FishingSpot, t: float, delta: float) -> Tra
 	var orbit: float = _fishing.camera_orbit() * s
 	from = fp + (from - fp).rotated(Vector3.UP, orbit)
 	from.y = maxf(from.y, zone.floor_height(Vector2(from.x, from.z)) + 1.6)
-	var look: Vector3 = fp + f * 7.5 - right * s * 0.3
+	# Le regard vise un peu au-dessus de l'eau : le tiers haut de l'image montre le ciel et ce qui s'y tient.
+	var look: Vector3 = fp + f * 7.5 - right * s * 0.3 + Vector3(0.0, SKY_LIFT, 0.0)
 	if _fishing.phase in [FishingController.Phase.FIGHT, FishingController.Phase.WAITING,
 			FishingController.Phase.TREMBLE, FishingController.Phase.BITE]:
-		look = look.lerp(Vector3(bobber.global_position.x, 0.0, bobber.global_position.z), 0.3)
+		look = look.lerp(Vector3(bobber.global_position.x, SKY_LIFT * 0.6, bobber.global_position.z), 0.3)
 	if _fish_look == Vector3.INF:
 		_fish_look = look
 	_fish_look = _fish_look.lerp(look, 1.0 - exp(-2.0 * delta))
@@ -865,8 +875,6 @@ func _on_mod_request(action: StringName, value: Variant) -> void:
 		&"gear":
 			_econ.refresh()
 			_refresh_gear()
-		&"hour":
-			_cycle.forced_hour = float(value)
 		&"catch":
 			if state == State.FISHING and _fishing.is_settled():
 				_fishing.debug_catch()
@@ -1038,7 +1046,7 @@ func _parse_debug_args() -> void:
 			# Les essais automatiques ne touchent jamais la vraie sauvegarde.
 			SaveManager.base_dir = "user://debug"
 			GameOptions.persist = false
-			_cycle.forced_hour = DayCycle.START_HOUR  # même lumière d'un essai à l'autre ; heure_<h> la change
+			_cycle.time = 0.0  # même lune d'un essai à l'autre
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://debug"))
 		for prefix: String in ["--shots=", "--auto="]:
 			if not arg.begins_with(prefix):
@@ -1059,8 +1067,11 @@ func _run_debug(delta: float) -> void:
 		if action.begins_with("forcer_"):
 			EconomyManager.forced_rarity = StringName(action.trim_prefix("forcer_"))
 			continue
-		if action.begins_with("heure_"):
-			_cycle.forced_hour = action.trim_prefix("heure_").to_float()
+		if action.begins_with("menace_"):
+			_watcher.forced = clampf(action.trim_prefix("menace_").to_float(), 0.0, 1.0)
+			continue
+		if action == "menace":
+			_watcher.forced = -1.0
 			continue
 		if action.begins_with("materiel_"):
 			for u: UpgradeData in EconomyManager.upgrades:
@@ -1085,9 +1096,6 @@ func _run_debug(delta: float) -> void:
 			continue
 		if action.begins_with("ombres_"):
 			_cycle_rig().sun.shadow_enabled = action.ends_with("1")
-			continue
-		if action == "cycle":
-			_cycle.forced_hour = -1.0
 			continue
 		if action.begins_with("objet_"):
 			RunState.debug_toggle_item(StringName(action.trim_prefix("objet_")))

@@ -27,7 +27,8 @@ Le rendu évoque un diorama de figurines peintes : net, doux, lisible, sans bril
 - **Matériaux :** StandardMaterial3D avec roughness entre 0,85 et 1, metallic à 0, spéculaire entre 0 et 0,2.
 - **Textures :** aplats et dégradés doux par vertex colors ou atlas de palette. Grain très léger facultatif. Ni textures photo, ni normal maps bruitées.
 - **Densité :** poissons de 200 à 800 triangles, décors de 100 à 500, pêcheur 1 500 au plus. Même échelle de détail partout.
-- **Lumière :** un soleil chaud, une ambiance froide, ombres douces, SSAO discret, brouillard léger au loin, tonemapping AgX. Pas de lens flare. Glow faible, réservé aux prises rares.
+- **Lumière :** nuit sans fin, lourde et menaçante : lune pâle et voilée, ambiance froide, brouillard proche, couleurs ternies, tonemapping AgX. Les lanternes sont les seules lumières chaudes. Pas de lens flare. Glow faible, réservé aux prises rares.
+- **La menace :** une silhouette colossale se dresse derrière les montagnes et observe le pêcheur ; ses yeux rougeoyants s'ouvrent à mesure que la manche tourne mal. Elle réagit à la partie sans en changer les règles.
 - **Eau :** mate et stylisée, vagues à facettes, couleur selon la profondeur, écume nette autour des objets, reflets quasi absents.
 - **Propreté :** MSAA 4x, aucun z-fighting, aucune intersection visible, beaucoup d'espace vide autour du bouchon.
 - **Caméra de pêche :** vue 3/4 stable, FOV 45°, pêcheur en bas à gauche, eau sur environ 60 % de l'écran.
@@ -144,7 +145,7 @@ L'étal apparaît entre deux manches, à l'emplacement du comptoir de la zone.
 
 ## Visuels et animations
 
-- **Vie permanente :** respiration du pêcheur, herbe et arbres au vent, nuages, oiseaux, ombres de poissons, cycle jour-nuit, météo.
+- **Vie permanente :** respiration du pêcheur, herbe et arbres au vent, nuages, lucioles, ombres de poissons, la silhouette du ciel qui observe, météo.
 - **Lancer :** anticipation, fouet de la canne, ligne courbe physique, arc du bouchon, ondulations à l'impact.
 - **Combat :** canne qui plie selon la tension, sillage, éclaboussures à facettes, ligne qui vire au rouge près de la casse.
 - **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra, puis sa carte affiche nom, rareté, poids, record et valeur, qui vole vers le compteur du quota.
@@ -164,13 +165,13 @@ Toute mise en scène se passe d'un clic.
 
 ## Interface et audio
 
-- **Style :** panneaux crème mats, coins arrondis, ombre douce, police ronde et lisible, icônes dessinées dans le même style.
+- **Style :** panneaux sombres couleur encre, texte couleur d'os, coins arrondis, ombre profonde, police ronde et lisible, icônes dessinées dans le même style.
 - **HUD de run :** en haut, zone et manche (ex. 3-B), quota et or de la manche, lancers restants. À droite, les objets possédés. Rien ne cache le bouchon. Au village : HUD allégé (perles) et invite « E » près des lieux.
 - **Menus :** marchand, Aquapédia, talents, pêcheurs, défis, succès, statistiques, options ; aucun ne demande plus de 2 clics.
 - **Confort :** tutoriel de moins d'une minute pendant la première manche, infobulles avec valeur avant et après, Espace pour lancer, Échap pour fermer ou se relever, récapitulatif de fin de run.
 - **Audio :** clics et moulinet doux, eau, un jingle par rareté, montée musicale quand le quota approche ou en manche boss, ambiance par zone. Sons générés ou libres de droits.
 - **Options :** volumes séparés, plein écran, secousses, réduction des flashs, qualité graphique, champ de vision. Chaque rareté a aussi un symbole, pas seulement une couleur.
-- **Mod menu (triche) :** activable dans les options (Essais → Mod menu), touche F8 en jeu ou bouton dans la pause : or, améliorations, lancers, manches, prises imposées, Aquapédia, heure, vitesse du jeu. Sert à essayer le jeu sans tout rejouer.
+- **Mod menu (triche) :** activable dans les options (Essais → Mod menu), touche F8 en jeu ou bouton dans la pause : or, améliorations, lancers, manches, prises imposées, Aquapédia, vitesse du jeu. Sert à essayer le jeu sans tout rejouer.
 
 ## Exigences techniques
 
@@ -259,3 +260,4 @@ Village et méta, choix par défaut (à contester si besoin) :
 - Fin de run : « Retour au village » (fondu jusqu'au grand ponton) ; abandon depuis la pause en deux pressions (confirmation), la run compte comme perdue.
 - Sauvegarde : reste en version 4, les champs de la méta s'ajoutent (absents = méta à zéro) ; « Nouvelle partie » efface aussi la méta.
 - **Eau en OpenGL** : en mode Compatibilité, la profondeur lue par le shader de l'eau va de 0 à 1 ; elle est ramenée à -1..1 (`CURRENT_RENDERER == RENDERER_COMPATIBILITY`), sinon l'épaisseur d'eau tombait à zéro et toute la surface passait en écume grise. Même rendu qu'en Vulkan, sans chemin de repli à part.
+- **Ambiance nocturne et menace dans le ciel** (demande : « tout le temps de nuit, une menace dans le ciel qui nous observe pendant qu'on pêche ; ambiance lourde et menaçante »). Choix posés au joueur : **silhouette colossale** derrière les nuages et les montagnes (plutôt qu'un œil géant, une lune qui regarde ou des yeux dans les nuages) ; elle **réagit sans règle** (aucun chiffre de la partie ne dépend d'elle) ; le changement touche **le monde, le son et l'interface** ; le réglage « Moment de la journée » est **supprimé**. Choix par défaut, à contester : silhouette voûtée et cornue, mains agrippées aux crêtes, jusqu'à huit yeux rouges à pupille fendue ; elle ne se déplace vraiment que hors du champ ; sa présence suit `SkyWatcher.pressure` (lancers dépensés × quota manquant, jamais sous 0,35 en manche boss) ; regard fixe sur le bouchon pendant le combat, yeux plissés sur une fuite, tous les yeux ouverts sur une manche perdue. Vue de pêche relevée de 1,5 m pour montrer le ciel. Son : bourdon grave, souffle lointain, grillons qui se taisent. Interface : panneaux encre, texte os, couleurs vives éclaircies (`UITheme.deep`). Les couleurs du jour restent dans la palette (objets du monde, ligne, bouchon).

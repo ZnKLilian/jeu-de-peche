@@ -195,9 +195,9 @@ func _place_button(index: int, distance: float) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = here
 	b.custom_minimum_size = Vector2(0.0, 68.0)
-	b.add_theme_stylebox_override("normal", UITheme.lip_box(UITheme.paper2(), UITheme.paper().darkened(0.16), false, 16, 4))
-	b.add_theme_stylebox_override("hover", UITheme.lip_box(UITheme.paper2().lightened(0.4), UITheme.paper().darkened(0.16), false, 16, 4))
-	b.add_theme_stylebox_override("pressed", UITheme.lip_box(UITheme.paper2().darkened(0.05), UITheme.paper().darkened(0.16), true, 16, 4))
+	b.add_theme_stylebox_override("normal", UITheme.lip_box(UITheme.paper2(), UITheme.paper().darkened(0.5), false, 16, 4))
+	b.add_theme_stylebox_override("hover", UITheme.lip_box(UITheme.paper2().lerp(UITheme.ink(), 0.1), UITheme.paper().darkened(0.5), false, 16, 4))
+	b.add_theme_stylebox_override("pressed", UITheme.lip_box(UITheme.paper2().darkened(0.05), UITheme.paper().darkened(0.5), true, 16, 4))
 	b.add_theme_stylebox_override("disabled", UITheme.box(Color(UITheme.paper2(), 0.5), 16, 0.0, 10.0))
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

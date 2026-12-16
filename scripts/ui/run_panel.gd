@@ -55,10 +55,10 @@ func show_round(report: Dictionary) -> void:
 	lines.add_child(_line(&"coin", "En poche", gold_before.minus(bonus).minus(interest).format(), UITheme.ink()))
 	if int(report["casts_left"]) > 0:
 		lines.add_child(_line(&"rod", "Lancers non utilisés (%d)" % int(report["casts_left"]), "+%s" % bonus.format(),
-			UITheme.leaf().darkened(0.2)))
+			UITheme.deep(UITheme.leaf(), 0.2)))
 	if not interest.is_zero():
-		lines.add_child(_line(&"bag", "Bas de laine (intérêts)", "+%s" % interest.format(), UITheme.leaf().darkened(0.2)))
-	lines.add_child(_line(&"target", "Quota", "−%s" % (report["quota"] as BigNumber).format(), UITheme.coral().darkened(0.2)))
+		lines.add_child(_line(&"bag", "Bas de laine (intérêts)", "+%s" % interest.format(), UITheme.deep(UITheme.leaf(), 0.2)))
+	lines.add_child(_line(&"target", "Quota", "−%s" % (report["quota"] as BigNumber).format(), UITheme.deep(UITheme.coral(), 0.2)))
 	lines.add_child(UITheme.divider())
 	lines.add_child(_line(&"coin", "Il te reste", (report["gold_after"] as BigNumber).format(), UITheme.gold_ink(), 24))
 	var next: int = RunState.current_round
@@ -96,7 +96,7 @@ func show_end(summary: Dictionary, report: Dictionary) -> void:
 	var won: bool = summary["result"] == &"victoire"
 	_box.add_child(UITheme.eyebrow("Run n° %d  ·  graine %d" % [int(GameState.stat("runs")), int(summary["seed"])]))
 	var title: Label = UITheme.title("Run gagnée !" if won else "Run perdue", 44)
-	title.add_theme_color_override("font_color", UITheme.leaf().darkened(0.3) if won else UITheme.coral().darkened(0.25))
+	title.add_theme_color_override("font_color", UITheme.deep(UITheme.leaf(), 0.3) if won else UITheme.deep(UITheme.coral(), 0.25))
 	_box.add_child(title)
 	if not won and not report.is_empty():
 		var missing: BigNumber = (report["quota"] as BigNumber).minus(report["gold_before"])
@@ -121,7 +121,7 @@ func show_end(summary: Dictionary, report: Dictionary) -> void:
 		grid.add_child(_stat(&"trophy", "Meilleure prise", "—"))
 	else:
 		grid.add_child(_stat(&"trophy", "Meilleure prise", "%s  ·  %s" % [best["name"], (best["value"] as BigNumber).format()],
-			Rarities.color(best["rarity"]).darkened(0.2)))
+			UITheme.deep(Rarities.color(best["rarity"]), 0.2)))
 	_build_pearls(summary)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
@@ -170,10 +170,10 @@ func _build_pearls(summary: Dictionary) -> void:
 	col.add_child(UITheme.make_label(detail, 15, 0.6, &"bold"))
 	var done: Array = summary.get("challenges", [])
 	if not done.is_empty():
-		col.add_child(_tag_line(&"check", "Défis réussis : " + ", ".join(done), UITheme.leaf().darkened(0.25)))
+		col.add_child(_tag_line(&"check", "Défis réussis : " + ", ".join(done), UITheme.deep(UITheme.leaf(), 0.25)))
 	var unlocks: Array = summary.get("unlocks", [])
 	if not unlocks.is_empty():
-		col.add_child(_tag_line(&"sparkle", "Débloqué : " + ", ".join(unlocks), UITheme.teal().darkened(0.2)))
+		col.add_child(_tag_line(&"sparkle", "Débloqué : " + ", ".join(unlocks), UITheme.deep(UITheme.teal(), 0.2)))
 	col.add_child(UITheme.make_label("Au village : %d perles  ·  l'arbre des talents t'attend." % GameState.pearls, 14, 0.5))
 
 

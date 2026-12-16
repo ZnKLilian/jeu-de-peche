@@ -137,7 +137,7 @@ func _rebuild() -> void:
 	var luck: float = EconomyManager.luck(false) * 100.0
 	_chips.add_child(_chip(&"fish", "Découvertes", "%d / %d" % [found, list.size()], UITheme.teal()))
 	_chips.add_child(_chip(&"pearl", "Perles", str(GameState.pearls), UITheme.pearl_ink()))
-	_chips.add_child(_chip(&"clover", "Chance", "+%s %%" % FishingHUD.fr(luck, 0), UITheme.leaf().darkened(0.15)))
+	_chips.add_child(_chip(&"clover", "Chance", "+%s %%" % FishingHUD.fr(luck, 0), UITheme.deep(UITheme.leaf(), 0.15)))
 	var muts: PackedStringArray = []
 	for m: StringName in Mutations.ORDER:
 		if Mutations.condition(m) == "":
@@ -174,7 +174,7 @@ func _card(f: FishData) -> Control:
 	var card := PanelContainer.new()
 	var sb := UITheme.card_box(12.0)
 	if not known:
-		sb.bg_color = UITheme.paper2().darkened(0.03)
+		sb.bg_color = UITheme.paper2().lerp(UITheme.ink(), 0.04)
 		sb.shadow_size = 0
 	if rank > 0:
 		sb.border_color = CatchTable.RANK_COLORS[rank]

@@ -183,7 +183,7 @@ func _build_talents() -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		columns.add_child(col)
 		var title := UITheme.make_label(TalentData.BRANCH_NAMES[b], 24, 1.0, &"black")
-		title.add_theme_color_override("font_color", tints[bi].darkened(0.15))
+		title.add_theme_color_override("font_color", UITheme.deep(tints[bi], 0.15))
 		col.add_child(title)
 		col.add_child(UITheme.make_label(TalentData.BRANCH_TEXTS[b], 15, 0.55, &"bold"))
 		for t: TalentData in MetaManager.branch(b):
@@ -266,7 +266,7 @@ func _build_fishers() -> void:
 		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(names)
 		names.add_child(UITheme.make_label(f.display_name, 22, 1.0, &"black"))
-		names.add_child(UITheme.eyebrow(f.title, f.color.darkened(0.2), 12))
+		names.add_child(UITheme.eyebrow(f.title, UITheme.deep(f.color, 0.2), 12))
 		var desc := UITheme.make_label(f.description, 16, 0.7, &"bold")
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -367,7 +367,7 @@ func _build_workshop() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		card.add_child(row)
-		row.add_child(UIIcon.make(e["icon"] if unlocked else &"lock", 28, UITheme.teal().darkened(0.2) if unlocked else UITheme.ink(0.45)))
+		row.add_child(UIIcon.make(e["icon"] if unlocked else &"lock", 28, UITheme.deep(UITheme.teal(), 0.2) if unlocked else UITheme.ink(0.45)))
 		var text := VBoxContainer.new()
 		text.add_theme_constant_override("separation", -2)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -443,13 +443,13 @@ func _info(icon: StringName, text: String) -> HBoxContainer:
 func _condition_line(cond: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	row.add_child(UIIcon.make(&"lock", 16, UITheme.coral().darkened(0.15)))
+	row.add_child(UIIcon.make(&"lock", 16, UITheme.deep(UITheme.coral(), 0.15)))
 	var text: String = Conditions.describe(cond)
 	var p: String = Conditions.progress_text(cond)
 	if p != "":
 		text += "  ·  " + p
 	var l := UITheme.make_label(text, 14, 0.75, &"bold")
-	l.add_theme_color_override("font_color", UITheme.coral().darkened(0.3))
+	l.add_theme_color_override("font_color", UITheme.deep(UITheme.coral(), 0.3))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)

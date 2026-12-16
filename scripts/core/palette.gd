@@ -30,6 +30,28 @@ extends Resource
 @export var night_horizon: Color
 @export var moon: Color
 
+@export_group("Nuit menaçante")
+## Haut du ciel, milieu et horizon de la nuit sans fin ; brume au ras de l'horizon.
+@export var dread_top: Color
+@export var dread_sky: Color
+@export var dread_horizon: Color
+@export var dread_fog: Color
+## Lumière de lune voilée et ambiance de la nuit.
+@export var dread_moon: Color
+@export var dread_ambient: Color
+## Nuages lourds, leur bord éclairé par la lune.
+@export var cloud_dark: Color
+@export var cloud_rim: Color
+## La silhouette du ciel : corps, et lueur de ses yeux.
+@export var watcher_body: Color
+@export var watcher_eye: Color
+
+@export_group("Interface")
+## Panneaux couleur encre, texte couleur d'os, ombres presque noires.
+@export var ui_paper: Color
+@export var ui_ink: Color
+@export var ui_shade: Color
+
 @export_group("Personnages")
 @export var skin: Color
 @export var cloth_dark: Color

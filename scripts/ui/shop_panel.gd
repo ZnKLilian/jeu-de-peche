@@ -179,7 +179,7 @@ func _build_offers(col: VBoxContainer) -> void:
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 8)
 		box.add_child(top)
-		top.add_child(UIIcon.make(it.icon, 30, UITheme.teal().darkened(0.2)))
+		top.add_child(UIIcon.make(it.icon, 30, UITheme.deep(UITheme.teal(), 0.2)))
 		var name_l := UITheme.make_label(it.display_name, 19, 1.0, &"black")
 		name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -213,7 +213,7 @@ func _build_owned(col: VBoxContainer) -> void:
 			continue
 		var id: StringName = RunState.items[i]
 		var it: ItemData = EconomyManager.item(id)
-		row.add_child(UIIcon.make(it.icon, 24, UITheme.teal().darkened(0.2)))
+		row.add_child(UIIcon.make(it.icon, 24, UITheme.deep(UITheme.teal(), 0.2)))
 		var text := VBoxContainer.new()
 		text.add_theme_constant_override("separation", -2)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL

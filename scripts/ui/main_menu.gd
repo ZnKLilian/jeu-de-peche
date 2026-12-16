@@ -57,7 +57,7 @@ func _ready() -> void:
 	badge.add_theme_constant_override("separation", 10)
 	_panel.add_child(badge)
 	badge.add_child(UIIcon.make(&"hook", 22, UITheme.coral()))
-	badge.add_child(UITheme.eyebrow("Rogue-lite de pêche", UITheme.coral().darkened(0.1), 15))
+	badge.add_child(UITheme.eyebrow("Rogue-lite de pêche", UITheme.deep(UITheme.coral(), 0.1), 15))
 	var title := UITheme.title("Jeu de pêche", 92)
 	title.add_theme_constant_override("line_spacing", -12)
 	_panel.add_child(title)
@@ -226,7 +226,7 @@ func _build_confirm() -> void:
 	var titles := VBoxContainer.new()
 	titles.add_theme_constant_override("separation", 0)
 	head.add_child(titles)
-	titles.add_child(UITheme.eyebrow("Nouvelle partie", UITheme.coral().darkened(0.1)))
+	titles.add_child(UITheme.eyebrow("Nouvelle partie", UITheme.deep(UITheme.coral(), 0.1)))
 	titles.add_child(UITheme.title("Repartir de zéro ?", 34))
 	var info := UITheme.make_label("Ta partie en cours sera remplacée : run en cours, perles, talents, déblocages, défis, Aquapédia et records repartent de zéro.", 20, 0.7)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

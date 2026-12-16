@@ -160,7 +160,7 @@ func _refresh_stats() -> void:
 	for c: Node in _stats.get_children():
 		c.free()
 	_stats.add_child(_stat(&"clock", "Temps de jeu", MainMenu.play_time_text(GameState.stat("play_time")), UITheme.teal()))
-	_stats.add_child(_stat(&"fish", "Prises", "%d" % int(GameState.stat("catches")), UITheme.coral().darkened(0.1)))
+	_stats.add_child(_stat(&"fish", "Prises", "%d" % int(GameState.stat("catches")), UITheme.deep(UITheme.coral(), 0.1)))
 	_stats.add_child(_stat(&"coin", "Or gagné", GameState.gold_earned.format(), UITheme.gold_ink()))
 
 

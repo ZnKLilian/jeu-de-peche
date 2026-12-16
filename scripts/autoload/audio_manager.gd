@@ -15,11 +15,17 @@ var water_near: float = 1.0
 var night: float = 0.0
 ## Vent de la course ninja (0 à 1).
 var rush: float = 0.0
+## Présence de la silhouette du ciel (0 à 1), réglée par `SkyWatcher` : bourdon grave, souffle,
+## et les grillons qui se taisent quand elle approche.
+var dread: float = 0.0
 var _wind: AudioStreamPlayer
 var _water: AudioStreamPlayer
 var _crickets: AudioStreamPlayer
 var _bird: AudioStreamPlayer
 var _critter: AudioStreamPlayer
+var _drone: AudioStreamPlayer
+var _breath: AudioStreamPlayer
+var _breath_wait: float = 12.0
 var _songs: Array[AudioStreamWAV] = []
 var _bird_wait: float = 3.0
 
@@ -91,6 +97,11 @@ func _build_ambience() -> void:
 	_wind = _loop_player(_wind_loop())
 	_water = _loop_player(_lap_loop())
 	_crickets = _loop_player(_cricket_loop())
+	_drone = _loop_player(_drone_loop())
+	_breath = AudioStreamPlayer.new()
+	_breath.bus = &"Ambiance"
+	_breath.stream = _breath_sound()
+	add_child(_breath)
 	_bird = AudioStreamPlayer.new()
 	_bird.bus = &"Ambiance"
 	add_child(_bird)
@@ -127,7 +138,18 @@ func _process(delta: float) -> void:
 	_wind.volume_db = move_toward(_wind.volume_db, lerpf(-17.0, -6.0, rush), real * 25.0)
 	_wind.pitch_scale = 1.0 + 0.6 * rush
 	_water.volume_db = move_toward(_water.volume_db, lerpf(-44.0, -13.0, clampf(water_near, 0.0, 1.0)), real * 25.0)
-	_crickets.volume_db = move_toward(_crickets.volume_db, lerpf(-60.0, -21.0, smoothstep(0.4, 0.75, night)), real * 25.0)
+	var hush: float = 1.0 - smoothstep(0.35, 0.8, dread)  # la nature se tait quand elle approche
+	_crickets.volume_db = move_toward(_crickets.volume_db,
+		lerpf(-60.0, -21.0, smoothstep(0.4, 0.75, night) * hush), real * 25.0)
+	_drone.volume_db = move_toward(_drone.volume_db, lerpf(-30.0, -7.0, dread), real * 8.0)
+	_drone.pitch_scale = 1.0 - 0.06 * dread
+	_breath_wait -= real
+	if _breath_wait <= 0.0:
+		_breath_wait = _rng.randf_range(14.0, 30.0) * lerpf(1.0, 0.5, dread)
+		if dread > 0.25:
+			_breath.volume_db = lerpf(-22.0, -6.0, dread)
+			_breath.pitch_scale = _rng.randf_range(0.85, 1.05)
+			_breath.play()
 	_bird_wait -= real
 	if _bird_wait <= 0.0 and night < 0.5:
 		_bird_wait = _rng.randf_range(3.5, 10.0)
@@ -185,6 +207,39 @@ func _lap_loop() -> AudioStreamWAV:
 			phase += TAU * f * (1.0 + t * 6.0) / RATE
 			buf[at + i] += sin(phase) * amp * exp(-t * 45.0) * (1.0 - exp(-t * 500.0))
 	return _make_loop(buf)
+
+
+## Bourdon grave : deux notes très basses qui battent l'une contre l'autre, leurs harmoniques
+## (audibles sur de petits haut-parleurs) et un grondement de bruit filtré qui enfle lentement.
+func _drone_loop() -> AudioStreamWAV:
+	var buf := _buffer(12.5)
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var swell: float = 0.6 + 0.4 * sin(TAU * t / 12.0 - 1.2)
+		var tone: float = sin(TAU * 41.2 * t) + 0.8 * sin(TAU * 43.65 * t) \
+			+ 0.45 * sin(TAU * 82.4 * t + 0.3) + 0.3 * sin(TAU * 123.5 * t) * (0.5 + 0.5 * sin(TAU * t / 4.0))
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.02
+		lp2 += (lp - lp2) * 0.05
+		buf[i] = tone * 0.11 * swell + lp2 * 3.2 * (0.4 + 0.6 * swell)
+	return _make_loop(buf, 1.5)
+
+
+## Souffle immense, au loin : une longue inspiration puis une expiration, grave et feutrée.
+func _breath_sound() -> AudioStreamWAV:
+	var buf := _buffer(5.5)
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var env: float = smoothstep(0.0, 2.0, t) * (1.0 - smoothstep(2.0, 2.4, t)) * 0.7 \
+			+ smoothstep(2.3, 2.8, t) * (1.0 - smoothstep(3.0, 5.5, t))
+		var cut: float = lerpf(0.012, 0.03, env)
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * cut
+		lp2 += (lp - lp2) * 0.08
+		buf[i] = (lp2 * 9.0 + sin(TAU * 55.0 * t) * 0.08) * env
+	return _to_wav(buf)
 
 
 ## Grillons : deux chanteurs, stridulations brèves et espacées.

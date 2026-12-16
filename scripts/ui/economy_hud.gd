@@ -272,7 +272,7 @@ func _refresh_run() -> void:
 	var left: int = RunState.casts_left if RunState.round_open else RunState.next_casts()
 	_casts_label.text = ("%d lancer%s" if RunState.round_open else "Prochaine : %d lancer%s") % [left, "s" if left > 1 else ""]
 	var low: bool = RunState.round_open and left <= 2
-	_casts_label.add_theme_color_override("font_color", UITheme.coral().darkened(0.2) if low else UITheme.ink())
+	_casts_label.add_theme_color_override("font_color", UITheme.deep(UITheme.coral(), 0.2) if low else UITheme.ink())
 	_casts_icon.set_icon(&"rod", UITheme.coral() if low else UITheme.ink(0.8))
 	_end_hint.visible = RunState.round_open and left > 0
 	_shop_hint.visible = RunState.shop_open()
@@ -344,12 +344,12 @@ func _on_upgrade_bought(id: StringName, level: int, milestone: bool) -> void:
 
 func _on_challenge_completed(c: ChallengeData) -> void:
 	AudioManager.play(&"objectif", -2.0, 0.0)
-	celebrate("Défi réussi : %s   +%d perles" % [c.display_name, c.pearls], UITheme.leaf().darkened(0.2), &"check")
+	celebrate("Défi réussi : %s   +%d perles" % [c.display_name, c.pearls], UITheme.deep(UITheme.leaf(), 0.2), &"check")
 
 
 func _on_content_unlocked(kind: StringName, _id: StringName, display_name: String) -> void:
 	var what: String = "Nouveau pêcheur à la cabane" if kind == &"fisher" else "Nouvel objet chez le marchand"
-	celebrate("%s : %s" % [what, display_name], UITheme.teal().darkened(0.2), &"sparkle")
+	celebrate("%s : %s" % [what, display_name], UITheme.deep(UITheme.teal(), 0.2), &"sparkle")
 
 
 func _on_rank_up(fish: FishData, rank: int) -> void:
@@ -357,7 +357,7 @@ func _on_rank_up(fish: FishData, rank: int) -> void:
 		return  # le premier rang (Bronze) est annoncé par « Nouvelle espèce » sur la carte de prise
 	AudioManager.play(&"collection", -3.0, 0.0)
 	celebrate("Aquapédia : %s passe %s" % [fish.display_name, CatchTable.RANK_NAMES[rank]],
-		CatchTable.RANK_COLORS[rank].darkened(0.35), &"medal")
+		UITheme.deep(CatchTable.RANK_COLORS[rank], 0.35), &"medal")
 
 
 func _next_toast() -> void:
@@ -538,7 +538,7 @@ func _shortcut(icon: StringName, text: String, key: String) -> Button:
 	var sb := UITheme.hud_box(8.0, 999)
 	b.add_theme_stylebox_override("normal", sb)
 	var hover: StyleBoxFlat = sb.duplicate()
-	hover.bg_color = UITheme.paper().lightened(0.35)
+	hover.bg_color = UITheme.paper().lerp(UITheme.ink(), 0.12)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)
 	b.add_theme_stylebox_override("hover_pressed", hover)
@@ -659,7 +659,7 @@ func _shop_row(u: UpgradeData) -> Control:
 	var arrow := UIIcon.make(&"arrow_right", 14, UITheme.ink(0.4))
 	effect.add_child(arrow)
 	var next := UITheme.make_label("", 17, 1.0, &"black")
-	next.add_theme_color_override("font_color", UITheme.leaf().darkened(0.15))
+	next.add_theme_color_override("font_color", UITheme.deep(UITheme.leaf(), 0.15))
 	effect.add_child(next)
 	var subject := UITheme.make_label("", 14, 0.55)
 	subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

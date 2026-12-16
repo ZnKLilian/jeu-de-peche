@@ -20,7 +20,7 @@ func _draw() -> void:
 		return
 	var d: FishData = Mutations.looks(data, muts)
 	var pal: Palette = Palette.get_default()
-	var silhouette := Color(pal.text, 0.22)
+	var silhouette := UITheme.ink(0.22)
 	# Le poisson tient dans la boîte, queue à gauche, museau à droite.
 	var tail_w: float = 0.2
 	var aspect: float = clampf(d.height_ratio, 0.14, 0.5)
@@ -54,7 +54,7 @@ func _draw() -> void:
 	var dorsal := PackedVector2Array([
 		Vector2(dx - body_len * 0.14 * ds, dy + 2.0), Vector2(dx - body_len * 0.04, dy - H * 0.42 * ds),
 		Vector2(dx + body_len * 0.1 * ds, dy + 2.0)])
-	var outline: Color = Color(pal.text, 0.35) if discovered else Color(0, 0, 0, 0)
+	var outline: Color = UITheme.ink(0.35) if discovered else Color(0, 0, 0, 0)
 	draw_colored_polygon(tail, d.color_fin if discovered else silhouette)
 	draw_colored_polygon(dorsal, d.color_fin if discovered else silhouette)
 	var body := PackedVector2Array(top)

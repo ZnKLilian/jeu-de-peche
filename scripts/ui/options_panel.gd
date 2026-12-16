@@ -13,7 +13,6 @@ var _fov: HSlider
 var _effects: HSlider
 var _ambience: HSlider
 var _flashes: CheckButton
-var _moment: HSlider
 var _hints: CheckButton
 var _mod_menu: CheckButton
 var _quality: HSlider
@@ -86,13 +85,6 @@ func _ready() -> void:
 	_fov.tooltip_text = "Pendant la balade, un peu plus large en 1re personne. La vue de pêche garde son cadrage."
 	_fov.value_changed.connect(func(v: float) -> void:
 		GameOptions.fov = v
-		_commit())
-	display.add_child(UITheme.divider())
-	_moment = _slider(display, "Moment de la journée", 0.0, 4.0, 1.0,
-		func(v: float) -> String: return DayCycle.MODE_NAMES[roundi(v)], 64.0)
-	_moment.tooltip_text = "Cycle : le jour et la nuit se suivent, en un quart d'heure environ. Aucun effet sur la pêche."
-	_moment.value_changed.connect(func(v: float) -> void:
-		GameOptions.day_mode = roundi(v)
 		_commit())
 	display.add_child(UITheme.divider())
 	_flashes = _check(display, "Réduire les flashs", "Pas de clignotement, halos et fondus plus doux")
@@ -205,7 +197,6 @@ func refresh() -> void:
 	_set_slider(_quality, float(GameOptions.quality))
 	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
 	_set_slider(_fov, GameOptions.fov)
-	_set_slider(_moment, float(GameOptions.day_mode))
 	_set_slider(_effects, GameOptions.volume_effects)
 	_set_slider(_ambience, GameOptions.volume_ambience)
 

@@ -125,7 +125,7 @@ func _process(delta: float) -> void:
 		c.transform = Transform3D(Basis(Vector3.UP, delta * 0.0035), Vector3.ZERO) * c.transform
 
 
-## Moment de la journée : ciel `sky` et part de nuit (0 à 1), donnés par `DayCycle`.
+## Ciel `sky` et part de nuit (0 à 1), donnés par `NightCycle` (toujours la nuit).
 func set_daylight(sky: Color, night: float) -> void:
 	water.set_sky(sky)
 	_cloud_mat.emission = sky

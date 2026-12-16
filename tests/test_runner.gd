@@ -59,7 +59,8 @@ func _run() -> void:
 	_test_catch_show()
 	_test_walkable_shore()
 	_test_pond_life()
-	_test_day_cycle()
+	_test_night()
+	_test_watcher_pressure()
 	_test_gear_looks()
 	_test_fish_patterns()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
@@ -316,32 +317,33 @@ func _test_fish_patterns() -> void:
 		_check(box.size.x < f.length * 1.45 and box.size.y < f.length * (f.height_ratio * 2.2 + 0.3), "%s : rien ne dépasse du corps" % id)
 
 
-## La lumière change sans à-coup sur 24 h, et la journée garde les couleurs de base.
-func _test_day_cycle() -> void:
-	var cycle := DayCycle.new()
+## La nuit ne finit jamais : couleurs fixes, la lune ne fait que glisser doucement.
+func _test_night() -> void:
 	var pal := Palette.get_default()
-	var day: Dictionary = cycle.state_at(DayCycle.START_HOUR)
-	_check(_near(day["height"], 48.0) and _near(day["yaw"], -35.0) and _near(day["light"], 1.75) and _near(day["night"], 0.0), "jour : lumière de base")
-	_check((day["sky"] as Color).is_equal_approx(pal.sky) and (day["light_color"] as Color).is_equal_approx(pal.sun), "jour : couleurs de base")
-	_check(_near(cycle.state_at(0.5)["night"], 1.0) and bool(cycle.state_at(0.5)["moon"]), "minuit : nuit et lune")
-	var worst_light: float = 0.0
-	var worst_color: float = 0.0
-	var lit_swap: float = 0.0
-	var prev: Dictionary = cycle.state_at(0.0)
-	for i in range(1, 2401):
-		var s: Dictionary = cycle.state_at(i * 0.01)
-		worst_light = maxf(worst_light, absf(float(s["light"]) - float(prev["light"])))
-		for k: String in ["top", "sky", "horizon", "ambient_color", "light_color"]:
-			var a: Color = s[k]
-			var b: Color = prev[k]
-			worst_color = maxf(worst_color, maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))))
-		if s["moon"] != prev["moon"]:
-			lit_swap = maxf(lit_swap, maxf(float(s["light"]), float(prev["light"])))
+	var worst: float = 0.0
+	var prev: Dictionary = NightCycle.state_at(0.0)
+	var always_night: bool = true
+	for i in range(1, 3001):
+		var s: Dictionary = NightCycle.state_at(i * 1.0)
+		always_night = always_night and _near(s["night"], 1.0) and bool(s["moon"])
+		worst = maxf(worst, maxf(absf(float(s["yaw"]) - float(prev["yaw"])), absf(float(s["height"]) - float(prev["height"]))))
 		prev = s
-	_check(worst_light < 0.06, "cycle : lumière continue (%.3f)" % worst_light)
-	_check(worst_color < 0.03, "cycle : couleurs continues (%.3f)" % worst_color)
-	_check(lit_swap < 0.02, "cycle : soleil et lune s'échangent éteints (%.3f)" % lit_swap)
-	cycle.free()
+	_check(always_night, "nuit : jamais de jour")
+	_check(worst < 0.1, "nuit : la lune glisse sans à-coup (%.3f°/s)" % worst)
+	var s0: Dictionary = NightCycle.state_at(0.0)
+	_check((s0["sky"] as Color).is_equal_approx(pal.dread_sky) and (s0["light_color"] as Color).is_equal_approx(pal.dread_moon),
+		"nuit : couleurs de la palette")
+	_check(float(s0["light"]) < 1.0 and float(s0["ambient"]) < 0.75, "nuit : plus sombre que l'ancien jour")
+
+
+## La silhouette du ciel se dresse quand les lancers filent sans que le quota suive.
+func _test_watcher_pressure() -> void:
+	_check(_near(SkyWatcher.pressure(10, 10, 0.0, false), 0.0), "menace : nulle au premier lancer")
+	_check(_near(SkyWatcher.pressure(0, 10, 1.0, false), 0.0), "menace : nulle quota atteint")
+	_check(SkyWatcher.pressure(2, 10, 0.2, false) > SkyWatcher.pressure(6, 10, 0.2, false), "menace : monte quand les lancers filent")
+	_check(SkyWatcher.pressure(4, 10, 0.1, false) > SkyWatcher.pressure(4, 10, 0.7, false), "menace : baisse quand le quota avance")
+	_check(SkyWatcher.pressure(8, 8, 0.0, true) >= 0.35, "menace : jamais faible en manche boss")
+	_check(SkyWatcher.pressure(0, 10, 0.0, false) <= 1.0, "menace : plafonnée à 1")
 
 
 func _test_big_number() -> void:
