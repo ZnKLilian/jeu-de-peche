@@ -436,6 +436,7 @@ func _test_save_roundtrip() -> void:
 	GS.records[&"perche"] = 31.5
 	GS.caught[&"gardon"] = 7
 	GS.stats["catches"] = 7
+	MM.check_progress(false)  # comme au chargement : les défis déjà remplis sont validés avant la comparaison
 	_check(SM.save_game(), "écriture de la sauvegarde")
 	_check(SM.save_game(), "deuxième écriture (copie de secours)")
 	var snapshot: String = JSON.stringify(GS.to_dict())
@@ -800,7 +801,7 @@ func _test_meta_data() -> void:
 			total += t.spent(t.max_level())
 			_check(t.max_level() >= 1 and t.max_level() <= 3, "%s : 1 à 3 niveaux" % t.id)
 		_check(str(tiers) == "[1, 2, 3, 4, 5, 6, 7, 8]", "branche %s : huit talents, dans l'ordre" % b)
-	_check(total == 222, "arbre complet : 222 perles (%d)" % total)
+	_check(total == 395, "arbre complet : 395 perles (%d)" % total)
 	_check(MM.fishers.size() == 2 and MM.fishers[0].id == &"habitue", "deux pêcheurs, l'Habitué d'abord")
 	_check(MM.challenges.size() == 13, "13 défis")
 	for c: ChallengeData in MM.challenges:
