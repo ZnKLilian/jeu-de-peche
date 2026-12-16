@@ -2,7 +2,7 @@ class_name BossStage
 extends Node
 ## Mise en scène du combat d'un boss, phase après phase (cahier des charges : « phases + mise en scène ») :
 ## phase 1, les lampes de l'étang faiblissent ; phase 2, les faisceaux de la silhouette se braquent sur le boss ;
-## phase 3, l'eau rougit et les bougies de son dos s'éteignent une à une.
+## phase 3, l'eau rougit et ce qu'il porte s'éteint (bougies de la Vieille Mère, lanterne du Passeur).
 ## `drive()` à chaque image du combat ; `release()` rend tout à la normale en douceur, puis le nœud disparaît.
 
 ## Intensité visée selon la phase (1 à 3).
@@ -65,6 +65,6 @@ func _apply() -> void:
 ## Bougies encore allumées en phase 3 : de toutes à aucune, au fil du dernier tiers du combat.
 static func candles_lit(phase: int, progress: float) -> int:
 	if phase < 3:
-		return BossCandles.COUNT
+		return BossOrnament.COUNT
 	var p3: float = clampf((progress - 2.0 / 3.0) * 3.0, 0.0, 1.0)
-	return clampi(BossCandles.COUNT - int(p3 * (BossCandles.COUNT + 1)), 0, BossCandles.COUNT)
+	return clampi(BossOrnament.COUNT - int(p3 * (BossOrnament.COUNT + 1)), 0, BossOrnament.COUNT)

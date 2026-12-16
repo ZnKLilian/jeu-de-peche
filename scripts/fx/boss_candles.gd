@@ -1,11 +1,10 @@
 class_name BossCandles
-extends Node3D
+extends BossOrnament
 ## Bougies et ex-voto plantés dans le dos de la Vieille Mère. Elles restent allumées sous l'eau ;
 ## en phase 3 du combat elles s'éteignent une à une (`set_lit`), et se rallument quand on la sort.
 ## À poser comme enfant du modèle du poisson (repère du modèle : tête vers +X, dos vers +Y) ;
 ## `world_scale` est l'échelle de ce modèle, pour garder des bougies de taille réelle.
 
-const COUNT: int = 7
 ## Position de chaque bougie le long du corps (0 = queue, 1 = museau) et de côté (part de la largeur).
 const SPOTS: Array[Vector2] = [Vector2(0.24, 0.1), Vector2(0.31, -0.25), Vector2(0.39, 0.2), Vector2(0.46, -0.1),
 	Vector2(0.53, 0.28), Vector2(0.74, -0.2), Vector2(0.8, 0.15)]
@@ -15,7 +14,6 @@ const LIGHT_ENERGY: float = 0.9
 
 static var _flame_mesh: ArrayMesh
 
-var lit: int = COUNT
 var _flames: Array[MeshInstance3D] = []
 var _light: OmniLight3D
 var _time: float = 0.0

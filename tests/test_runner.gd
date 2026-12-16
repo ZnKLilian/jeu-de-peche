@@ -382,7 +382,7 @@ func _test_boss() -> void:
 	var holder := MeshInstance3D.new()
 	add_child(holder)
 	var candles := BossCandles.attach(holder, boss, 360.0 / 100.0 / boss.length)
-	_check(candles.lit == BossCandles.COUNT, "boss : bougies allumées au départ")
+	_check(candles.lit == BossOrnament.COUNT, "boss : bougies allumées au départ")
 	candles.set_lit(2)
 	var shown: int = 0
 	for c: Node in candles.get_children():
@@ -390,7 +390,7 @@ func _test_boss() -> void:
 			shown += 1
 	_check(shown == 2, "boss : les bougies s'éteignent une à une (%d flammes)" % shown)
 	holder.free()
-	_check(BossStage.candles_lit(2, 0.6) == BossCandles.COUNT and BossStage.candles_lit(3, 0.67) == BossCandles.COUNT
+	_check(BossStage.candles_lit(2, 0.6) == BossOrnament.COUNT and BossStage.candles_lit(3, 0.67) == BossOrnament.COUNT
 		and BossStage.candles_lit(3, 0.99) == 0, "boss : bougies soufflées pendant la phase 3")
 
 	# Combat : trois phases dans l'ordre, une phase gagnée reste gagnée ; plus long qu'une prise ordinaire.
@@ -421,6 +421,45 @@ func _test_boss() -> void:
 	while greedy.outcome == FightModel.Outcome.ONGOING and greedy.t < 60.0:
 		greedy.step(1.0 / 60.0, true)
 	_check(greedy.outcome == FightModel.Outcome.BROKE, "boss : en moulinant sans arrêt, la ligne casse")
+
+	# Le Passeur, boss de la Rivière : esturgeon cuirassé, lanterne au museau, il remonte le courant en phase 3.
+	var passeur: FishData = EM.boss_of(&"riviere")
+	_check(passeur != null and passeur.id == &"passeur" and passeur.boss and passeur.zone == &"riviere", "Passeur : boss de la Rivière")
+	if passeur != null:
+		_check(not EM.species.has(passeur.id) and not passeur in EM.zone_species(&"riviere"), "Passeur : jamais tiré au hasard")
+		_check(passeur.size_min_cm >= 380.0 and passeur.size_max_cm <= 450.0, "Passeur : un esturgeon de 4 m")
+		_check(passeur.boss_finale == &"remonte" and boss.boss_finale == &"plonge", "Passeur : il remonte le courant, la Vieille Mère plonge")
+		_check(passeur.boss_cues.size() == 6 and boss.boss_cues.size() == 6 and passeur.boss_wake != "", "boss : leurs annonces sont écrites")
+		var pm: ArrayMesh = FishMeshBuilder.build(passeur, hash(passeur.id))
+		_check(pm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 2500, "Passeur : modèle léger")
+		var ph := MeshInstance3D.new()
+		add_child(ph)
+		var orn: BossOrnament = BossOrnament.attach_for(ph, passeur, 410.0 / 100.0 / passeur.length)
+		_check(orn is BossLantern and orn.lit == BossOrnament.COUNT, "Passeur : sa lanterne est allumée au départ")
+		var glow: MeshInstance3D = (orn as BossLantern)._glow
+		orn.set_lit(2)
+		_check(glow.visible and orn.lit == 2, "Passeur : la lanterne vacille sans s'éteindre")
+		orn.set_lit(0)
+		_check(not glow.visible, "Passeur : la lanterne s'éteint à la fin de la phase 3")
+		var plates: int = 0
+		for c: Node in orn.get_children():
+			if c is MeshInstance3D:
+				plates += (c as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+		_check(plates > 900, "Passeur : cuirasse de plaques et pièces de cuivre")
+		ph.free()
+		var vh := MeshInstance3D.new()
+		add_child(vh)
+		_check(BossOrnament.attach_for(vh, boss, 1.0) is BossCandles, "Vieille Mère : toujours ses bougies")
+		vh.free()
+		# Courant ×2 en manche boss : un joueur attentif le sort quand même.
+		var won: int = 0
+		for k in 8:
+			var rm := FightModel.for_boss(0.3, 0.0, 900 + k)
+			rm.current = 2.0
+			while rm.outcome == FightModel.Outcome.ONGOING and rm.t < 240.0:
+				rm.step(1.0 / 60.0, rm.tension < rm.zone_center)
+			won += 1 if rm.outcome == FightModel.Outcome.LANDED else 0
+		_check(won >= 6, "Passeur : un joueur attentif le sort malgré le courant (%d/8)" % won)
 
 	# Offrande : seulement en manche boss, une fois par manche ; la valeur suit le quota.
 	RS.clear()

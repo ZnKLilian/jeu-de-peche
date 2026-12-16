@@ -252,7 +252,7 @@ func _refresh_pearls(animate: bool) -> void:
 		_bump(_pearl_label)
 
 
-## Pastille BOSS : rappelle la touche de l'offrande, puis l'état de la Vieille Mère pendant la manche.
+## Pastille BOSS : rappelle la touche de l'offrande, puis l'état du boss pendant la manche.
 func _refresh_boss() -> void:
 	if _boss_pill == null or not _boss_pill.visible:
 		return
@@ -260,7 +260,8 @@ func _refresh_boss() -> void:
 	if RunState.round_open:
 		match RunState.boss_state:
 			&"appelee":
-				text = "BOSS  ·  elle vient"
+				var coming: FishData = RunState.boss_fish()
+				text = "BOSS  ·  " + (coming.boss_cue(FishData.BOSS_CUE_COMING, "il vient") if coming != null else "il vient")
 			&"partie":
 				text = "BOSS  ·  passé"
 			_:

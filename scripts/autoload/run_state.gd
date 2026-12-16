@@ -16,7 +16,7 @@ extends Node
 ## talents (lancers, prix, emplacements, relances, bonus des lancers) s'appliquent ; la fin de la run verse
 ## les perles et met à jour les compteurs des défis. Seuls les objets débloqués sont proposés.
 ##
-## Manche boss : une offrande posée depuis le spot appelle le boss de la zone (la Vieille Mère à l'étang) ; il mord
+## Manche boss : une offrande posée depuis le spot appelle le boss de la zone (la Vieille Mère à l'étang, le Passeur à la Rivière) ; il mord
 ## au lancer suivant. Le prendre n'est pas obligatoire, mais il vaut la moitié du quota. Un seul combat par manche.
 ##
 ## Run : quatre manches, deux par zone. 1-A et 1-B à l'étang (boss : la Vieille Mère), puis on descend en barque

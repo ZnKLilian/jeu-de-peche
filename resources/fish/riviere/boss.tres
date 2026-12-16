@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"passeur"
+display_name = "Le Passeur"
+rarity = &"mythique"
+zone = &"riviere"
+base_value = 0.0
+boss = true
+boss_wake = "L'offrande dérive… une lanterne s'allume sous l'eau"
+boss_cues = PackedStringArray("Le Passeur file avec le courant !", "Il cogne de sa cuirasse ! Coups de tête", "Il remonte le courant, la lanterne vacille !", "Le Passeur emporte sa lanterne vers l'aval…", "il vient", "Il redescend vers l'aval, sa lanterne rallumée. Les noyés ont eu leur obole")
+boss_finale = &"remonte"
+fight_duration = 15.0
+fight_jerkiness = 0.65
+fight_style = 3
+fight_weight = 0.6
+size_min_cm = 380.0
+size_max_cm = 440.0
+weight_factor = 5.0
+length = 1.6
+height_ratio = 0.12
+width_ratio = 0.13
+head_bluntness = 0.05
+tail_fork = 0.7
+dorsal_size = 0.16
+dorsal_position = 0.78
+pattern = 0
+barbels = 0.3
+color_back = Color(0.24, 0.25, 0.22, 1)
+color_side = Color(0.4, 0.39, 0.34, 1)
+color_belly = Color(0.74, 0.71, 0.62, 1)
+color_fin = Color(0.21, 0.22, 0.2, 1)
+color_pattern = Color(0.3, 0.3, 0.27, 1)
+eye_color = Color(0.78, 0.6, 0.3, 1)

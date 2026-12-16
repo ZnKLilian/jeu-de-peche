@@ -102,7 +102,7 @@ var _leaping: bool = false
 var _boss: bool = false
 var _offering: Node3D
 var _stage: BossStage
-var _candles: BossCandles
+var _candles: BossOrnament
 var _boss_phase: int = 0
 
 
@@ -181,7 +181,9 @@ func call_boss() -> bool:
 	if not phase in [Phase.READY, Phase.CHARGING] or _spot == null or not RunState.call_boss():
 		return false
 	_spawn_offering()
-	feedback.emit("L'offrande dérive… La Vieille Mère s'éveille", &"perfect", _offering.global_position + Vector3(0.0, 0.6, 0.0))
+	var called: FishData = RunState.boss_fish()
+	var wake: String = called.boss_wake if called != null and called.boss_wake != "" else "L'offrande dérive…"
+	feedback.emit(wake, &"perfect", _offering.global_position + Vector3(0.0, 0.6, 0.0))
 	AudioManager.play(&"glas", -4.0, 0.0)
 	fisher.express(&"surprise", 0.8)
 	return true
@@ -382,7 +384,7 @@ func _begin_wait() -> void:
 	_shadow.visible = false
 	get_parent().add_child(_shadow)
 	if _boss:
-		_candles = BossCandles.attach(_shadow, _fish, _fish_scale(_fish, _boss_cm()))
+		_candles = BossOrnament.attach_for(_shadow, _fish, _fish_scale(_fish, _boss_cm()))
 		_sink_offering()
 	_set_phase(Phase.WAITING)
 
@@ -475,7 +477,7 @@ func _hook(reaction: float) -> void:
 		_stage = BossStage.spawn(get_parent(), zone.water)
 		_boss_phase = 1
 		boss_phase.emit(1)
-		fight_cue.emit("La Vieille Mère file vers le large !")
+		fight_cue.emit(_fish.boss_cue(FishData.BOSS_CUE_START, "Le boss file vers le large !"))
 	else:
 		_model = FightModel.for_fish(_fish, _first, _green_width(), EconomyManager.reel_bonus(), _rng.randi())
 	_model.current = 0.0 if _model.tutorial else _current_strength()
@@ -490,7 +492,7 @@ func _update_fight(delta: float, pressed: bool) -> void:
 		Splash.spawn(get_parent(), bobber.global_position, m.jolt)
 		AudioManager.play(&"eclabousse", -6.0, 0.15)
 	if m.cue != &"":
-		fight_cue.emit(CUES.get(m.cue, ""))
+		fight_cue.emit(_cue_text(m.cue))
 		AudioManager.play(&"tic", -4.0)
 	if _boss:
 		_update_boss_fight(m)
@@ -514,13 +516,18 @@ func _update_fight(delta: float, pressed: bool) -> void:
 	base += f * m.run * 1.6
 	var drift: Vector2 = zone.current_at(Vector2(_cast_to.x, _cast_to.z))
 	if drift != Vector2.ZERO:
-		base += Vector3(drift.x, 0.0, drift.y).normalized() * m.current * 1.3 * (1.0 - m.progress * 0.5)  # le courant emporte la ligne
+		var down := Vector3(drift.x, 0.0, drift.y).normalized()
+		base += down * m.current * 1.3 * (1.0 - m.progress * 0.5)  # le courant emporte la ligne
+		if _boss and m.boss_phase == 3 and _fish.boss_finale == &"remonte":
+			base -= down * m.run * 3.2 + f * m.run * 1.2  # le Passeur remonte le courant au lieu de plonger
 	bobber.rest_position = bobber.rest_position.lerp(base, 1.0 - exp(-4.0 * delta))
 	bobber.dip = lerpf(bobber.dip, -0.09 - m.tension * 0.07, 1.0 - exp(-8.0 * delta))
 	bobber.shake = 0.004 + m.tension * 0.008 + m.warning * 0.02
 	if _shadow != null:
 		var sp: Vector3 = Vector3(bobber.rest_position.x, -0.35, bobber.rest_position.z)
-		if _boss:
+		if _boss and _fish.boss_finale == &"remonte":
+			sp.y = -0.25  # le Passeur reste près de la surface : sa lanterne affleure
+		elif _boss:
 			sp.y -= 0.1 + (0.45 * m.run if m.boss_phase == 3 else 0.0)  # elle sonde, puis plonge vers le fond
 		var heading: float = atan2(-(base - sp).z, (base - sp).x) + PI + sin(_time * 9.0) * 0.35
 		var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
@@ -554,7 +561,7 @@ func _update_fight(delta: float, pressed: bool) -> void:
 
 func _lose(text: String, sound: StringName) -> void:
 	if _boss:
-		text = "La Vieille Mère retourne au fond…"
+		text = _fish.boss_cue(FishData.BOSS_CUE_LOST, "Le boss retourne au fond…")
 		_end_boss()
 	feedback.emit(text, &"bad", bobber.global_position)
 	RunState.on_catch_failed()  # Gant de cuir : lancer rendu (message via EventBus.item_triggered)
@@ -667,7 +674,7 @@ func _land() -> void:
 		_reveal_hold = BOSS_HOLD
 		_end_boss()
 		# Ses bougies, soufflées pendant la plongée, se rallument une à une pendant la présentation.
-		_candles = BossCandles.attach(_reveal, _fish, _fish_scale(_fish, cm))
+		_candles = BossOrnament.attach_for(_reveal, _fish, _fish_scale(_fish, cm))
 		_candles.set_lit(0)
 	if rare or not muts.is_empty():
 		# Halo doux de la couleur du rang (ou de la mutation) autour du poisson présenté.
@@ -717,7 +724,7 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 	if is_instance_valid(_show):
 		_show.drive(_t, JUMP, JUMP + _reveal_hold, _reveal.global_position, _delta)
 	if _candles != null and is_instance_valid(_candles) and info.get("boss", false):
-		var relit: int = clampi(int((_t - JUMP) / (_reveal_hold * 0.6) * (BossCandles.COUNT + 1)), 0, BossCandles.COUNT)
+		var relit: int = clampi(int((_t - JUMP) / (_reveal_hold * 0.6) * (BossOrnament.COUNT + 1)), 0, BossOrnament.COUNT)
 		if relit > _candles.lit:
 			AudioManager.play(&"clic", -10.0, 0.05, 0.6)
 		_candles.set_lit(maxi(relit, _candles.lit))
@@ -780,7 +787,7 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 			_leaving = true
 			if info.get("boss", false):
 				fisher.react(&"hourra")
-				feedback.emit("Elle retourne au fond. Le village te doit une fière chandelle",
+				feedback.emit(_fish.boss_cue(FishData.BOSS_CUE_FAREWELL, "Il retourne au fond"),
 					&"perfect", water_at + Vector3(0.0, 0.8, 0.0))
 			else:
 				fisher.react(&"epaules")
@@ -861,6 +868,20 @@ func _clear_shadow() -> void:
 
 
 # --- Boss --------------------------------------------------------------------------
+
+## Texte d'une annonce du combat : les boss ont leurs propres phrases (FishData.boss_cues).
+func _cue_text(cue: StringName) -> String:
+	if _boss and _fish != null:
+		match cue:
+			&"phase2":
+				return _fish.boss_cue(FishData.BOSS_CUE_PHASE2, CUES[cue])
+			&"phase3":
+				return _fish.boss_cue(FishData.BOSS_CUE_PHASE3, CUES[cue])
+			&"dive":
+				if _fish.boss_finale == &"remonte":
+					return "Il remonte le courant ! Donne du fil"
+	return CUES.get(cue, "")
+
 
 ## Taille moyenne du boss, pour son ombre avant la prise.
 func _boss_cm() -> float:

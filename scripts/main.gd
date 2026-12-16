@@ -360,7 +360,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_econ.set_shop_open(false)
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed(&"offering"):
-				# Manche boss : l'offrande appelle la Vieille Mère, qui mordra au prochain lancer.
+				# Manche boss : l'offrande appelle le boss de la zone, qui mordra au prochain lancer.
 				if not _fishing.call_boss() and RunState.is_boss_round(RunState.current_round) and RunState.round_open:
 					_fishing.feedback.emit("L'offrande est déjà faite" if RunState.boss_state != &"" else "Rentre d'abord ta ligne",
 						&"info", fisher.rod_tip.global_position)

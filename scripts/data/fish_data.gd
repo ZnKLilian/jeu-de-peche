@@ -29,6 +29,14 @@ const FIGHT_STYLES: Dictionary = {
 ## Sa valeur suit le quota de la manche (EconomyManager.boss_value) et il se bat en trois phases (FightModel).
 @export var boss: bool = false
 
+@export_group("Boss")
+## Message quand l'offrande l'appelle.
+@export var boss_wake: String = ""
+## Annonces, dans l'ordre : départ du combat, phase 2, phase 3, ligne perdue, pastille « en route », adieu après la prise (BOSS_CUE_*).
+@export var boss_cues: PackedStringArray = PackedStringArray()
+## Dernière phase : « plonge » vers le fond (la Vieille Mère) ou « remonte » le courant (le Passeur).
+@export var boss_finale: StringName = &"plonge"
+
 @export_group("Combat et taille")
 ## Durée du combat (en secondes) quand la tension reste dans la zone verte.
 @export_range(1.0, 15.0) var fight_duration: float = 3.0
@@ -61,5 +69,18 @@ const FIGHT_STYLES: Dictionary = {
 @export var color_belly: Color
 @export var color_fin: Color
 @export var color_pattern: Color
-## Pupilles (transparent = pupilles sombres habituelles ; la Vieille Mère a l'œil laiteux).
+## Pupilles (transparent = pupilles sombres habituelles ; la Vieille Mère a l'œil laiteux, le Passeur l'œil ambré).
 @export var eye_color: Color = Color(0.0, 0.0, 0.0, 0.0)
+
+## Indices de `boss_cues`.
+const BOSS_CUE_START: int = 0
+const BOSS_CUE_PHASE2: int = 1
+const BOSS_CUE_PHASE3: int = 2
+const BOSS_CUE_LOST: int = 3
+const BOSS_CUE_COMING: int = 4
+const BOSS_CUE_FAREWELL: int = 5
+
+
+## Annonce `k` de `boss_cues`, ou `fallback` si elle n'est pas écrite.
+func boss_cue(k: int, fallback: String) -> String:
+	return boss_cues[k] if k < boss_cues.size() and boss_cues[k] != "" else fallback
