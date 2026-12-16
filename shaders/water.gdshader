@@ -18,6 +18,9 @@ uniform float wave_speed = 0.8;
 uniform float sparkle : hint_range(0.0, 1.0) = 1.0;
 uniform vec4 glint_color : source_color = vec4(1.0);  // reflet de lune sur les vaguelettes
 uniform vec3 moon_dir = vec3(0.0, 0.7, -0.7);         // direction de la lune (monde, vers la lune)
+uniform vec3 eye_dir = vec3(0.0, 0.15, -1.0);         // direction des yeux de la silhouette du ciel
+uniform vec4 eye_color : source_color = vec4(1.0, 0.2, 0.1, 1.0);
+uniform float eye_glow = 0.0;                         // force du reflet de ses yeux (0 : yeux fermés)
 uniform vec2 view_dir = vec2(0.72, -0.69);
 uniform float u_time = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
@@ -156,6 +159,14 @@ void fragment() {
 	float path = pow(to_moon, 24.0) * 0.38 + pow(to_moon, 160.0) * 0.7;
 	path *= smoothstep(0.1, 0.35, deep);
 	col = mix(col, glint_color.rgb, clamp(path, 0.0, 0.75));
+
+	// Reflet rouge des yeux de la silhouette : une traînée étroite qui tremble sous elle.
+	// Elle est basse sur l'horizon : son reflet est remonté vers le milieu de l'étang pour se voir depuis la rive.
+	vec3 low_eye = normalize(vec3(eye_dir.x, max(eye_dir.y, 0.05) * 1.8, eye_dir.z));
+	float to_eye = max(dot(reflect(view_world, n_world), low_eye), 0.0);
+	float eyes = (pow(to_eye, 40.0) * 0.55 + pow(to_eye, 260.0) * 0.9) * eye_glow * smoothstep(0.1, 0.35, deep);
+	col = mix(col, eye_color.rgb, clamp(eyes, 0.0, 0.7));
+	path = max(path, eyes);
 
 	// Éclats : petits losanges qui s'allument et s'éteignent doucement.
 	vec2 cell = p * 1.25;

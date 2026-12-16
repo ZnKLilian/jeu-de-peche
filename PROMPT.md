@@ -310,3 +310,8 @@ Village et méta, choix par défaut (à contester si besoin) :
   - quand elle se replace hors champ, ils s'éteignent et se rallument doucement, pour ne jamais sauter à l'écran ;
   - pure ambiance : aucun effet sur la pêche.
   - deuxième passe (« plus marqués et plus rapides ») : densité presque doublée, fil brûlant au centre, projecteur plus fort, balayage 2,6 fois plus rapide ; en menace forte, la scène vire au rouge quand le faisceau trouve le pêcheur : voulu, c'est le moment où l'on perd la manche.
+- **Effets de lumière améliorés** (demande : « améliore tous les effets de lumière »). Choix par défaut, à contester :
+  - **halos** autour de toutes les sources, synchronisés avec leur vacillement : les lampes brillent dans l'air humide au lieu d'être de simples points ; pas de bloom (post-traitement plus cher, et la qualité Basse doit rester belle) ;
+  - **lampes un peu plus fortes** pour tenir face au clair de lune renforcé, mais toujours serrées : on garde « froid partout, chaud par îlots » ;
+  - **moins de lumière d'ambiance** : la lune modèle les formes, la nuit reste lourde ;
+  - **les yeux de la silhouette se reflètent dans l'étang** : elle est aussi sous le pêcheur, dans l'eau qu'il fixe.

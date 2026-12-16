@@ -10,7 +10,7 @@ const DRIFT_YAW: float = 14.0          ## la lune va et vient de part et d'autre
 const DRIFT_HEIGHT: float = 5.0
 const DRIFT_SECONDS: float = 1500.0    ## durée d'un aller-retour
 const MOON_LIGHT: float = 0.95        ## clair de lune franc : il éclaire toute la carte, les lampes restent des îlots chauds
-const AMBIENT: float = 0.85
+const AMBIENT: float = 0.66            ## moins d'ambiance qu'avant : les faces tournées vers la lune ressortent, les autres restent dans la nuit
 const HALO: float = 0.3                ## halo de la lune dans le ciel
 
 ## Faux au menu et en pause : la lune s'arrête.

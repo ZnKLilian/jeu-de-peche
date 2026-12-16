@@ -42,7 +42,7 @@ func _ready() -> void:
 ## Lanternes : lueur basse et vacillante (toujours la nuit).
 func set_night(night: float) -> void:
 	for lamp: OmniLight3D in _lamps:
-		lamp.set_meta(&"energy", lerpf(0.5, 0.95, night))
+		lamp.set_meta(&"energy", lerpf(0.8, 1.5, night))
 		lamp.omni_range = lerpf(2.6, 3.8, night)
 
 
@@ -272,6 +272,7 @@ func _build_stall() -> void:
 		lamp.set_meta(&"energy", 0.9)
 		add_child(lamp)
 		_lamps.append(lamp)
+		LightHalo.attach(lamp, 0.42, 0.34)
 	# Nom peint à la main sur l'enseigne, couleur d'os.
 	var label := Label3D.new()
 	label.text = display_name

@@ -380,6 +380,7 @@ func _ready() -> void:
 	_lantern.distance_fade_begin = 45.0
 	_lantern.distance_fade_length = 10.0
 	_upper.add_child(_lantern)
+	LightHalo.attach(_lantern, 0.3, 0.7)
 	# Dos de la veste cirée : coutures, pièce sur le dos, capuche roulée sous le col.
 	FisherBody.vest_part(torso, FisherBody.FLAP_SIDES, FisherBody.VEST_SIDES - FisherBody.FLAP_SIDES,
 		Transform3D.IDENTITY, vest, rng)

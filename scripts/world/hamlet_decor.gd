@@ -75,7 +75,7 @@ func _process(delta: float) -> void:
 		var flicker: float = 0.82 + 0.1 * sin(_time * 7.3 + phase) + 0.08 * sin(_time * 2.9 + phase * 2.0)
 		(w["mat"] as StandardMaterial3D).emission_energy_multiplier = float(w["energy"]) * level * flicker
 		var lamp: OmniLight3D = w["light"]
-		lamp.light_energy = 0.9 * level * flicker
+		lamp.light_energy = 1.3 * level * flicker
 		lamp.visible = level > 0.02
 
 
@@ -203,6 +203,8 @@ func _lit_window(t: Transform3D, size: Vector2) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 60.0
 	add_child(lamp)
+	# Halo devant la vitre, côté rue : la fenêtre se voit de loin dans la brume.
+	LightHalo.attach(lamp, maxf(size.x, size.y) * 1.6, 0.6, t * Vector3(0.0, 0.0, -0.25))
 	_windows.append({"mat": mat, "light": lamp, "at": t.origin, "level": 1.0, "target": 1.0, "energy": 1.4,
 		"phase": _rng.randf() * TAU})
 

@@ -142,6 +142,7 @@ func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> void:
 	lamp.set_meta(&"energy", energy)
 	add_child(lamp)
 	_lamps.append(lamp)
+	LightHalo.attach(lamp, clampf(reach * 0.17, 0.3, 1.3), 0.32)
 
 
 ## Bloque le passage sur un rectangle local (demi-tailles `half`) du repère `t`.
@@ -237,7 +238,7 @@ func _build_talent_tree(t: Transform3D) -> void:
 	LowPolyShapes.blob(_pearls, t * Vector3(0.0, 1.14, -2.42), Vector3.ONE * 0.12, 1, _pal.panel.lerp(_pal.flower_violet, 0.12), _rng, 0.02, 0.03)
 	_block_at(t, Vector3(0.0, 0.0, -2.5), 0.45)
 	_done(b)
-	_lamp(t * Vector3(0.0, 4.2, -1.2), 0.9, 5.5, _pal.panel.lerp(_pal.flower_violet, 0.3).darkened(0.1))
+	_lamp(t * Vector3(0.0, 4.2, -1.2), 1.4, 5.5, _pal.panel.lerp(_pal.flower_violet, 0.3).darkened(0.1))
 	_add_place(&"talents", "Arbre des talents", &"tree", t * Vector3(0.0, 0.0, -3.6), t * Vector3(0.0, 2.0, 0.0))
 
 
@@ -305,7 +306,7 @@ func _build_museum(t: Transform3D) -> void:
 	_painted_fish(b, pediment, 1.1, _pal.accent)
 	_block_rect(t, Vector3.ZERO, Vector2(hw + 0.3, hd + 0.3))
 	_done(b)
-	_lamp(t * Vector3(0.0, top_y - 0.2, -hd - 1.2), 1.05, 4.5, _pal.lamp_light)
+	_lamp(t * Vector3(0.0, top_y - 0.2, -hd - 1.2), 1.65, 4.5, _pal.lamp_light)
 	PondDecor.lantern(b, _glow, t * Vector3(0.0, top_y - 0.02, -hd - 1.2), _pal)
 	_add_place(&"musee", "Musée de l'Aquapédia", &"book", t * Vector3(0.0, 0.0, -hd - 2.9), t * Vector3(0.0, 1.5, 0.0))
 
@@ -373,7 +374,7 @@ func _build_workshop(t: Transform3D) -> void:
 		_block_rect(t, Vector3(sx * hw, 0.0, 0.0), Vector2(0.15, hd), 0.6, 0.35)
 	PondDecor.lantern(b, _glow, t * Vector3(0.0, front_y - 0.22, -hd + 0.05), _pal)
 	_done(b)
-	_lamp(t * Vector3(0.0, front_y - 0.7, -hd + 0.3), 1.1, 4.5, _pal.lamp_light)
+	_lamp(t * Vector3(0.0, front_y - 0.7, -hd + 0.3), 1.7, 4.5, _pal.lamp_light)
 	_add_place(&"atelier", "Atelier", &"hammer", t * Vector3(0.0, 0.0, -hd - 1.3), t * Vector3(0.0, 1.0, 0.0))
 
 
@@ -435,7 +436,7 @@ func _build_arch(t: Transform3D) -> void:
 	PondDecor.lantern(b, _glow, t * Vector3(-half - 0.35, top - 0.55, 0.0), _pal)
 	LowPolyShapes.limb(b, t * Vector3(-half, top - 0.55, 0.0), t * Vector3(-half - 0.4, top - 0.5, 0.0), 0.04, 0.035, 5, wood, _rng)
 	_done(b)
-	_lamp(t * Vector3(-half - 0.35, top - 1.1, -0.4), 1.1, 5.0, _pal.lamp_light)
+	_lamp(t * Vector3(-half - 0.35, top - 1.1, -0.4), 1.7, 5.0, _pal.lamp_light)
 	# Cloche : nœud à part, pour qu'elle se balance quand une run part.
 	_bell = Node3D.new()
 	_bell.name = "Cloche"

@@ -349,6 +349,7 @@ func _light(parent: Node3D, at: Vector3, energy: float, reach: float) -> void:
 	lamp.set_meta(&"energy", energy)
 	parent.add_child(lamp)
 	_candle_lights.append(lamp)
+	LightHalo.attach(lamp, clampf(reach * 0.13, 0.25, 0.7), 0.4)
 
 
 func _dead_fish(b: LowPolyMesh, at: Vector3, yaw: float, length: float) -> void:
@@ -560,7 +561,7 @@ func _altar(at: Vector3, yaw: float) -> void:
 		else:
 			LowPolyShapes.blob(b, local + Vector3(0.0, 0.03, 0.0), Vector3(0.07, 0.05, 0.06), 0, stone, _rng, 0.2)
 	LowPolyShapes.make_instance(root, b.commit(LowPolyShapes.MATTE))
-	_light(root, Vector3(0.0, 0.95, 0.1), 0.9, 4.5)
+	_light(root, Vector3(0.0, 0.95, 0.1), 1.3, 4.5)
 
 
 ## Séchoir à poissons : deux poteaux, une perche, un filet pourri ; y pendent arêtes, poupées et rubans.
@@ -681,7 +682,7 @@ func _build_boats() -> void:
 			Vector2(0.13, 0.035)]), 7, PackedColorArray([_pal.folk_wood]), Transform3D.IDENTITY, _rng, 0.04, 0.55)
 		_candle(b, node, Vector3(0.0, 0.0, 0.0), _rng.randf_range(0.07, 0.12))
 		LowPolyShapes.make_instance(node, b.commit(LowPolyShapes.MATTE), Transform3D.IDENTITY, false)
-		_light(node, Vector3(0.0, 0.25, 0.0), 0.55, 2.6)
+		_light(node, Vector3(0.0, 0.25, 0.0), 0.8, 2.6)
 		_boats.append(node)
 		_boat_paths.append(Vector4(p.x, p.y, orbit, _rng.randf_range(0.015, 0.04) * (1.0 if _rng.randf() < 0.5 else -1.0)))
 		node.set_meta(&"phase", _rng.randf() * TAU)

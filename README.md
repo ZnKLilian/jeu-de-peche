@@ -67,6 +67,17 @@ Retour du joueur : luminosité correcte, mais lumières « presque apaisantes »
 
 Pas encore vu : en Vulkan et en qualités Moyenne et Haute (ombres, SSAO plus forte), le vacillement en mouvement (captures fixes), et si la lumière reste assez claire sur un écran ordinaire.
 
+### Effets de lumière améliorés (vérifiés en captures Vulkan, qualité Basse)
+
+Demande du joueur : améliorer tous les effets de lumière. Constat en Vulkan (le rendu du jeu) : sous le clair de lune renforcé, les lampes et le feu de camp ne faisaient presque plus de flaque, les sources ne « brillaient » pas, la scène était un peu plate.
+
+- **Halos autour de chaque source** (`LightHalo`, `shaders/light_halo.gdshader`) : lanternes, lampes du village, comptoir, feu de camp, bougies (barques, autels), fenêtres des hameaux, lanterne du pêcheur. Un disque additif tourné vers la caméra, fondu au contact des murs et effacé au loin ; il suit à chaque image l'intensité de sa lampe (vacillement, défaillances, fenêtres soufflées). Presque gratuit en qualité Basse.
+- **Lampes plus lisibles** : intensité ×1,5 à 1,6 environ (lanternes, lieux du village, comptoir, bougies, fenêtres), feu de camp plus fort et plus large ; toujours des flaques serrées.
+- **Clair de lune plus modelé** : ambiance baissée (0,85 → 0,66) ; les faces tournées vers la lune ressortent, les autres restent dans la nuit.
+- **Reflet des yeux de la silhouette sur l'étang** (`water.gdshader`, `WaterSurface.set_eyes`) : une traînée rouge qui tremble sous elle, plus forte quand elle est dressée et qu'elle ouvre les yeux.
+
+Pas encore vu : en mouvement, en qualités Moyenne et Haute, sur une vraie carte graphique.
+
 ### Phares rouges de la silhouette (vérifiés en captures Vulkan, qualité Basse)
 
 Demande du joueur : des sortes de phares rouges qui partent du monstre et bougent lentement avec lui.

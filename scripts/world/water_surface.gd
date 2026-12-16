@@ -53,6 +53,13 @@ func set_moon(dir: Vector3) -> void:
 	_material.set_shader_parameter("moon_dir", dir.normalized())
 
 
+## Reflet des yeux de la silhouette du ciel : direction (monde) et force (0 : rien).
+func set_eyes(dir: Vector3, glow: float, color: Color) -> void:
+	_material.set_shader_parameter("eye_dir", dir.normalized())
+	_material.set_shader_parameter("eye_glow", glow)
+	_material.set_shader_parameter("eye_color", color)
+
+
 ## Oriente les vaguelettes en travers du regard (à l'installation sur un spot de pêche).
 func face_view(forward: Vector3) -> void:
 	var dir := Vector2(forward.x, forward.z)

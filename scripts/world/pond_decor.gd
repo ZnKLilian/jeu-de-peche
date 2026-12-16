@@ -107,6 +107,7 @@ func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> OmniLight3
 	lamp.set_meta(&"energy", energy)
 	add_child(lamp)
 	_lamps.append(lamp)
+	LightHalo.attach(lamp, clampf(reach * 0.17, 0.3, 1.3), 0.32)
 	return lamp
 
 
@@ -199,7 +200,7 @@ func _build_cabin() -> void:
 			[_pal.accent, _pal.flower_yellow, paint][k], _rng)
 	_done(b)
 	_build_smoke(t * Vector3(hw + 0.42, 5.1, 1.1))
-	_lamp(t * Vector3(0.6, 1.6, -hd - 1.1), 1.0, 4.5, _warm())
+	_lamp(t * Vector3(0.6, 1.6, -hd - 1.1), 1.6, 4.5, _warm())
 
 
 ## Lumière des lanternes : ambre sale et blafard, pas le doré rassurant d'un camping.
@@ -365,7 +366,7 @@ func _build_lanterns() -> void:
 		LowPolyShapes.limb(b, foot + Vector3(0.0, 2.02, 0.0) - arm * 0.1, foot + Vector3(0.0, 2.08, 0.0) + arm * 0.5, 0.04, 0.035, 5, wood, _rng)
 		LowPolyShapes.limb(b, foot + Vector3(0.0, 1.7, 0.0), foot + Vector3(0.0, 2.04, 0.0) + arm * 0.3, 0.028, 0.028, 4, wood, _rng)
 		lantern(b, _glow, foot + Vector3(0.0, 2.02, 0.0) + arm * 0.43, _pal)
-		_lamp(foot + Vector3(0.0, 1.7, 0.0) + arm * 0.6, 1.15, 5.0, _warm())
+		_lamp(foot + Vector3(0.0, 1.7, 0.0) + arm * 0.6, 1.85, 5.0, _warm())
 		_zone.block(p, 0.28)
 		_zone.reserve(p, 0.8)
 	_done(b)
@@ -441,7 +442,7 @@ func _build_fire(at: Vector3) -> void:
 			PackedColorArray([tint]), Transform3D.IDENTITY, null, 0.0)  # sans _rng : le reste du décor ne bouge pas
 		var out := Vector3(cos(k * 2.1), 0.0, sin(k * 2.1)) * (0.0 if k == 0 else 0.17)
 		LowPolyShapes.make_instance(_fire, b.commit(mat), Transform3D(Basis.IDENTITY, out), false)
-	_fire_lamp = _lamp(at + Vector3(0.0, 0.9, 0.0), 1.7, 6.0, _pal.dusk_horizon)
+	_fire_lamp = _lamp(at + Vector3(0.0, 0.9, 0.0), 2.6, 7.0, _pal.dusk_horizon)
 
 
 func _log(b: LowPolyMesh, p0: Vector3, p1: Vector3, r: float) -> void:

@@ -27,6 +27,7 @@ var _material: ShaderMaterial
 var _time: float = 0.0
 var _shown: float = 0.0
 var _last_dir: Vector2 = Vector2.ZERO
+var _eye_color: Color
 
 
 func setup(watcher: SkyWatcher, zone: PondZone, fisher: Node3D) -> void:
@@ -34,6 +35,7 @@ func setup(watcher: SkyWatcher, zone: PondZone, fisher: Node3D) -> void:
 	_zone = zone
 	_fisher = fisher
 	var pal: Palette = Palette.get_default()
+	_eye_color = pal.watcher_eye
 	_material = ShaderMaterial.new()
 	_material.shader = preload("res://shaders/watcher_beam.gdshader")
 	_material.set_shader_parameter("beam_color", pal.watcher_beam)
@@ -111,6 +113,8 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("strength", 1.9 * k)
 
 	var head: Vector2 = head_center(Time.get_ticks_msec() * 0.001, _watcher.presence)
+	# Ses yeux se reflètent dans l'étang, d'autant plus qu'ils sont ouverts et qu'elle est dressée.
+	_zone.water.set_eyes(sky_direction(dir, head), (0.6 + 0.4 * _watcher.presence) * lerpf(0.4, 1.0, _watcher.eye_open()), _eye_color)
 	for i in EYES.size():
 		var aim: Vector3 = _wanted_target(i)
 		_targets[i] = _targets[i].lerp(aim, 1.0 - exp(-GLIDE * delta))
