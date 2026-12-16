@@ -309,3 +309,4 @@ Village et méta, choix par défaut (à contester si besoin) :
   - **liés à son humeur** : plus forts quand elle se dresse, plus faibles quand elle plisse les yeux ; **sur le bouchon pendant une touche**, **sur le pêcheur quand la menace est forte** : elle cherche, puis elle trouve ;
   - quand elle se replace hors champ, ils s'éteignent et se rallument doucement, pour ne jamais sauter à l'écran ;
   - pure ambiance : aucun effet sur la pêche.
+  - deuxième passe (« plus marqués et plus rapides ») : densité presque doublée, fil brûlant au centre, projecteur plus fort, balayage 2,6 fois plus rapide ; en menace forte, la scène vire au rouge quand le faisceau trouve le pêcheur : voulu, c'est le moment où l'on perd la manche.

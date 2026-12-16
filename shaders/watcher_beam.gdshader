@@ -19,7 +19,9 @@ void vertex() {
 void fragment() {
 	// Bords doux : le cône est dense quand on le traverse en son milieu, vide sur ses flancs.
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	float core = pow(facing, 1.6);
+	float core = pow(facing, 1.2);
+	// Fil brûlant au centre du faisceau : il se lit de loin, même sur un fond clair.
+	float hot = pow(facing, 10.0);
 
 	// Fondu de contact : s'éteint dans les 3 derniers mètres avant ce qui est derrière.
 	float depth_raw = texture(depth_texture, SCREEN_UV).r;
@@ -39,6 +41,6 @@ void fragment() {
 	// Plus dense près de l'œil, il s'élargit et pâlit en descendant.
 	// (Le cône descend sous le sol jusqu'à along = 1 ; la tache est vers 0,74.)
 	float fall = mix(1.0, 0.6, along) * smoothstep(0.0, 0.02, along) * (1.0 - smoothstep(0.74, 0.9, along));
-	ALBEDO = beam_color.rgb;
+	ALBEDO = beam_color.rgb * (1.0 + 1.4 * hot);
 	ALPHA = clamp(strength * core * soft * dust * fall, 0.0, 1.0);
 }

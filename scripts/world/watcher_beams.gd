@@ -10,9 +10,10 @@ const ORIGIN_DISTANCE: float = 120.0  ## distance de l'œil à la caméra : deva
 const EYE_TOP: float = 0.9            ## rayon du faisceau à l'œil (m)
 const SPOT_RADIUS: float = 5.0        ## rayon de la tache au sol (m)
 const BURY: float = 1.35              ## le cône continue sous le sol : son bout ne se voit jamais
-const GLIDE: float = 0.35             ## vitesse à laquelle la tache rejoint sa cible : lente
+const GLIDE: float = 1.1              ## vitesse à laquelle la tache rejoint sa cible (une seconde environ)
+const SWEEP_SPEED: float = 2.6        ## vitesse du balayage (1 = la première version, très lente)
 const SNAP_TURN: float = 0.6          ## rad/s : au-delà, la silhouette se replace hors champ, les faisceaux s'éteignent le temps qu'elle arrive
-const LIGHT_ENERGY: float = 12.0
+const LIGHT_ENERGY: float = 20.0
 ## Yeux d'où partent les faisceaux, en (lacet, hauteur) par rapport au centre de la tête : les mêmes que `sky.gdshader`.
 const EYES: Array[Vector2] = [Vector2(-0.031, 0.004), Vector2(0.031, 0.004)]
 
@@ -87,6 +88,7 @@ static func head_center(t: float, rise: float) -> Vector2:
 ## Où balaie le faisceau `i` au temps `t` : (en avant, sur le côté) en mètres, par rapport à la caméra
 ## et à la direction de la silhouette. Toujours devant : le faisceau ne passe jamais au-dessus du joueur.
 static func sweep(t: float, i: int) -> Vector2:
+	t *= SWEEP_SPEED
 	var ph: float = float(i) * 2.4
 	var ahead: float = 55.0 + 22.0 * sin(t * 0.043 + ph) + 8.0 * sin(t * 0.11 + ph * 1.7)
 	# De côté : en proportion de la distance, pour que le faisceau reste dans un large cône devant soi.
@@ -105,8 +107,8 @@ func _process(delta: float) -> void:
 	_last_dir = dir
 	var want: float = 0.0 if turn > SNAP_TURN else 1.0
 	_shown = move_toward(_shown, want, delta * (3.0 if want < _shown else 0.6))
-	var k: float = _shown * (0.35 + 0.65 * _watcher.presence) * lerpf(0.35, 1.0, _watcher.eye_open())
-	_material.set_shader_parameter("strength", 1.1 * k)
+	var k: float = _shown * (0.55 + 0.45 * _watcher.presence) * lerpf(0.5, 1.0, _watcher.eye_open())
+	_material.set_shader_parameter("strength", 1.9 * k)
 
 	var head: Vector2 = head_center(Time.get_ticks_msec() * 0.001, _watcher.presence)
 	for i in EYES.size():
