@@ -212,7 +212,8 @@ func _wind_loop() -> AudioStreamWAV:
 		var gust: float = 0.55 + 0.3 * sin(TAU * t / 9.0) + 0.15 * sin(TAU * t / 3.0 + 1.0)
 		a += (_rng.randf_range(-1.0, 1.0) - a) * lerpf(0.03, 0.1, gust)
 		b += (a - b) * 0.12
-		buf[i] = b * gust * 2.6
+		# Limiteur doux : le bruit est tiré au hasard, une rafale ne doit jamais saturer.
+		buf[i] = 0.9 * tanh(b * gust * 2.6 / 0.9)
 	return _make_loop(buf)
 
 
