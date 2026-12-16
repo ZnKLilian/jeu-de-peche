@@ -25,6 +25,9 @@ const FIGHT_STYLES: Dictionary = {
 @export var rarity: StringName = &"commun"
 @export var zone: StringName = &"etang"
 @export var base_value: float = 5.0
+## Boss de la zone : jamais tiré au hasard, il mord au lancer qui suit l'offrande (manche boss).
+## Sa valeur suit le quota de la manche (EconomyManager.boss_value) et il se bat en trois phases (FightModel).
+@export var boss: bool = false
 
 @export_group("Combat et taille")
 ## Durée du combat (en secondes) quand la tension reste dans la zone verte.
@@ -58,3 +61,5 @@ const FIGHT_STYLES: Dictionary = {
 @export var color_belly: Color
 @export var color_fin: Color
 @export var color_pattern: Color
+## Pupilles (transparent = pupilles sombres habituelles ; la Vieille Mère a l'œil laiteux).
+@export var eye_color: Color = Color(0.0, 0.0, 0.0, 0.0)

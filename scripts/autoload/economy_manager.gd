@@ -32,6 +32,8 @@ var items: Array[ItemData] = []
 var _items_by_id: Dictionary = {}
 ## Espèces connues : identifiant → FishData.
 var species: Dictionary = {}
+## Boss de chaque zone (FishData avec `boss`), hors du tirage : zone → FishData.
+var bosses: Dictionary = {}
 ## Vrai pendant une partie (le temps de jeu avance).
 var playing: bool = false
 ## Débogage : rang ou mutation imposés au prochain tirage (&"" = tirage normal).
@@ -51,7 +53,9 @@ func _ready() -> void:
 	items.sort_custom(func(a: ItemData, b: ItemData) -> bool: return a.sort_order < b.sort_order)
 	for path: String in _list_resources(FISH_DIR):
 		var f := load(path) as FishData
-		if f != null:
+		if f != null and f.boss:
+			bosses[f.zone] = f
+		elif f != null:
 			species[f.id] = f
 
 
@@ -96,6 +100,34 @@ func item_value_multiplier(fish: FishData, muts: Array) -> float:
 ## Bonus d'un ferrage Parfait : ×1,25, ou plus avec le Bouchon fétiche.
 func perfect_bonus() -> float:
 	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus")) + MetaManager.talent(&"perfect")  # Coup parfait
+
+
+## Part du quota de la manche que vaut le boss : il pèse lourd sans être obligatoire.
+const BOSS_SHARE: float = 0.5
+
+
+## Valeur du boss : la moitié du quota de la manche en cours, de 0,9 à 1,1 selon sa taille, +10 % au ferrage Parfait.
+## Ni combo, ni mutation, ni Hameçon double : elle reste lisible (« la moitié du quota »).
+func boss_value(fish: FishData, cm: float, perfect: bool) -> BigNumber:
+	var quota: float = RunState.quota.to_float() if RunState.active else 100.0
+	var span: float = maxf(fish.size_max_cm - fish.size_min_cm, 0.001)
+	var size: float = lerpf(0.9, 1.1, clampf((cm - fish.size_min_cm) / span, 0.0, 1.0))
+	return BigNumber.of(maxf(1.0, roundf(quota * BOSS_SHARE * size * (1.1 if perfect else 1.0))))
+
+
+## Boss d'une zone (null s'il n'y en a pas).
+func boss_of(zone: StringName) -> FishData:
+	return bosses.get(zone)
+
+
+## Espèce ou boss d'après son identifiant.
+func fish_by_id(id: StringName) -> FishData:
+	if species.has(id):
+		return species[id]
+	for f: FishData in bosses.values():
+		if f.id == id:
+			return f
+	return null
 
 
 func item(id: StringName) -> ItemData:

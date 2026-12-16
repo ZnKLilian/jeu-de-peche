@@ -14,6 +14,8 @@ signal caught(info: Dictionary)
 signal combo_changed(count: int, multiplier: float)
 ## Annonce d'un coup de force pendant le combat (« Il file ! »), affichée dans le titre de la jauge.
 signal fight_cue(text: String)
+## Combat du boss : phase en cours (1 à 3), 0 à la fin du combat.
+signal boss_phase(phase: int)
 
 enum Phase { OFF, READY, CHARGING, CASTING, WAITING, TREMBLE, BITE, FIGHT, REVEAL, REELING }
 
@@ -32,7 +34,11 @@ const GREEN_WIDTH: float = 0.30
 const CUES := {
 	&"rush": "Il file ! Lâche le moulinet", &"dive": "Il plonge ! Donne du fil",
 	&"shake": "Coups de tête !", &"sulk": "Il se terre : tends la ligne", &"leap": "Il va sauter !",
+	&"phase2": "Elle se débat ! Coups de tête", &"phase3": "Elle plonge vers le fond !",
 }
+## Boss : la présentation dure environ 5 s avec le saut (cahier des charges).
+const BOSS_HOLD: float = 4.3
+const BOSS_WAIT: float = 4.0
 const COMBO_STEP: float = 0.05
 const COMBO_MAX: float = 2.0
 const TROPHY_MAX: float = 0.55             ## longueur maximale du poisson tenu à la main (mètres)
@@ -90,6 +96,12 @@ var _meshes: Dictionary = {}
 var _show: CatchShow
 var _skip: bool = false
 var _leaping: bool = false
+## Boss : vrai quand le lancer en jeu est le sien ; offrande qui flotte devant le spot ; mise en scène ; bougies.
+var _boss: bool = false
+var _offering: Node3D
+var _stage: BossStage
+var _candles: BossCandles
+var _boss_phase: int = 0
 
 
 func _ready() -> void:
@@ -126,6 +138,8 @@ func _on_round_started(_round: int) -> void:
 
 
 func stop() -> void:
+	_clear_offering()
+	_end_boss_stage()
 	_clear_shadow()
 	_clear_reveal()
 	_clear_trophy()
@@ -145,6 +159,7 @@ func stop() -> void:
 func abandon_cast() -> void:
 	if is_settled():
 		return
+	_end_boss_stage()
 	_clear_shadow()
 	_clear_reveal()
 	fisher.reel_speed = 0.0
@@ -157,6 +172,17 @@ func abandon_cast() -> void:
 	fight_changed.emit(0.0, 0.5, _green_width(), 0.0, 0.0)
 	power_changed.emit(-1.0)
 	_set_phase(Phase.READY)
+
+
+## Manche boss : pose l'offrande depuis le spot (ligne rentrée). Le boss mordra au prochain lancer.
+func call_boss() -> bool:
+	if not phase in [Phase.READY, Phase.CHARGING] or _spot == null or not RunState.call_boss():
+		return false
+	_spawn_offering()
+	feedback.emit("L'offrande dérive… La Vieille Mère s'éveille", &"perfect", _offering.global_position + Vector3(0.0, 0.6, 0.0))
+	AudioManager.play(&"glas", -4.0, 0.0)
+	fisher.express(&"surprise", 0.8)
+	return true
 
 
 ## Une amélioration a changé : la bourriche se redessine.
@@ -190,6 +216,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_t += delta
 	_update_trophy(delta)
+	_process_offering(delta)
 	fisher.reel_speed = 1.6 if phase == Phase.REELING else 0.0
 	var pressed: bool = Input.is_action_pressed(&"fish_action")
 	var blocked: bool = input_blocker.is_valid() and input_blocker.call() and not _held
@@ -242,7 +269,7 @@ func _process(delta: float) -> void:
 			_update_shadow(1.0)
 			if just_pressed:
 				_hook(_t)
-			elif _t > _hook_window() and not _first:
+			elif _t > _hook_window() and not _first and not _boss:
 				_miss("Raté… il a filé")
 		Phase.FIGHT:
 			_update_fight(delta, pressed)
@@ -334,8 +361,11 @@ func _update_cast() -> void:
 
 func _begin_wait() -> void:
 	_fish = _choose_fish()
+	_boss = _fish.boss
 	_wait = FIRST_WAIT if _first else maxf(EconomyManager.MIN_WAIT,
 		_rng.randf_range(WAIT_MIN, WAIT_MAX) * EconomyManager.wait_factor())
+	if _boss:
+		_wait = BOSS_WAIT
 	_nibbles.clear()
 	if _wait > 2.6:
 		for k in _rng.randi_range(1, 3):
@@ -349,6 +379,9 @@ func _begin_wait() -> void:
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_shadow.visible = false
 	get_parent().add_child(_shadow)
+	if _boss:
+		_candles = BossCandles.attach(_shadow, _fish, _fish_scale(_fish, _boss_cm()))
+		_sink_offering()
 	_set_phase(Phase.WAITING)
 
 
@@ -404,7 +437,7 @@ func _hook(reaction: float) -> void:
 	bite_window.emit(false)
 	_perfect = reaction <= PERFECT_HOOK * (1.0 + EconomyManager.hook_bonus())
 	if _perfect:
-		feedback.emit("Parfait !  +25 % de valeur", &"perfect", bobber.global_position)
+		feedback.emit("Parfait !  +10 % de valeur" if _boss else "Parfait !  +25 % de valeur", &"perfect", bobber.global_position)
 		AudioManager.play(&"parfait")
 	else:
 		feedback.emit("Ferré !", &"good", bobber.global_position)
@@ -413,7 +446,14 @@ func _hook(reaction: float) -> void:
 	fisher.express(&"effort", 0.4)
 	create_tween().tween_property(fisher, "rod_swing", 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	Splash.spawn(get_parent(), bobber.global_position, 0.6)
-	_model = FightModel.for_fish(_fish, _first, _green_width(), EconomyManager.reel_bonus(), _rng.randi())
+	if _boss:
+		_model = FightModel.for_boss(_green_width(), EconomyManager.reel_bonus(), _rng.randi())
+		_stage = BossStage.spawn(get_parent(), zone.water)
+		_boss_phase = 1
+		boss_phase.emit(1)
+		fight_cue.emit("La Vieille Mère file vers le large !")
+	else:
+		_model = FightModel.for_fish(_fish, _first, _green_width(), EconomyManager.reel_bonus(), _rng.randi())
 	_set_phase(Phase.FIGHT)
 
 
@@ -427,6 +467,8 @@ func _update_fight(delta: float, pressed: bool) -> void:
 	if m.cue != &"":
 		fight_cue.emit(CUES.get(m.cue, ""))
 		AudioManager.play(&"tic", -4.0)
+	if _boss:
+		_update_boss_fight(m)
 
 	# Moulinet : petits clics tant qu'on maintient.
 	fisher.express(&"effort", 0.25)
@@ -450,6 +492,8 @@ func _update_fight(delta: float, pressed: bool) -> void:
 	bobber.shake = 0.004 + m.tension * 0.008 + m.warning * 0.02
 	if _shadow != null:
 		var sp: Vector3 = Vector3(bobber.rest_position.x, -0.35, bobber.rest_position.z)
+		if _boss:
+			sp.y -= 0.1 + (0.45 * m.run if m.boss_phase == 3 else 0.0)  # elle sonde, puis plonge vers le fond
 		var heading: float = atan2(-(base - sp).z, (base - sp).x) + PI + sin(_time * 9.0) * 0.35
 		var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
 		var tilt := Basis.IDENTITY
@@ -481,6 +525,9 @@ func _update_fight(delta: float, pressed: bool) -> void:
 
 
 func _lose(text: String, sound: StringName) -> void:
+	if _boss:
+		text = "La Vieille Mère retourne au fond…"
+		_end_boss()
 	feedback.emit(text, &"bad", bobber.global_position)
 	RunState.on_catch_failed()  # Gant de cuir : lancer rendu (message via EventBus.item_triggered)
 	AudioManager.play(sound)
@@ -549,9 +596,9 @@ func _land() -> void:
 	combo += 1
 	combo_changed.emit(combo, combo_multiplier())
 	var u: float = pow(_rng.randf(), EconomyManager.SIZE_BIAS)
-	# La toute première prise (tutoriel) n'a jamais de mutation.
+	# La toute première prise (tutoriel) n'a jamais de mutation ; le boss non plus.
 	var muts: Array[StringName] = []
-	if not _first:
+	if not _first and not _boss:
 		muts = EconomyManager.roll_mutations(_rng)
 	var cm: float = lerpf(_fish.size_min_cm, _fish.size_max_cm, u)
 	if &"geant" in muts:
@@ -560,9 +607,10 @@ func _land() -> void:
 	var previous: float = GameState.records.get(_fish.id, 0.0)
 	var first_of_species: bool = previous <= 0.0
 	var record: bool = not first_of_species and cm > previous
-	var value: BigNumber = EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier(), muts)
-	# Hameçon double : la prise compte deux fois.
-	if RunState.roll_double(_rng):
+	var value: BigNumber = EconomyManager.boss_value(_fish, cm, _perfect) if _boss \
+		else EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier(), muts)
+	# Hameçon double : la prise compte deux fois (pas le boss, qui vaut déjà la moitié du quota).
+	if not _boss and RunState.roll_double(_rng):
 		value = value.times(2.0)
 		feedback.emit("Hameçon double : ×2 !", &"info", bobber.global_position + Vector3(0.0, 0.6, 0.0))
 	var rank_before: int = EconomyManager.collection_rank(_fish)
@@ -572,8 +620,10 @@ func _land() -> void:
 		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
 		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
 		"value": value, "mutations": muts,
-		"rank_up": rank_after if rank_after > rank_before else 0,
+		"rank_up": rank_after if rank_after > rank_before else 0, "boss": _boss,
 	}
+	if _boss:
+		_reveal_info["stored"] = false  # trop grande pour la bourriche : elle retourne à l'eau, sa valeur reste
 	_first = false
 	# Le poisson jaillit de l'eau là où se trouve le bouchon.
 	_reveal_from = Vector3(bobber.global_position.x, -0.2, bobber.global_position.z)
@@ -584,6 +634,13 @@ func _land() -> void:
 	_reveal.global_position = _reveal_from
 	var rare: bool = Rarities.rank(_fish.rarity) >= Rarities.rank(&"rare")
 	_reveal_hold = float(REVEAL_HOLD.get(_fish.rarity, 0.8)) + (0.6 if not muts.is_empty() else 0.0)
+	var boss_catch: bool = _boss
+	if boss_catch:
+		_reveal_hold = BOSS_HOLD
+		_end_boss()
+		# Ses bougies, soufflées pendant la plongée, se rallument une à une pendant la présentation.
+		_candles = BossCandles.attach(_reveal, _fish, _fish_scale(_fish, cm))
+		_candles.set_lit(0)
 	if rare or not muts.is_empty():
 		# Halo doux de la couleur du rang (ou de la mutation) autour du poisson présenté.
 		var halo := OmniLight3D.new()
@@ -597,6 +654,11 @@ func _land() -> void:
 		_reveal.add_child(halo)
 		_end_show()
 		_show = CatchShow.spawn(get_parent(), Rarities.rank(_fish.rarity), halo.light_color, _reveal_from)
+		if boss_catch:
+			# Lueur de ses bougies, sans dorer sa peau grise.
+			halo.light_color = Palette.get_default().folk_flame
+			halo.light_energy *= 0.6
+			halo.omni_range = 3.0
 	_skip = false
 	Splash.spawn(get_parent(), bobber.global_position, 1.0 if rare else 0.7)
 	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 1.4)
@@ -626,6 +688,11 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 		_end_show()
 	if is_instance_valid(_show):
 		_show.drive(_t, JUMP, JUMP + _reveal_hold, _reveal.global_position, _delta)
+	if _candles != null and is_instance_valid(_candles) and info.get("boss", false):
+		var relit: int = clampi(int((_t - JUMP) / (_reveal_hold * 0.6) * (BossCandles.COUNT + 1)), 0, BossCandles.COUNT)
+		if relit > _candles.lit:
+			AudioManager.play(&"clic", -10.0, 0.05, 0.6)
+		_candles.set_lit(maxi(relit, _candles.lit))
 	# Le bouchon revient sous le scion pendant le saut.
 	var tip: Vector3 = fisher.rod_tip.global_position + Vector3(0.0, -DANGLE, 0.0)
 	var ub: float = smoothstep(0.0, 1.0, clampf(_t / 0.5, 0.0, 1.0))
@@ -660,7 +727,7 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 			.scaled_local(Vector3.ONE * scale_f)
 		return
 	_end_show()
-	var v: float = clampf((_t - hold_end) / (LEAVE if info.get("stored", true) else 0.65), 0.0, 1.0)
+	var v: float = clampf((_t - hold_end) / (LEAVE if info.get("stored", true) else 1.1 if info.get("boss", false) else 0.65), 0.0, 1.0)
 	if info.get("stored", true):
 		# Le poisson file dans la main du pêcheur, qui le brandit pendant qu'on peut déjà relancer.
 		if not _leaving:
@@ -683,7 +750,12 @@ func _update_reveal(_delta: float, just_pressed: bool) -> void:
 		_reveal.global_transform = Transform3D(face * dive, pos3).scaled_local(Vector3.ONE * scale_f)
 		if not _leaving:
 			_leaving = true
-			fisher.react(&"epaules")
+			if info.get("boss", false):
+				fisher.react(&"hourra")
+				feedback.emit("Elle retourne au fond. Le village te doit une fière chandelle",
+					&"perfect", water_at + Vector3(0.0, 0.8, 0.0))
+			else:
+				fisher.react(&"epaules")
 		if v >= 1.0:
 			Splash.spawn(get_parent(), water_at, 0.5)
 			Ripple.spawn(get_parent(), water_at + Vector3(0.0, 0.02, 0.0), 0.9)
@@ -728,6 +800,8 @@ func _green_width() -> float:
 ## Rang tiré selon la table des raretés (Chance, pitié), puis espèce selon les affinités du spot.
 ## La toute première prise est un gardon.
 func _choose_fish() -> FishData:
+	if RunState.boss_called() and RunState.boss_fish() != null:
+		return RunState.boss_fish()
 	if _first and EconomyManager.species.has(&"gardon"):
 		return EconomyManager.species[&"gardon"]
 	return EconomyManager.draw_fish(_spot.zone, _spot.weights, _lucky, _rng)
@@ -758,6 +832,107 @@ func _clear_shadow() -> void:
 		_shadow = null
 
 
+# --- Boss --------------------------------------------------------------------------
+
+## Taille moyenne du boss, pour son ombre avant la prise.
+func _boss_cm() -> float:
+	return (_fish.size_min_cm + _fish.size_max_cm) * 0.5
+
+
+## Combat du boss : phase (annonce, glas), mise en scène, bougies qui s'éteignent en phase 3.
+func _update_boss_fight(m: FightModel) -> void:
+	if m.boss_phase != _boss_phase:
+		_boss_phase = m.boss_phase
+		boss_phase.emit(_boss_phase)
+		AudioManager.play(&"glas", -3.0, 0.0, 0.85 if _boss_phase == 3 else 1.0)
+		fisher.express(&"effort", 0.8)
+	if is_instance_valid(_stage):
+		_stage.drive(_boss_phase, bobber.global_position)
+	if _candles != null and is_instance_valid(_candles):
+		var lit: int = BossStage.candles_lit(_boss_phase, m.progress)
+		if lit < _candles.lit:
+			AudioManager.play(&"chuchotement", -8.0, 0.1)
+		_candles.set_lit(lit)
+
+
+## Fin du combat du boss (pris ou perdu) : il ne revient pas de la manche, la scène revient au calme.
+func _end_boss() -> void:
+	_boss = false
+	_candles = null
+	_boss_phase = 0
+	boss_phase.emit(0)
+	RunState.boss_over()
+	_end_boss_stage()
+
+
+func _end_boss_stage() -> void:
+	if is_instance_valid(_stage):
+		_stage.release()
+	_stage = null
+
+
+## Offrande : un petit radeau d'écorce avec une bougie, posé sur l'eau devant le spot.
+func _spawn_offering() -> void:
+	_clear_offering()
+	var pal: Palette = Palette.get_default()
+	var b := LowPolyMesh.new()
+	LowPolyShapes.beveled_box(b, Transform3D.IDENTITY, Vector3(0.34, 0.05, 0.24), 0.02, pal.folk_wood)
+	LowPolyShapes.limb(b, Vector3(0.0, 0.02, 0.0), Vector3(0.0, 0.16, 0.0), 0.025, 0.022, 6, pal.folk_wax)
+	LowPolyShapes.beveled_box(b, Transform3D(Basis(Vector3.UP, 0.5), Vector3(0.1, 0.035, 0.05)),
+		Vector3(0.06, 0.01, 0.08), 0.004, pal.fisher_brass)
+	LowPolyShapes.blob(b, Vector3(-0.09, 0.04, -0.04), Vector3(0.04, 0.025, 0.03), 0, pal.folk_bone)
+	_offering = LowPolyShapes.make_instance(get_parent(), b.commit(LowPolyShapes.MATTE), Transform3D.IDENTITY, false)
+	_offering.name = "Offrande"
+	_offering.scale = Vector3.ONE * 1.5
+	var flame := OmniLight3D.new()
+	flame.light_color = pal.folk_flame
+	flame.light_energy = 1.2
+	flame.omni_range = 2.6
+	flame.light_specular = 0.0
+	flame.position = Vector3(0.0, 0.22, 0.0)
+	_offering.add_child(flame)
+	LightHalo.attach(flame, 0.35, 0.5)
+	var f: Vector3 = _spot.facing()
+	var at: Vector3 = _spot.seat.origin + f * 3.4
+	_offering.global_position = Vector3(at.x, zone.water.height_at(at), at.z)
+	_offering.set_meta(&"drift", f)
+	Ripple.spawn(get_parent(), _offering.global_position + Vector3(0.0, 0.02, 0.0), 0.8)
+	AudioManager.play(&"plouf", -8.0)
+
+
+## L'offrande dérive vers le large ; quand le boss arrive, elle est aspirée sous l'eau.
+func _process_offering(delta: float) -> void:
+	if _offering == null:
+		return
+	var p: Vector3 = _offering.global_position
+	if not _offering.has_meta(&"sinking"):
+		var f: Vector3 = _offering.get_meta(&"drift")
+		var target: Vector3 = _spot.seat.origin + f * 5.5 if _spot != null else p
+		p = p.lerp(Vector3(target.x, p.y, target.z), 1.0 - exp(-0.25 * delta))
+		p.y = zone.water.height_at(p) + 0.01
+		_offering.rotation.y += delta * 0.15
+	else:
+		p.y -= delta * 0.5
+		_offering.rotation.z += delta * 0.8
+		if p.y < -0.6:
+			_clear_offering()
+			return
+	_offering.global_position = p
+
+
+func _sink_offering() -> void:
+	if _offering != null:
+		_offering.set_meta(&"sinking", true)
+		Ripple.spawn(get_parent(), _offering.global_position + Vector3(0.0, 0.02, 0.0), 1.2)
+		AudioManager.play(&"bloup", -3.0, 0.0, 0.7)
+
+
+func _clear_offering() -> void:
+	if _offering != null:
+		_offering.queue_free()
+		_offering = null
+
+
 func _end_show() -> void:
 	if is_instance_valid(_show):
 		_show.release()
@@ -779,10 +954,19 @@ func debug_catch() -> void:
 	_land()
 
 
+## Débogage : en plein combat du boss, saute au début de la phase `n` (1 à 3, 4 = presque sortie).
+func debug_boss_phase(n: int) -> void:
+	if phase == Phase.FIGHT and _model != null and _model.boss:
+		# 4 : presque sortie (pour voir la présentation).
+		_model.progress = maxf(_model.progress, 0.985 if n >= 4 else (clampi(n, 1, 3) - 1) / 3.0 + 0.01)
+
+
 ## Joueur automatique (débogage uniquement).
 func _bot_pressed() -> bool:
 	match phase:
 		Phase.READY:
+			if _t > 0.3 and RunState.can_call_boss():
+				call_boss()
 			return _t > 0.6 and RunState.can_cast()
 		Phase.CHARGING:
 			return _power < 0.93 or _t < 0.3

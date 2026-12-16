@@ -133,6 +133,10 @@ func _rebuild() -> void:
 		if int(GameState.caught.get(f.id, 0)) > 0:
 			found += 1
 		_grid.add_child(_card(f))
+	# Le boss de la zone ferme la page : il ne compte pas dans les découvertes, il se gagne en manche boss.
+	var boss: FishData = EconomyManager.boss_of(_zone)
+	if boss != null:
+		_grid.add_child(_card(boss))
 	_title.text = EconomyManager.ZONE_NAMES.get(_zone, String(_zone)) + ("  ·  " + _spot_name if _spot_name != "" else "")
 	var luck: float = EconomyManager.luck(false) * 100.0
 	_chips.add_child(_chip(&"fish", "Découvertes", "%d / %d" % [found, list.size()], UITheme.teal()))
@@ -208,7 +212,8 @@ func _card(f: FishData) -> Control:
 	name_l.clip_text = true
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(name_l)
-	var tag := UITheme.icon_pill(StringName("r_" + String(f.rarity)), Rarities.display_name(f.rarity), rcol, Color.WHITE, 13)
+	var tag: Control = UITheme.pill("BOSS", UITheme.coral(), Color.WHITE, 13, &"eyebrow") if f.boss \
+		else UITheme.icon_pill(StringName("r_" + String(f.rarity)), Rarities.display_name(f.rarity), rcol, Color.WHITE, 13)
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(tag)
 	var stats := HBoxContainer.new()
@@ -222,6 +227,8 @@ func _card(f: FishData) -> Control:
 	if known:
 		# Façon de se battre, apprise à la première prise ; le conseil s'affiche au survol.
 		var fs: Array = FishData.FIGHT_STYLES.get(f.fight_style, FishData.FIGHT_STYLES[FishData.FightStyle.STEADY])
+		if f.boss:
+			fs = ["trois phases", "Longues courses, puis coups de tête, puis plongée finale. Une phase gagnée reste gagnée."]
 		var how := _stat(&"rod", "Combat : %s" % fs[0])
 		how.tooltip_text = fs[1]
 		how.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -239,12 +246,13 @@ func _card(f: FishData) -> Control:
 	bar.back = UITheme.paper3()
 	line.add_child(bar)
 	line.add_child(UITheme.make_label("Diamant !" if target == 0 else "%s  %d / %d" % [CatchTable.RANK_NAMES[rank + 1], count, target], 13, 0.55, &"bold"))
-	var p: float = EconomyManager.species_chance(f, _affinity)
 	var odds := HBoxContainer.new()
 	odds.add_theme_constant_override("separation", 6)
 	box.add_child(odds)
 	odds.add_child(UIIcon.make(&"target", 14, UITheme.ink(0.4)))
-	odds.add_child(UITheme.make_label(CatchTable.odds_text(p), 14, 0.55, &"bold"))
+	var how_to: String = "Offrande en manche boss  ·  la moitié du quota" if f.boss \
+		else CatchTable.odds_text(EconomyManager.species_chance(f, _affinity))
+	odds.add_child(UITheme.make_label(how_to, 14, 0.55, &"bold"))
 	return card
 
 

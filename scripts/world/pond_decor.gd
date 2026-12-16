@@ -58,10 +58,14 @@ func set_night(night: float) -> void:
 	_fire.scale = Vector3.ONE * maxf(lit, 0.01)
 
 
+## Combat d'un boss : les lampes de l'étang, du village et de l'étal faiblissent (0 = normales, 1 = presque éteintes).
+static var dread: float = 0.0
+
+
 ## Vacillement d'une lanterne (environ 0,8 à 1) ; de temps en temps, elle faiblit quelques secondes et crachote,
 ## chacune à son heure (`phase`). Jamais d'extinction brutale ni de flash.
 static func lamp_flicker(t: float, phase: float) -> float:
-	var f: float = 0.92 + 0.05 * sin(t * 5.3 + phase * 7.1) + 0.03 * sin(t * 13.7 + phase * 3.3)
+	var f: float = (0.92 + 0.05 * sin(t * 5.3 + phase * 7.1) + 0.03 * sin(t * 13.7 + phase * 3.3)) * (1.0 - 0.8 * dread)
 	if GameOptions.reduce_flashes:
 		return f
 	var period: float = 31.0 + fposmod(phase * 17.0, 23.0)
@@ -89,7 +93,7 @@ func _process(delta: float) -> void:
 		var flame: Node3D = _fire.get_child(k) as Node3D
 		flame.scale = Vector3(1.0, 1.0 + 0.16 * sin(_time * (6.0 + k * 1.7) + k * 2.0), 1.0)
 		flame.rotation.z = 0.07 * sin(_time * (4.1 + k) + k)
-	_fire_lamp.light_energy = float(_fire_lamp.get_meta(&"energy")) * _fire.scale.x * (1.0 if GameOptions.reduce_flashes else 1.0 + dance * 0.12)
+	_fire_lamp.light_energy = float(_fire_lamp.get_meta(&"energy")) * _fire.scale.x * (1.0 - 0.7 * dread) * (1.0 if GameOptions.reduce_flashes else 1.0 + dance * 0.12)
 
 
 func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> OmniLight3D:

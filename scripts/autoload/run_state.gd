@@ -16,7 +16,10 @@ extends Node
 ## talents (lancers, prix, emplacements, relances, bonus des lancers) s'appliquent ; la fin de la run verse
 ## les perles et met à jour les compteurs des défis. Seuls les objets débloqués sont proposés.
 ##
-## Run provisoire : quatre manches à l'étang (1-A, 1-B, 2-A, 2-B), les « manches boss » sans boss ni règle.
+## Manche boss : une offrande posée depuis le spot appelle le boss de la zone (la Vieille Mère à l'étang) ; il mord
+## au lancer suivant. Le prendre n'est pas obligatoire, mais il vaut la moitié du quota. Un seul combat par manche.
+##
+## Run provisoire : quatre manches à l'étang (1-A, 1-B, 2-A, 2-B) ; les deux manches boss appellent la Vieille Mère.
 
 ## Nombre de manches d'une run.
 const ROUNDS: int = 4
@@ -74,6 +77,9 @@ var run_miss_used: bool = false
 ## Casses, fuites et ferrages ratés de la manche en cours (une manche boss sans échec compte pour un défi).
 var round_misses: int = 0
 
+## Boss de la manche : &"" endormi, &"appelee" (offrande posée), &"partie" (combat fini, prise ou non).
+var boss_state: StringName = &""
+
 ## Moment sauvegardé (début de manche ou arrivée chez le marchand).
 var _saved: Dictionary = {}
 
@@ -108,6 +114,7 @@ func clear() -> void:
 	miss_refunded = false
 	run_miss_used = false
 	round_misses = 0
+	boss_state = &""
 	_saved = {}
 
 
@@ -281,6 +288,7 @@ func open_round() -> void:
 	bonus_casts = 0
 	miss_refunded = false
 	round_misses = 0
+	boss_state = &""
 	offers.clear()
 	rerolls = 0
 	_snapshot()
@@ -352,6 +360,43 @@ func _on_fish_caught(fish: FishData, value: BigNumber, perfect: bool) -> void:
 static func _empty_stats() -> Dictionary:
 	return {"catches": 0, "perfects": 0, "earned": BigNumber.new(), "rounds_won": 0, "bosses_won": 0, "time": 0.0,
 		"best": {}, "had_item": false, "pearls": {}}
+
+
+# --- Boss ------------------------------------------------------------------------
+
+## Boss de la zone de pêche (la run provisoire se joue entièrement à l'étang).
+func boss_fish() -> FishData:
+	return EconomyManager.boss_of(&"etang")
+
+
+## Vrai si l'offrande peut être posée : manche boss en cours, boss pas encore appelé, au moins un lancer.
+func can_call_boss() -> bool:
+	return active and round_open and is_boss_round(current_round) and boss_state == &"" and casts_left > 0 \
+		and boss_fish() != null
+
+
+## Pose l'offrande : le boss mordra au prochain lancer. Faux si ce n'est pas possible.
+func call_boss() -> bool:
+	if not can_call_boss():
+		return false
+	_set_boss(&"appelee")
+	return true
+
+
+## Vrai quand le prochain lancer appartient au boss.
+func boss_called() -> bool:
+	return active and round_open and boss_state == &"appelee"
+
+
+## Le combat du boss est fini (pris, casse ou fuite) : il ne revient pas de la manche.
+func boss_over() -> void:
+	if boss_state == &"appelee":
+		_set_boss(&"partie")
+
+
+func _set_boss(state: StringName) -> void:
+	boss_state = state
+	EventBus.boss_changed.emit(state)
 
 
 # --- Objets -----------------------------------------------------------------------
@@ -572,7 +617,7 @@ func _snapshot() -> void:
 		"items": paid,
 		"order": items.map(func(id: StringName) -> String: return String(id)),
 		"casts_bought": casts_bought, "bonus_casts": bonus_casts, "miss_refunded": miss_refunded,
-		"run_miss_used": run_miss_used,
+		"run_miss_used": run_miss_used, "boss": String(boss_state),
 		"stats": {
 			"catches": int(stats.get("catches", 0)), "perfects": int(stats.get("perfects", 0)),
 			"earned": (stats.get("earned", BigNumber.new()) as BigNumber).to_save(),
@@ -620,6 +665,8 @@ func from_save(d: Variant) -> void:
 	bonus_casts = maxi(int(data.get("bonus_casts", 0)), 0)
 	miss_refunded = bool(data.get("miss_refunded", false))
 	run_miss_used = bool(data.get("run_miss_used", false))
+	var boss: String = str(data.get("boss", ""))
+	boss_state = StringName(boss) if boss in ["appelee", "partie"] else &""
 	var s: Variant = data.get("stats", {})
 	if s is Dictionary:
 		stats["catches"] = maxi(int(s.get("catches", 0)), 0)
@@ -630,8 +677,8 @@ func from_save(d: Variant) -> void:
 		stats["had_item"] = bool(s.get("had_item", false))
 		stats["time"] = maxf(float(s.get("time", 0.0)), 0.0)
 		var b: Variant = s.get("best", {})
-		if b is Dictionary and EconomyManager.species.has(StringName(str(b.get("id", "")))):
-			var fish: FishData = EconomyManager.species[StringName(str(b["id"]))]
+		var fish: FishData = EconomyManager.fish_by_id(StringName(str(b.get("id", "")))) if b is Dictionary else null
+		if fish != null:
 			stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": fish.rarity,
 				"value": BigNumber.from_save(b.get("value", 0))}
 	_prepare_round(clampi(int(data.get("round", 1)), 1, ROUNDS))

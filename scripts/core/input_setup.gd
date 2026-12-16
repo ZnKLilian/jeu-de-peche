@@ -10,6 +10,7 @@ const BINDINGS := {
 	&"move_right": [KEY_D, KEY_RIGHT],
 	&"run": [KEY_SHIFT],
 	&"interact": [KEY_E],
+	&"offering": [KEY_R],
 	&"toggle_view": [KEY_V],
 	&"inspect": [KEY_F],
 	&"shop": [KEY_TAB],

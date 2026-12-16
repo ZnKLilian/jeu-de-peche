@@ -27,6 +27,7 @@ func _ready() -> void:
 	# Eau trouble de la nuit, pas le bleu d'un lagon.
 	_material.set_shader_parameter("shallow_color", pal.murk_shallow)
 	_material.set_shader_parameter("deep_color", pal.murk_deep)
+	_material.set_shader_parameter("blood_color", pal.boss_blood)
 	_material.set_shader_parameter("foam_color", pal.murk_foam)
 	_material.set_shader_parameter("glint_color", pal.dread_moon)
 	_material.set_shader_parameter("sky_color", pal.sky)
@@ -58,6 +59,11 @@ func set_eyes(dir: Vector3, glow: float, color: Color) -> void:
 	_material.set_shader_parameter("eye_dir", dir.normalized())
 	_material.set_shader_parameter("eye_glow", glow)
 	_material.set_shader_parameter("eye_color", color)
+
+
+## Eau qui rougit pendant le combat d'un boss (0 = normale, 1 = au plus rouge).
+func set_blood(amount: float) -> void:
+	_material.set_shader_parameter("blood", clampf(amount, 0.0, 1.0))
 
 
 ## Oriente les vaguelettes en travers du regard (à l'installation sur un spot de pêche).

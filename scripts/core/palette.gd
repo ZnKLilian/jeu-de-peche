@@ -47,6 +47,8 @@ extends Resource
 @export var watcher_eye: Color
 ## Faisceaux rouges qui partent de ses yeux et balaient la carte.
 @export var watcher_beam: Color
+## Eau qui rougit pendant le combat d'un boss.
+@export var boss_blood: Color
 ## Antenne lumineuse du bouchon (bâton chimique vert pâle), et sa lueur quand ça mord.
 @export var bobber_glow: Color
 @export var bobber_alert: Color

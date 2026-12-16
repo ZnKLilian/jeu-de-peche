@@ -43,3 +43,5 @@ signal run_ended(summary: Dictionary)
 signal game_loaded
 ## Une sauvegarde vient d'être écrite.
 signal game_saved
+## Boss de la manche : &"" endormi, &"appelee" (offrande posée, il mord au prochain lancer), &"partie" (combat fini).
+signal boss_changed(state: StringName)

@@ -325,7 +325,7 @@ func show_catch(info: Dictionary) -> void:
 	tags.add_theme_constant_override("v_separation", 6)
 	var gold_soft := Color(UITheme.gold(), 0.25)
 	if info["perfect"]:
-		tags.add_child(UITheme.icon_pill(&"hook", "Parfait +25 %", gold_soft, UITheme.deep(UITheme.gold_ink(), 0.2), 14))
+		tags.add_child(UITheme.icon_pill(&"hook", "Parfait +10 %" if info.get("boss", false) else "Parfait +25 %", gold_soft, UITheme.deep(UITheme.gold_ink(), 0.2), 14))
 	if info["lucky"]:
 		tags.add_child(UITheme.icon_pill(&"clover", "Lancer parfait", Color(UITheme.leaf(), 0.18), UITheme.deep(UITheme.leaf(), 0.3), 14))
 	if int(info["combo"]) > 1:

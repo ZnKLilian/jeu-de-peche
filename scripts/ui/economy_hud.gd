@@ -115,6 +115,8 @@ func _ready() -> void:
 	EventBus.collection_rank_up.connect(_on_rank_up)
 	EventBus.run_started.connect(_refresh_run)
 	EventBus.round_started.connect(func(_r: int) -> void: _refresh_run())
+	EventBus.boss_changed.connect(func(_s: StringName) -> void: _refresh_run())
+	EventBus.casts_changed.connect(func(_n: int) -> void: _refresh_boss())
 	EventBus.round_ended.connect(func(_report: Dictionary) -> void: _refresh_run())
 	EventBus.shop_changed.connect(_refresh_run)
 	EventBus.casts_changed.connect(func(_left: int) -> void:
@@ -250,6 +252,23 @@ func _refresh_pearls(animate: bool) -> void:
 		_bump(_pearl_label)
 
 
+## Pastille BOSS : rappelle la touche de l'offrande, puis l'état de la Vieille Mère pendant la manche.
+func _refresh_boss() -> void:
+	if _boss_pill == null or not _boss_pill.visible:
+		return
+	var text: String = "BOSS"
+	if RunState.round_open:
+		match RunState.boss_state:
+			&"appelee":
+				text = "BOSS  ·  elle vient"
+			&"partie":
+				text = "BOSS  ·  passé"
+			_:
+				if RunState.can_call_boss():
+					text = "BOSS  ·  %s : offrande" % InputSetup.key_label(KEY_R)
+	(_boss_pill.get_child(0) as Label).text = text
+
+
 ## Manche en cours : numéro, quota (or en poche / quota), lancers restants. Au village : les perles à la place.
 func _refresh_run() -> void:
 	if _run_box == null:
@@ -263,6 +282,7 @@ func _refresh_run() -> void:
 		return
 	_round_label.text = "Manche %s" % RunState.round_label(RunState.current_round)
 	_boss_pill.visible = RunState.is_boss_round(RunState.current_round)
+	_refresh_boss()
 	var quota: BigNumber = RunState.quota
 	_quota_label.text = "%s / %s" % [GameState.gold.format(), quota.format()]
 	var reached: bool = GameState.gold.ge(quota)

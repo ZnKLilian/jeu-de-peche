@@ -21,6 +21,8 @@ uniform vec3 moon_dir = vec3(0.0, 0.7, -0.7);         // direction de la lune (m
 uniform vec3 eye_dir = vec3(0.0, 0.15, -1.0);         // direction des yeux de la silhouette du ciel
 uniform vec4 eye_color : source_color = vec4(1.0, 0.2, 0.1, 1.0);
 uniform float eye_glow = 0.0;                         // force du reflet de ses yeux (0 : yeux fermés)
+uniform vec4 blood_color : source_color = vec4(0.4, 0.03, 0.03, 1.0);  // eau qui rougit pendant un boss
+uniform float blood = 0.0;
 uniform vec2 view_dir = vec2(0.72, -0.69);
 uniform float u_time = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
@@ -190,7 +192,10 @@ void fragment() {
 	band *= smoothstep(0.0, 0.25, roll) * (1.0 - smoothstep(0.8, 1.0, roll)) * smoothstep(0.35, 0.5, rough);
 	foam = max(foam, band * 0.55);
 
-	ALBEDO = mix(col, foam_color.rgb, foam);
+	// Boss : l'eau rougit par plaques qui dérivent, plus fort au large qu'au bord.
+	float stain = 0.55 + 0.45 * noise(p * 0.18 + vec2(u_time * 0.05, -u_time * 0.03));
+	col = mix(col, blood_color.rgb * (0.6 + 0.4 * stain), blood * stain * smoothstep(0.05, 0.4, deep) * 0.6);
+	ALBEDO = mix(col, foam_color.rgb * mix(vec3(1.0), blood_color.rgb * 2.0, blood * 0.5), foam);
 	float alpha = mix(alpha_shallow, alpha_deep, smoothstep(0.0, depth_range * 0.5, thickness));
 	ALPHA = max(max(mix(alpha, 1.0, foam), glint * 0.45), clamp(path, 0.0, 0.8));
 	ROUGHNESS = 1.0;

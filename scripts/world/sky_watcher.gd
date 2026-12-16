@@ -145,7 +145,8 @@ func _process(delta: float) -> void:
 		look.y = -0.7
 	_gaze = _gaze.lerp(look + _saccade, 1.0 - exp(-6.0 * delta))
 	_push()
-	AudioManager.dread = presence if in_game else presence * 0.5
+	# Pendant le combat d'un boss, le bourdon monte avec la mise en scène (BossStage).
+	AudioManager.dread = maxf(presence if in_game else presence * 0.5, PondDecor.dread)
 
 
 ## Ouverture des paupières (0 à 1) : les faisceaux faiblissent quand elle plisse les yeux.

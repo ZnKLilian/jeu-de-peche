@@ -14,6 +14,7 @@ extends Node3D
 ##   --auto=…,partir,village  départ d'une run au grand ponton ; retour au village après le récapitulatif.
 ##   --auto=…,talents,cabane,defis,atelier,ponton,perles  panneaux du village ; 50 perles de test.
 ##   --auto=…,menace_0.9,menace  impose la présence de la silhouette du ciel (0 à 1), puis la rend à la partie.
+##   --auto=…,manche_2,offrande,bossphase_3  manche boss, offrande, phase du combat du boss.
 ##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
 enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, TRAVELLING }
@@ -33,6 +34,7 @@ const ENTER_DURATION: float = 2.3
 const SIT_DURATION: float = 1.35
 const STAND_DURATION: float = 1.6
 const FISHING_HINT := "Clic / Espace : lancer (maintenir), ferrer, tendre la ligne    %s / Échap : se lever    %s : masquer"
+const BOSS_HINT := "    %s : offrande (manche boss)"
 
 @onready var zone: PondZone = $PondZone
 @onready var fisher: Fisher = $Fisher
@@ -344,6 +346,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed(&"pause") and _econ.is_shop_open():
 				_econ.set_shop_open(false)
 				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"offering"):
+				# Manche boss : l'offrande appelle la Vieille Mère, qui mordra au prochain lancer.
+				if not _fishing.call_boss() and RunState.is_boss_round(RunState.current_round) and RunState.round_open:
+					_fishing.feedback.emit("L'offrande est déjà faite" if RunState.boss_state != &"" else "Rentre d'abord ta ligne",
+						&"info", fisher.rod_tip.global_position)
+				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed(&"interact") or event.is_action_pressed(&"pause"):
 				_stand()
 				get_viewport().set_input_as_handled()
@@ -598,7 +606,10 @@ func _stand() -> void:
 
 
 func _show_fishing_hint() -> void:
-	_hint.show_custom(FISHING_HINT % [InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_H)], 14.0)
+	var text: String = FISHING_HINT % [InputSetup.key_label(KEY_E), InputSetup.key_label(KEY_H)]
+	if RunState.can_call_boss():
+		text += BOSS_HINT % InputSetup.key_label(KEY_R)
+	_hint.show_custom(text, 14.0)
 
 
 ## Touche H : masque le rappel des touches (le choix est retenu) ou le montre à nouveau.
@@ -1111,6 +1122,17 @@ func _run_debug(delta: float) -> void:
 			continue
 		if action.begins_with("objet_"):
 			RunState.debug_toggle_item(StringName(action.trim_prefix("objet_")))
+			continue
+		# manche_<n> : saute à la manche n (2 = 1-B, manche boss) ; offrande : appelle le boss ;
+		# bossphase_<n> : en plein combat du boss, saute au début de la phase n.
+		if action.begins_with("manche_"):
+			RunState.debug_goto(int(action.trim_prefix("manche_")))
+			continue
+		if action == "offrande":
+			_fishing.call_boss()
+			continue
+		if action.begins_with("bossphase_"):
+			_fishing.debug_boss_phase(int(action.trim_prefix("bossphase_")))
 			continue
 		if action.begins_with("mutation_"):
 			EconomyManager.forced_mutation = StringName(action.trim_prefix("mutation_"))

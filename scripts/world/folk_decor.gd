@@ -980,7 +980,7 @@ func _animate() -> void:
 	for lamp: OmniLight3D in _candle_lights:
 		var base: float = lamp.get_meta(&"energy")
 		var wobble: float = 0.0 if calm else 0.12 * sin(_time * 9.0 + lamp.position.x * 7.0) + 0.06 * sin(_time * 17.0)
-		lamp.light_energy = base * (1.0 + wobble)
+		lamp.light_energy = base * (1.0 + wobble) * (1.0 - 0.8 * PondDecor.dread)
 	for i in _boats.size():
 		var node: Node3D = _boats[i]
 		var path: Vector4 = _boat_paths[i]

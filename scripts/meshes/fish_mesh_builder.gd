@@ -58,7 +58,7 @@ static func build(data: FishData, seed_value: int = 1) -> ArrayMesh:
 			side * W * 0.5 * f_eye * 0.92)
 		LowPolyShapes.blob(b, eye_c, Vector3(eye_r, eye_r, eye_r * 0.6), 0, pal.panel, null, 0.0, 0.0)
 		LowPolyShapes.blob(b, eye_c + Vector3(eye_r * 0.15, 0.0, side * eye_r * 0.45),
-			Vector3(eye_r, eye_r, eye_r * 0.5) * 0.6, 0, pal.text, null, 0.0, 0.0)
+			Vector3(eye_r, eye_r, eye_r * 0.5) * 0.6, 0, data.eye_color if data.eye_color.a > 0.0 else pal.text, null, 0.0, 0.0)
 
 	_add_fins(b, data, L, H, W)
 	_add_pattern(b, data, rings, L, rng)

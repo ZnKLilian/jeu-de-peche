@@ -4,7 +4,8 @@ extends Node3D
 ## comme des phares qui cherchent. Ils suivent la silhouette (`SkyWatcher`) : quand elle tourne, ils
 ## tournent ; quand elle se dresse, ils forcissent ; quand elle plisse les yeux, ils faiblissent.
 ## Pendant une touche, l'un d'eux vient se poser sur le bouchon ; quand la menace est forte, il
-## cherche le pêcheur. Ambiance seule : aucun chiffre de la partie n'en dépend.
+## cherche le pêcheur. Pendant le combat d'un boss (`focus`), les deux faisceaux se braquent sur lui et forcissent.
+## Ambiance seule : aucun chiffre de la partie n'en dépend.
 
 const ORIGIN_DISTANCE: float = 120.0  ## distance de l'œil à la caméra : devant les montagnes, toujours collé à l'œil peint
 const EYE_TOP: float = 0.9            ## rayon du faisceau à l'œil (m)
@@ -28,12 +29,16 @@ var _time: float = 0.0
 var _shown: float = 0.0
 var _last_dir: Vector2 = Vector2.ZERO
 var _eye_color: Color
+## Combat d'un boss : 0 = balayage normal, 1 = les deux faisceaux braqués sur `focus_point`, plus forts.
+var focus: float = 0.0
+var focus_point: Vector3 = Vector3.ZERO
 
 
 func setup(watcher: SkyWatcher, zone: PondZone, fisher: Node3D) -> void:
 	_watcher = watcher
 	_zone = zone
 	_fisher = fisher
+	add_to_group(&"faisceaux")
 	var pal: Palette = Palette.get_default()
 	_eye_color = pal.watcher_eye
 	_material = ShaderMaterial.new()
@@ -110,7 +115,8 @@ func _process(delta: float) -> void:
 	var want: float = 0.0 if turn > SNAP_TURN else 1.0
 	_shown = move_toward(_shown, want, delta * (3.0 if want < _shown else 0.6))
 	var k: float = _shown * (0.55 + 0.45 * _watcher.presence) * lerpf(0.5, 1.0, _watcher.eye_open())
-	_material.set_shader_parameter("strength", 1.9 * k)
+	# Braqués sur un boss : faisceaux plus serrés et cône plus discret (il passe près de la caméra), tache plus vive.
+	_material.set_shader_parameter("strength", 1.9 * k * (1.0 - 0.55 * focus))
 
 	var head: Vector2 = head_center(Time.get_ticks_msec() * 0.001, _watcher.presence)
 	# Ses yeux se reflètent dans l'étang, d'autant plus qu'ils sont ouverts et qu'elle est dressée.
@@ -136,11 +142,16 @@ func _wanted_target(i: int) -> Vector3:
 		elif _fisher != null:
 			var hunt: float = smoothstep(0.55, 0.95, _watcher.presence) * 0.85
 			flat = flat.lerp(Vector2(_fisher.global_position.x, _fisher.global_position.z), hunt)
+	if focus > 0.0:
+		# Les deux taches se rejoignent sur le boss, l'une un peu devant l'autre.
+		var aim := Vector2(focus_point.x, focus_point.z) + w * (1.2 if i == 0 else -1.2)
+		flat = flat.lerp(aim, focus)
 	return Vector3(flat.x, _zone.floor_height(flat), flat.y)
 
 
 func _place(i: int, origin: Vector3, target: Vector3, k: float) -> void:
 	var beam: MeshInstance3D = _beams[i]
+	var radius: float = SPOT_RADIUS * lerpf(1.0, 0.5, focus)
 	var light: SpotLight3D = _lights[i]
 	var span: Vector3 = origin - target
 	var length: float = span.length()
@@ -153,9 +164,9 @@ func _place(i: int, origin: Vector3, target: Vector3, k: float) -> void:
 	var z: Vector3 = x.cross(y)
 	# Le cône est prolongé sous le sol : en lumière rasante, son bout dresserait sinon un disque au-dessus de la tache.
 	var end: Vector3 = origin - span * BURY
-	beam.global_transform = Transform3D(Basis(x * SPOT_RADIUS * BURY, y * length * BURY, z * SPOT_RADIUS * BURY), (origin + end) * 0.5)
+	beam.global_transform = Transform3D(Basis(x * radius * BURY, y * length * BURY, z * radius * BURY), (origin + end) * 0.5)
 	light.global_position = origin
 	light.look_at(target, Vector3.UP)
 	light.spot_range = length * 1.15
-	light.spot_angle = rad_to_deg(atan(SPOT_RADIUS * 1.1 / length))
-	light.light_energy = LIGHT_ENERGY * k
+	light.spot_angle = rad_to_deg(atan(radius * 1.1 / length))
+	light.light_energy = LIGHT_ENERGY * k * (1.0 + 0.4 * focus)

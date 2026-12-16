@@ -64,6 +64,7 @@ func _run() -> void:
 	_test_fight_styles()
 	_test_gear_looks()
 	_test_fish_patterns()
+	_test_boss()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -364,6 +365,83 @@ func _test_fish_patterns() -> void:
 		_check(verts.size() / 3.0 < 2500.0, "%s : modèle léger (%d triangles, %.1f ms)" % [id, verts.size() / 3.0, ms])
 		var box: AABB = mesh.get_aabb()
 		_check(box.size.x < f.length * 1.45 and box.size.y < f.length * (f.height_ratio * 2.2 + 0.3), "%s : rien ne dépasse du corps" % id)
+
+
+## Boss de l'étang (la Vieille Mère) : hors du tirage, appelé par l'offrande, trois phases, la moitié du quota.
+func _test_boss() -> void:
+	var boss: FishData = EM.boss_of(&"etang")
+	_check(boss != null and boss.boss and boss.id == &"vieille_mere", "boss de l'étang : la Vieille Mère")
+	if boss == null:
+		return
+	_check(not EM.species.has(boss.id) and not boss in EM.zone_species(&"etang"), "boss : jamais tiré au hasard")
+	_check(EM.fish_by_id(&"vieille_mere") == boss and EM.fish_by_id(&"gardon") == EM.species[&"gardon"], "boss : retrouvé par son nom")
+	_check(boss.size_min_cm >= 300.0 and boss.size_max_cm <= 400.0 and boss.barbels >= 0.45, "boss : 3 à 4 m, longs barbillons")
+	var mesh: ArrayMesh = FishMeshBuilder.build(boss, hash(boss.id))
+	_check(mesh.get_surface_count() == 1 and mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 2500, "boss : modèle léger")
+	var holder := MeshInstance3D.new()
+	add_child(holder)
+	var candles := BossCandles.attach(holder, boss, 360.0 / 100.0 / boss.length)
+	_check(candles.lit == BossCandles.COUNT, "boss : bougies allumées au départ")
+	candles.set_lit(2)
+	var shown: int = 0
+	for c: Node in candles.get_children():
+		if c is MeshInstance3D and c.mesh == BossCandles._flame_mesh and (c as MeshInstance3D).visible:
+			shown += 1
+	_check(shown == 2, "boss : les bougies s'éteignent une à une (%d flammes)" % shown)
+	holder.free()
+	_check(BossStage.candles_lit(2, 0.6) == BossCandles.COUNT and BossStage.candles_lit(3, 0.67) == BossCandles.COUNT
+		and BossStage.candles_lit(3, 0.99) == 0, "boss : bougies soufflées pendant la phase 3")
+
+	# Combat : trois phases dans l'ordre, une phase gagnée reste gagnée ; plus long qu'une prise ordinaire.
+	var landed: int = 0
+	var phases_ok: bool = true
+	var longest: float = 0.0
+	for k in 8:
+		var m := FightModel.for_boss(0.3, 0.0, 500 + k)
+		var seen: Array[int] = [m.boss_phase]
+		var floor_ok: bool = true
+		while m.outcome == FightModel.Outcome.ONGOING and m.t < 240.0:
+			m.step(1.0 / 60.0, m.tension < m.zone_center)
+			if m.boss_phase != seen[-1]:
+				seen.append(m.boss_phase)
+			floor_ok = floor_ok and m.progress >= (m.boss_phase - 1) / 3.0 - 1e-6
+		if m.outcome == FightModel.Outcome.LANDED:
+			landed += 1
+			longest = maxf(longest, m.t)
+			phases_ok = phases_ok and seen == [1, 2, 3] and floor_ok
+	_check(landed >= 6, "boss : un joueur attentif la sort (%d/8)" % landed)
+	_check(phases_ok, "boss : phases 1, 2 puis 3, sans retour en arrière")
+	_check(longest > 28.0, "boss : combat long (%.0f s)" % longest)
+	var passive := FightModel.for_boss(0.3, 0.0, 7)
+	while passive.outcome == FightModel.Outcome.ONGOING and passive.t < 60.0:
+		passive.step(1.0 / 60.0, false)
+	_check(passive.outcome == FightModel.Outcome.ESCAPED, "boss : sans mouliner, elle se décroche")
+	var greedy := FightModel.for_boss(0.3, 0.0, 7)
+	while greedy.outcome == FightModel.Outcome.ONGOING and greedy.t < 60.0:
+		greedy.step(1.0 / 60.0, true)
+	_check(greedy.outcome == FightModel.Outcome.BROKE, "boss : en moulinant sans arrêt, la ligne casse")
+
+	# Offrande : seulement en manche boss, une fois par manche ; la valeur suit le quota.
+	RS.clear()
+	RS.start_run(5)
+	_check(not RS.can_call_boss() and not RS.call_boss(), "offrande : pas en manche 1-A")
+	RS.debug_goto(2)
+	_check(RS.can_call_boss() and RS.call_boss() and RS.boss_called(), "offrande : la Vieille Mère est appelée en 1-B")
+	_check(not RS.call_boss(), "offrande : une seule par manche")
+	var saved: Dictionary = RS.to_save()
+	RS.debug_keep()
+	saved = RS.to_save()
+	RS.from_save(saved)
+	_check(RS.boss_called(), "offrande : retenue par la sauvegarde")
+	RS.boss_over()
+	_check(not RS.boss_called() and not RS.can_call_boss(), "boss : ne revient pas une fois le combat fini")
+	var half: float = RS.quota.to_float() * EM.BOSS_SHARE
+	var v_min: float = EM.boss_value(boss, boss.size_min_cm, false).to_float()
+	var v_max: float = EM.boss_value(boss, boss.size_max_cm, true).to_float()
+	_check(absf(v_min - half * 0.9) <= 1.0 and absf(v_max - half * 1.1 * 1.1) <= 1.0, "boss : vaut la moitié du quota (%.0f à %.0f pour %s)" % [v_min, v_max, RS.quota.format()])
+	_check(v_max < RS.quota.to_float(), "boss : pas assez seule pour remplir le quota")
+	RS.clear()
+	GS.reset()
 
 
 ## La nuit ne finit jamais : couleurs fixes, la lune ne fait que glisser doucement.

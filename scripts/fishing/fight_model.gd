@@ -2,6 +2,8 @@ class_name FightModel
 extends RefCounted
 ## Combat d'un poisson, sans rien d'affiché : tension de la ligne, zone verte, progression, casse et décrochage.
 ## Chaque espèce a sa façon de se battre (`FishData.FightStyle`) et son poids (`FishData.fight_weight`).
+## Un boss se bat en trois phases (longues courses, coups de tête, plongée finale) : chaque tiers de la
+## progression ouvre la phase suivante, et la progression ne retombe jamais sous le tiers atteint.
 ## La scène de pêche lit l'état chaque image ; les tests jouent des combats entiers en accéléré.
 
 const TENSION_UP: float = 0.9             ## montée par seconde, bouton maintenu
@@ -9,6 +11,11 @@ const TENSION_DOWN: float = 0.7           ## descente par seconde, bouton relâc
 const BREAK_TIME: float = 0.5             ## tension au maximum pendant ce temps : la ligne casse
 const ESCAPE_TIME: float = 1.5            ## ligne détendue pendant ce temps : le poisson se décroche
 const ZONE_SPEED: float = 0.9             ## vitesse de déplacement de la zone verte (par seconde) : lisible
+## Boss : durée du combat (dans la zone verte, s), nervosité, poids, zone verte un peu plus étroite.
+const BOSS_DURATION: float = 30.0
+const BOSS_JERK: float = 0.65
+const BOSS_WEIGHT: float = 0.45
+const BOSS_ZONE: float = 0.9
 
 enum Outcome { ONGOING, LANDED, BROKE, ESCAPED }
 ## Machine à états des coups de force : CALM → WARN → BURST → CALM.
@@ -39,6 +46,9 @@ var warning: float = 0.0
 var run: float = 0.0
 ## Saut hors de l'eau : de 0 à 1 pendant le saut, -1 sinon.
 var leap: float = -1.0
+## Boss : vrai pour un combat de boss ; phase en cours (1 à 3, 0 hors boss).
+var boss: bool = false
+var boss_phase: int = 0
 
 var _vel: float = 0.0
 var _pull: float = 0.0
@@ -71,6 +81,22 @@ static func for_fish(fish: FishData, first: bool, green: float, bonus: float, se
 	return m
 
 
+## Combat de boss : trois phases, plus long et plus dur qu'une prise ordinaire, mêmes commandes.
+static func for_boss(green: float, bonus: float, seed_: int) -> FightModel:
+	var m := FightModel.new()
+	m.boss = true
+	m.boss_phase = 1
+	m.style = FishData.FightStyle.RUNNER
+	m.duration = BOSS_DURATION
+	m.jerk = BOSS_JERK
+	m.weight = BOSS_WEIGHT
+	m.green_width = green * BOSS_ZONE
+	m.reel_bonus = bonus
+	m._rng.seed = seed_
+	m._next_act = m._first_delay()
+	return m
+
+
 func danger() -> float:
 	return maxf(_at_max / BREAK_TIME, _at_min / ESCAPE_TIME)
 
@@ -85,7 +111,10 @@ func step(delta: float, pressed: bool) -> void:
 	_zone_scale = 1.0
 	_gain = 1.0
 	_pull = 0.0
-	_update_style(delta)
+	if boss:
+		_update_boss(delta)
+	else:
+		_update_style(delta)
 
 	var up: float = TENSION_UP * (1.0 + 0.5 * weight)
 	var down: float = TENSION_DOWN * (1.0 - 0.3 * weight)
@@ -105,6 +134,18 @@ func step(delta: float, pressed: bool) -> void:
 	# soulève la ligne un instant ne suffit plus à sauver un joueur qui ne mouline pas.
 	_at_max = _at_max + delta if tension >= 0.999 else maxf(0.0, _at_max - delta * 2.0)
 	_at_min = _at_min + delta if tension <= 0.02 else maxf(0.0, _at_min - delta * 2.0)
+	if boss:
+		# Paliers : une phase gagnée reste gagnée ; le tiers suivant ouvre la phase d'après.
+		progress = maxf(progress, (boss_phase - 1) / 3.0)
+		var reached: int = mini(3, int(progress * 3.0) + 1)
+		if reached > boss_phase and progress < 1.0:
+			boss_phase = reached
+			cue = StringName("phase%d" % boss_phase)
+			jolt = 1.0
+			_act = Act.CALM
+			_act_t = 0.0
+			_next_act = 0.8
+			warning = 0.0
 	if progress >= 1.0:
 		progress = 1.0
 		outcome = Outcome.LANDED
@@ -183,6 +224,42 @@ func _update_style(delta: float) -> void:
 			_jolts(delta, 0.6, 0.8, 1.9, 0.5, 1.5)
 			_zone_target = 0.5 + sin(t * 0.8) * 0.14 * jerk
 	if _act != Act.BURST or style == FishData.FightStyle.LEAPER:
+		run = maxf(0.0, run - delta * 1.2)
+
+
+## Boss : phase 1, longues courses vers le large ; phase 2, rafales de coups de tête ;
+## phase 3, plongée finale (la zone descend et rétrécit, la progression ralentit pendant les plongées).
+func _update_boss(delta: float) -> void:
+	match boss_phase:
+		1:
+			_jolts(delta, 0.6, 0.6, 1.2, 0.9, 1.8)
+			_zone_target = 0.5 + sin(t * 0.7) * 0.1
+			_bursts(delta, &"rush", 0.6, 1.8, 2.8)
+			if _act == Act.BURST:
+				# Elle tire fort, mais moins vite que la ligne ne se détend : lâcher le moulinet suffit.
+				_pull = 0.45
+				_zone_target = 0.68
+				run = minf(1.0, run + delta * 2.0)
+		2:
+			_jolts(delta, 0.55, 0.6, 1.2, 0.8, 1.6)
+			_zone_target = 0.5 + sin(t * 1.3) * 0.12
+			_bursts(delta, &"shake", 0.35, 0.8, 1.1)
+			if _act == Act.BURST and _shakes_left > 0 and _act_t >= (4 - _shakes_left) * 0.2:
+				_shakes_left -= 1
+				var s: float = 1.0 if _shakes_left % 2 == 0 else -1.0
+				_vel += s * _rng.randf_range(1.4, 2.0) * (0.4 + jerk)
+				jolt = 0.8
+		_:
+			_jolts(delta, 0.5, 0.5, 1.0, 1.0, 2.0)
+			_zone_target = 0.45 + sin(t * 0.6) * 0.08
+			_bursts(delta, &"dive", 0.6, 2.2, 3.2)
+			if _act == Act.BURST:
+				_pull = 0.4
+				_zone_target = 0.3
+				_zone_scale = 0.9
+				_gain = 0.7
+				run = minf(1.0, run + delta * 1.2)
+	if _act != Act.BURST:
 		run = maxf(0.0, run - delta * 1.2)
 
 
