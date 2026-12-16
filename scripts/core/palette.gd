@@ -45,6 +45,8 @@ extends Resource
 ## La silhouette du ciel : corps, et lueur de ses yeux.
 @export var watcher_body: Color
 @export var watcher_eye: Color
+## Faisceaux rouges qui partent de ses yeux et balaient la carte.
+@export var watcher_beam: Color
 ## Antenne lumineuse du bouchon (bâton chimique vert pâle), et sa lueur quand ça mord.
 @export var bobber_glow: Color
 @export var bobber_alert: Color

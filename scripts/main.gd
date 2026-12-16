@@ -79,6 +79,7 @@ const DEBUG_CAMERAS: Dictionary = {
 const SKY_LIFT: float = 1.5
 var _cycle: NightCycle
 var _watcher: SkyWatcher
+var _beams: WatcherBeams
 var _debug_camera: Camera3D
 var _debug_follow: Node3D          # animal suivi par la caméra de contrôle
 var _debug_reach: float = 1.0
@@ -142,6 +143,10 @@ func _ready() -> void:
 	_parse_debug_args()
 	_cycle.setup(_cycle_rig(), zone)
 	_watcher.setup(_cycle_rig(), camera, _fishing, bobber)
+	_beams = WatcherBeams.new()
+	_beams.name = "Faisceaux"
+	add_child(_beams)
+	_beams.setup(_watcher, zone, fisher)
 	zone.folk.watch(camera, fisher)
 	_menu.show_menu(true)
 	print("Pêcheur : %d triangles ; prêt en %d ms" % [fisher.triangle_count, Time.get_ticks_msec()])

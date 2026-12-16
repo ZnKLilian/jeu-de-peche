@@ -67,6 +67,19 @@ Retour du joueur : luminosité correcte, mais lumières « presque apaisantes »
 
 Pas encore vu : en Vulkan et en qualités Moyenne et Haute (ombres, SSAO plus forte), le vacillement en mouvement (captures fixes), et si la lumière reste assez claire sur un écran ordinaire.
 
+### Phares rouges de la silhouette (vérifiés en captures Vulkan, qualité Basse)
+
+Demande du joueur : des sortes de phares rouges qui partent du monstre et bougent lentement avec lui.
+
+- **Deux faisceaux** (`WatcherBeams`, `shaders/watcher_beam.gdshader`) partent des deux yeux principaux de la silhouette du ciel : un cône rouge additif, dense au cœur, poussière qui dérive dedans, fondu doux où il touche le sol ou l'eau. Le cône continue sous le sol pour que son bout ne se voie jamais.
+- **Un projecteur rouge** (`SpotLight3D` sans ombre) suit chaque faisceau : la tache rougit l'herbe, les maisons, l'eau et le pêcheur quand elle passe dessus.
+- **Ils suivent la silhouette** : leur origine reste collée à ses yeux peints (même repère que `sky.gdshader`), ils balaient lentement une zone devant elle (jamais au-dessus du joueur) et glissent vers leur cible sans à-coup. Quand la silhouette se replace d'un coup hors du champ, ils s'éteignent le temps qu'elle arrive, puis se rallument doucement.
+- **Ils réagissent avec elle** : plus forts quand elle se dresse, plus faibles quand elle plisse les yeux. Pendant une touche ou un combat, l'un d'eux vient se poser sur le bouchon ; quand la menace devient forte, il cherche le pêcheur.
+- Couleur : `watcher_beam` (palette). Ambiance seule : rien dans les règles du jeu n'en dépend.
+- **Captures en Vulkan** : le conteneur cloud a maintenant un Vulkan logiciel (lavapipe), les captures passent par `--rendering-driver vulkan`, comme le jeu (Forward+). En OpenGL (rendu de secours de Godot sur les machines sans Vulkan), les faisceaux s'affichent mais plus faiblement.
+
+Pas encore vu : en mouvement (le balayage n'est vu que sur des images fixes), en qualités Moyenne et Haute, et sur une vraie carte graphique.
+
 ### Clair de lune sur toute la carte (vérifié en captures, qualité Basse)
 
 Demande du joueur : une lumière de lune qui englobe toute la carte. Avant, hors des lampes, la carte retombait dans le noir : montagnes invisibles, eau d'encre, fermes et prairies à peine lisibles.

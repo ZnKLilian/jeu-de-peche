@@ -386,6 +386,16 @@ func _test_night() -> void:
 	var night_fill: float = float(s0["ambient"]) * (s0["ambient_color"] as Color).get_luminance()
 	_check(float(s0["light"]) < 1.0 and night_fill < 0.75 * pal.ambient.get_luminance(),
 		"nuit : plus sombre que l'ancien jour (ambiance %.2f)" % night_fill)
+	# Faisceaux de la silhouette : partent de ses yeux (même repère que le ciel peint) et restent devant le joueur.
+	var facing := Vector2(0.0, -1.0)
+	var eye_right: Vector3 = WatcherBeams.sky_direction(facing, Vector2(0.031, 0.1))
+	_check(eye_right.x > 0.0 and eye_right.z < 0.0 and eye_right.y > 0.0, "faisceaux : l'œil droit est à droite, devant, en hauteur")
+	var ahead_ok: bool = true
+	for i in range(0, 4000):
+		for b in 2:
+			var sw: Vector2 = WatcherBeams.sweep(i * 0.5, b)
+			ahead_ok = ahead_ok and sw.x > 20.0 and absf(sw.y) < sw.x * 1.2
+	_check(ahead_ok, "faisceaux : le balayage reste devant le joueur")
 
 
 ## Joue un combat entier en accéléré (60 images par seconde). `policy` : 0 = joueur raisonnable

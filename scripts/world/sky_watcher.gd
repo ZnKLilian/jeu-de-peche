@@ -148,6 +148,17 @@ func _process(delta: float) -> void:
 	AudioManager.dread = presence if in_game else presence * 0.5
 
 
+## Ouverture des paupières (0 à 1) : les faisceaux faiblissent quand elle plisse les yeux.
+func eye_open() -> float:
+	return _open
+
+
+## Vrai pendant une touche ou un combat : elle fixe le bouchon.
+func is_staring_at_bobber() -> bool:
+	return fishing != null and fishing.phase in [FishingController.Phase.TREMBLE, FishingController.Phase.BITE,
+		FishingController.Phase.FIGHT]
+
+
 func _push() -> void:
 	if _rig == null:
 		return

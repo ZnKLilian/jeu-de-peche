@@ -303,3 +303,9 @@ Village et méta, choix par défaut (à contester si besoin) :
   - **brume éclairée** vers la lune (`fog_sun_scatter`) : le lointain baigne dans un voile argenté au lieu de tomber dans le noir ;
   - **chemin de lune sur l'eau**, stylisé (lune reflétée « plus basse » pour qu'il soit visible depuis le ponton et les spots) ; pas de vrai reflet du ciel, trop cher en qualité Basse ;
   - les lampes gardent leur ambre sale : seuls îlots chauds dans la lumière froide.
+- **Phares rouges de la silhouette** (demande : « des genres de phares de couleur rouge qui partent du monstre et qui bougent en même temps que le géant, lentement »). Choix par défaut, à contester :
+  - **deux faisceaux**, un par œil principal, avec un vrai projecteur rouge au bout : la tache rouge balaie le sol, les maisons et l'eau ;
+  - ils **balaient devant la silhouette**, jamais au-dessus du joueur (un faisceau vu de face remplirait l'écran de rouge), lentement (cible rejointe en quelques secondes) ;
+  - **liés à son humeur** : plus forts quand elle se dresse, plus faibles quand elle plisse les yeux ; **sur le bouchon pendant une touche**, **sur le pêcheur quand la menace est forte** : elle cherche, puis elle trouve ;
+  - quand elle se replace hors champ, ils s'éteignent et se rallument doucement, pour ne jamais sauter à l'écran ;
+  - pure ambiance : aucun effet sur la pêche.
