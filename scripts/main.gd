@@ -1150,6 +1150,19 @@ func _run_debug(delta: float) -> void:
 				_debug_reach = {"canards": 3.6, "heron": 3.8, "mouettes": 11.0, "oiseau": 2.2}.get(animal, 1.3)
 				_debug_camera.fov = 45.0
 				_debug_camera.make_current()
+			"plan_lune":
+				# Depuis la rive opposée au ponton, regard vers la lune par-dessus l'étang.
+				if _debug_camera == null:
+					_debug_camera = Camera3D.new()
+					_debug_camera.far = camera.far
+					add_child(_debug_camera)
+				_debug_follow = null
+				var to_moon: Vector3 = _cycle_rig().sun.global_basis.z
+				var flat := Vector3(to_moon.x, 0.0, to_moon.z).normalized()
+				var from: Vector3 = Vector3(zone.pond_center.x, 4.0, zone.pond_center.y) - flat * 34.0
+				_debug_camera.look_at_from_position(from, from + flat * 40.0 + Vector3(0.0, 9.0, 0.0))
+				_debug_camera.fov = 70.0
+				_debug_camera.make_current()
 			"plan_hameau", "plan_ferme", "plan_cimetiere":
 				# Vus depuis le chemin qui y mène, à hauteur d'homme un peu relevée.
 				if _debug_camera == null:

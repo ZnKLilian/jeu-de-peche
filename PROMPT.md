@@ -298,3 +298,8 @@ Village et méta, choix par défaut (à contester si besoin) :
   - **eau trouble** presque noire, reflets de lune discrets ; le bouchon vert ressort d'autant mieux ;
   - les lampes **faiblissent et crachotent** de temps en temps, chacune à son heure, sans jamais s'éteindre d'un coup (pas de sursaut, comme décidé pour la zone 1) ;
   - pas de rouge ajouté : le rouge reste aux yeux de la silhouette et aux yeux peints.
+- **Clair de lune sur toute la carte** (demande : « une lumière de lune qui englobe toute la carte, fais au mieux et présente-moi un avant/après »). Choix par défaut, à contester :
+  - la lune monte (47°) et éclaire plus fort (0,95), en **bleu-argent** : on voit toute la carte, mais la lumière reste froide ; la menace vient du ciel et des ombres, pas de l'obscurité totale ;
+  - **brume éclairée** vers la lune (`fog_sun_scatter`) : le lointain baigne dans un voile argenté au lieu de tomber dans le noir ;
+  - **chemin de lune sur l'eau**, stylisé (lune reflétée « plus basse » pour qu'il soit visible depuis le ponton et les spots) ; pas de vrai reflet du ciel, trop cher en qualité Basse ;
+  - les lampes gardent leur ambre sale : seuls îlots chauds dans la lumière froide.

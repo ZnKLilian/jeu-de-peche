@@ -83,6 +83,8 @@ func _ready() -> void:
 	env.fog_depth_end = 210.0
 	env.fog_depth_curve = 0.9
 	env.fog_sky_affect = 0.0
+	# Le brouillard s'éclaire vers la lune : toute la carte baigne dans une brume argentée.
+	env.fog_sun_scatter = 0.18
 	env.glow_enabled = false
 
 	world_environment = WorldEnvironment.new()

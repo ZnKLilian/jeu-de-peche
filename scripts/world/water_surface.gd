@@ -48,6 +48,11 @@ func set_sky(color: Color) -> void:
 	_material.set_shader_parameter("sky_color", color)
 
 
+## Direction de la lune (monde, vers la lune) : place le chemin de lune sur l'eau.
+func set_moon(dir: Vector3) -> void:
+	_material.set_shader_parameter("moon_dir", dir.normalized())
+
+
 ## Oriente les vaguelettes en travers du regard (à l'installation sur un spot de pêche).
 func face_view(forward: Vector3) -> void:
 	var dir := Vector2(forward.x, forward.z)

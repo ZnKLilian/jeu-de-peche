@@ -17,6 +17,7 @@ uniform float wave_scale = 0.35;
 uniform float wave_speed = 0.8;
 uniform float sparkle : hint_range(0.0, 1.0) = 1.0;
 uniform vec4 glint_color : source_color = vec4(1.0);  // reflet de lune sur les vaguelettes
+uniform vec3 moon_dir = vec3(0.0, 0.7, -0.7);         // direction de la lune (monde, vers la lune)
 uniform vec2 view_dir = vec2(0.72, -0.69);
 uniform float u_time = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
@@ -145,6 +146,17 @@ void fragment() {
 	float graze = pow(1.0 - facing, 5.0);
 	col = mix(col, sky_color.rgb, graze * 0.5);
 
+	// Chemin de lune : la lune se reflète sur les facettes tournées vers elle, en traînée argentée
+	// qui tremble avec les vagues. Large lueur douce + éclats vifs au cœur.
+	// La lune est haute : on la reflète comme si elle était plus basse, pour que la traînée
+	// parte de la rive d'en face et vienne vers le joueur, comme sur une photo de nuit.
+	vec3 view_world = normalize((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
+	vec3 low_moon = normalize(vec3(moon_dir.x, moon_dir.y * 0.3, moon_dir.z));
+	float to_moon = max(dot(reflect(view_world, n_world), low_moon), 0.0);
+	float path = pow(to_moon, 24.0) * 0.38 + pow(to_moon, 160.0) * 0.7;
+	path *= smoothstep(0.1, 0.35, deep);
+	col = mix(col, glint_color.rgb, clamp(path, 0.0, 0.75));
+
 	// Éclats : petits losanges qui s'allument et s'éteignent doucement.
 	vec2 cell = p * 1.25;
 	vec2 id = floor(cell);
@@ -169,7 +181,7 @@ void fragment() {
 
 	ALBEDO = mix(col, foam_color.rgb, foam);
 	float alpha = mix(alpha_shallow, alpha_deep, smoothstep(0.0, depth_range * 0.5, thickness));
-	ALPHA = max(mix(alpha, 1.0, foam), glint * 0.45);
+	ALPHA = max(max(mix(alpha, 1.0, foam), glint * 0.45), clamp(path, 0.0, 0.8));
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 }
