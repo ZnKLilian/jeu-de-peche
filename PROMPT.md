@@ -278,3 +278,10 @@ Village et méta, choix par défaut (à contester si besoin) :
   - éléments hauts jamais sur la rive côté caméra de pêche ; aucun élément ne coupe le sentier (vérifié par le test « accessible à pied ») ;
   - bougies et barques à bougie en orange chaud, pour ne pas les confondre avec l'antenne verte du bouchon ;
   - le boss de l'étang n'est pas encore fait : l'ambiance d'abord, comme demandé.
+- **Zone 1 après le premier essai** (demande : « la map est pas du tout assez fournie », « plus de bâtiments », « pas les bons oiseaux », comptoir et personnage à refaire, tableau des défis sans collision au milieu du chemin, épouvantails trop groupés). Choix par défaut, à contester :
+  - les bâtiments ajoutés sont **abandonnés** (hameau, ferme, cimetière) : on y entre pas, ils racontent ce qui est arrivé aux gens d'ici ; ils sont loin du sentier, reliés par des chemins de terre, hors de la rive côté caméra ;
+  - quelques fenêtres encore éclairées **s'éteignent quand on approche** : seule « présence » ajoutée, toujours sans sursaut ;
+  - épouvantails : au moins 16 m entre deux, sauf les deux du champ de la ferme (environ 7 m) ;
+  - la vie reste (le joueur l'aime), mais en bêtes de nuit : corbeaux, chouettes, chauves-souris, canards noirs, feux follets ; le héron et les grenouilles restent ;
+  - le comptoir garde sa place, son nom, son point de vente et les réactions du marchand (salut, vente), avec une allure de vieille baraque de pêcheur et un marchand inquiétant mais pas hostile ;
+  - le personnage n'est pas refait tant que le joueur n'a pas dit ce qui ne va pas.

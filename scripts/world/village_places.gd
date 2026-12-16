@@ -377,6 +377,9 @@ func _build_board(t: Transform3D) -> void:
 	for sx: float in [-1.0, 1.0]:
 		LowPolyShapes.limb(b, t * Vector3(sx * 1.15, -0.25, 0.0), t * Vector3(sx * 1.15, 2.35, 0.0), 0.08, 0.065, 6, wood.darkened(0.12), _rng)
 		_block_at(t, Vector3(sx * 1.15, 0.0, 0.0), 0.3)
+	# Le panneau lui-même arrête le passage entre les poteaux.
+	for k in 5:
+		_block_at(t, Vector3(-0.8 + 0.4 * k, 0.0, 0.0), 0.3)
 	_box(b, t, Vector3(0.0, 1.45, 0.02), Vector3(2.3, 1.35, 0.08), _pal.wood.lightened(0.3), 0.02)
 	for y: float in [0.74, 2.16]:
 		_box(b, t, Vector3(0.0, y, -0.01), Vector3(2.45, 0.1, 0.12), wood, 0.02)

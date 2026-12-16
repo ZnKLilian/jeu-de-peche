@@ -78,6 +78,35 @@ extends Resource
 ## Brume au ras de l'eau.
 @export var folk_mist: Color
 
+@export_group("Hameau abandonné")
+## Hameau, ferme et cimetière loin du sentier (HamletDecor).
+## Pierres des murs, des puits et des tombes.
+@export var hamlet_stone: Color
+## Torchis sale des maisons.
+@export var hamlet_plaster: Color
+## Colombages et planches noircies.
+@export var hamlet_timber: Color
+## Chaume pourri des toits.
+@export var hamlet_thatch: Color
+## Ardoises et bardeaux de la chapelle.
+@export var hamlet_slate: Color
+## Lueur des rares fenêtres encore éclairées.
+@export var hamlet_window: Color
+## Terre retournée (tombes, sillons).
+@export var hamlet_soil: Color
+## Écorce des arbres morts.
+@export var dead_bark: Color
+
+@export_group("Faune de nuit")
+## Corbeaux et corneilles.
+@export var crow_feather: Color
+## Plumage des chouettes.
+@export var owl_feather: Color
+## Yeux des chouettes, qui accrochent la lumière.
+@export var owl_eye: Color
+## Ailes des chauves-souris.
+@export var bat_wing: Color
+
 @export_group("Interface")
 ## Panneaux couleur encre, texte couleur d'os, ombres presque noires.
 @export var ui_paper: Color

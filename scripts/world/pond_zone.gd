@@ -10,6 +10,14 @@ const PATH_SPAN: float = 160.0         ## côté de la carte du sentier, en mèt
 const MAP_SPAN: float = 380.0          ## côté des cartes de hauteur et de teinte lues par l'herbe
 const GROUND_SHADER: Shader = preload("res://shaders/ground.gdshader")
 const CABIN_ANGLE: float = PI + 0.2    ## direction de la cabane par rapport au ponton
+const BOARD_ANGLE: float = 0.24    ## tableau des défis : angle (depuis le ponton) et recul derrière le sentier
+const BOARD_BACK: float = 5.0
+## Lieux abandonnés loin du sentier (HamletDecor) : identifiant → [angle depuis le ponton, recul (m), rayon aplani (m)].
+const HAMLET_SITES := {
+	&"hameau": [-2.42, 22.0, 15.0],
+	&"ferme": [2.02, 23.0, 13.0],
+	&"cimetiere": [3.05, 24.0, 10.0],
+}
 const CELL: float = 8.0                ## taille des cases du hachage spatial du décor
 ## Lieux du village en retrait du sentier : identifiant → [angle depuis le ponton, recul (m), rayon aplani (m)].
 ## Tous sont du côté opposé à la caméra de pêche (rive nord et ouest) : ils ne masquent jamais l'eau.
@@ -59,6 +67,9 @@ var life: PondLife
 var decor: PondDecor
 ## Folklore de la zone 1 : effigies, totems, offrandes, présences et bruitages.
 var folk: FolkDecor
+var hamlet: HamletDecor
+## Hameau abandonné, ferme et cimetière : repères locaux (-Z vers le sentier qui y mène).
+var hamlet_sites: Dictionary = {}
 var pads: Array[Node3D] = []           ## nénuphars
 var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
 var leafy_trees: Array[Vector3] = []   ## pieds des feuillus, bouleaux et saules
@@ -100,6 +111,10 @@ func _ready() -> void:
 	village.name = "Village"
 	add_child(village)
 	village.build(self)
+	hamlet = HamletDecor.new()
+	hamlet.name = "Hameau"
+	add_child(hamlet)
+	hamlet.build(self)
 	folk = FolkDecor.new()
 	folk.name = "Folklore"
 	add_child(folk)
@@ -272,7 +287,8 @@ func _compute_spots() -> void:
 	_stand_xform = Transform3D(Basis.looking_at(face, Vector3.UP), Vector3(spos.x, ground_height(spos), spos.y))
 	_insert(_placed, spos, 5.0)
 	for local: Vector3 in [Vector3(-0.85, 0.0, 0.45), Vector3(0.0, 0.0, 0.45), Vector3(0.85, 0.0, 0.45),
-			Vector3(-0.6, 0.0, 1.2), Vector3(0.6, 0.0, 1.2)]:
+			Vector3(-0.6, 0.0, 1.2), Vector3(0.6, 0.0, 1.2), Vector3(-1.1, 0.0, 1.7), Vector3(0.0, 0.0, 1.75),
+			Vector3(1.1, 0.0, 1.7)]:
 		var w: Vector3 = _stand_xform * local
 		_insert(_obstacles, Vector2(w.x, w.z), 0.75)
 	for local: Vector3 in [Vector3(-1.75, 0.0, -0.5), Vector3(1.75, 0.0, -0.45)]:
@@ -311,19 +327,31 @@ func _compute_village() -> void:
 		village_sites[id] = Transform3D(Basis.looking_at(Vector3(-d.x, 0.0, -d.y), Vector3.UP), Vector3(p.x, level, p.y))
 		_insert(_placed, p, float(site[2]) + 2.5)
 		_bare.append(Vector3(p.x, p.y, float(site[2]) * 0.75))
-	# Tableau des défis : à l'entrée du ponton, du côté opposé au comptoir, tourné vers le chemin.
+	# Tableau des défis : près du ponton, du côté opposé au comptoir, en retrait du sentier (5 m derrière),
+	# tourné vers lui ; une petite allée y mène.
 	var side := Vector2(-dir.y, dir.x)
-	var bp: Vector2 = _dock_root + dir * 3.4 + side * 3.8
+	var on_path: Vector2 = walk_point(BOARD_ANGLE)
+	var bp: Vector2 = on_path + dir.rotated(BOARD_ANGLE) * BOARD_BACK
 	for k in 20:
 		if ground_height(bp) > 0.35:
 			break
-		bp += dir * 0.4
-	var face: Vector2 = (_dock_root + dir * 3.0 - bp).normalized()
+		bp += dir.rotated(BOARD_ANGLE) * 0.4
+	var face: Vector2 = (on_path - bp).normalized()
 	var blevel: float = maxf(ground_height(bp), 0.35)
 	_flats.append(Vector4(bp.x, bp.y, 1.4, blevel))
 	village_sites[&"defis"] = Transform3D(Basis.looking_at(Vector3(face.x, 0.0, face.y), Vector3.UP), Vector3(bp.x, blevel, bp.y))
 	_insert(_placed, bp, 2.4)
 	_bare.append(Vector3(bp.x, bp.y, 1.6))
+	# Hameau, ferme et cimetière : loin derrière le sentier, terrain aplani, tournés vers le chemin qui y mène.
+	for id: StringName in HAMLET_SITES:
+		var site: Array = HAMLET_SITES[id]
+		var d: Vector2 = dir.rotated(site[0])
+		var p: Vector2 = walk_point(site[0]) + d * float(site[1])
+		var level: float = clampf(ground_height(p), 0.6, 4.0)
+		_flats.append(Vector4(p.x, p.y, site[2], level))
+		hamlet_sites[id] = Transform3D(Basis.looking_at(Vector3(-d.x, 0.0, -d.y), Vector3.UP), Vector3(p.x, level, p.y))
+		_insert(_placed, p, float(site[2]) + 1.0)
+		_bare.append(Vector3(p.x, p.y, float(site[2]) * 0.55))
 	# Arche du grand ponton : à l'entrée des planches, -Z tourné vers l'eau (le long du ponton).
 	village_sites[&"depart"] = Transform3D(Basis.looking_at(Vector3(-dir.x, 0.0, -dir.y), Vector3.UP),
 		Vector3(_dock_root.x, 0.0, _dock_root.y))
@@ -430,8 +458,12 @@ func _compute_paths() -> void:
 		var site: Array = VILLAGE_SITES[id]
 		var door: Vector3 = village_sites[id] * Vector3(0.0, 0.0, -float(site[2]) * 0.55)
 		_stamp_path(walk_point(site[0]), Vector2(door.x, door.z))
+	# Chemins de terre jusqu'au cœur du hameau, de la ferme et du cimetière.
+	for id: StringName in HAMLET_SITES:
+		var heart: Vector3 = hamlet_sites[id] * Vector3(0.0, 0.0, 0.0)
+		_stamp_path(walk_point(HAMLET_SITES[id][0]), Vector2(heart.x, heart.z))
 	var board: Vector3 = village_sites[&"defis"] * Vector3(0.0, 0.0, -1.2)
-	_stamp_path(_dock_root + dir * 3.0, Vector2(board.x, board.z))
+	_stamp_path(walk_point(BOARD_ANGLE), Vector2(board.x, board.z))
 	_path_texture = ImageTexture.create_from_image(_path_image)
 
 

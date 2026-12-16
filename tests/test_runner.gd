@@ -196,6 +196,8 @@ func _test_walkable_shore() -> void:
 	for i in 48:
 		var w: Vector2 = zone.walk_point(TAU * i / 48.0)
 		goals["sentier %d" % i] = Vector3(w.x, 0.0, w.y)
+	for id: StringName in zone.hamlet_sites:
+		goals["chemin jusqu'au lieu : %s" % id] = (zone.hamlet_sites[id] as Transform3D).origin
 	for goal: String in goals:
 		var g: Vector3 = goals[goal]
 		var cell := Vector2i(((Vector2(g.x, g.z) - origin) / STEP).round())
@@ -206,6 +208,13 @@ func _test_walkable_shore() -> void:
 		_check(ok, "accessible à pied : " + goal)
 	var inside: Vector3 = zone.cabin_xform.origin
 	_check(not zone.can_stand(Vector2(inside.x, inside.z)), "on ne traverse pas la cabane")
+	var board: Vector3 = (zone.village_sites[&"defis"] as Transform3D).origin
+	_check(not zone.can_stand(Vector2(board.x, board.z)), "on ne traverse pas le tableau des défis")
+	_check(zone.path_distance(Vector2(board.x, board.z)) > 1.5, "le tableau des défis est en retrait du sentier")
+	var nave: Vector3 = zone.hamlet_sites[&"hameau"] * Vector3(0.0, 0.0, 11.0)
+	_check(not zone.can_stand(Vector2(nave.x, nave.z)), "on ne traverse pas la chapelle du hameau")
+	var barn: Vector3 = zone.hamlet_sites[&"ferme"] * Vector3(-1.0, 0.0, 7.0)
+	_check(not zone.can_stand(Vector2(barn.x, barn.z)), "on ne traverse pas la grange")
 	RS.clear()
 	var places: Array[Dictionary] = zone.places()
 	_check(places.size() == 6, "voyage rapide au village : six lieux")
@@ -228,6 +237,28 @@ func _test_walkable_shore() -> void:
 			"folklore : %s posés (%d, au moins %d)" % [kind, int(folk.counts.get(kind, 0)), int(wanted[kind])])
 	_check(folk._watch_points.size() >= 8, "folklore : assez d'endroits où la silhouette peut guetter (%d)" % folk._watch_points.size())
 	_check(folk._heads.size() == int(folk.counts["effigies"]), "folklore : chaque effigie a une tête qui tourne")
+	_check(int(folk.counts["effigies"]) >= 12, "folklore : effigies nombreuses (%d)" % int(folk.counts["effigies"]))
+	var far_effigies: int = 0
+	var closest: float = INF
+	for i in folk._effigy_points.size():
+		var e: Vector2 = folk._effigy_points[i]
+		if zone.pond_sdf(e) > 20.0:
+			far_effigies += 1
+		for j in range(i + 1, folk._effigy_points.size()):
+			closest = minf(closest, e.distance_to(folk._effigy_points[j]))
+	_check(far_effigies >= 8, "folklore : effigies éparpillées loin de l'étang (%d)" % far_effigies)
+	_check(closest >= 6.0, "folklore : jamais deux effigies côte à côte (%.1f m)" % closest)
+	# Hameau, ferme, cimetière et décor épars sur toute la carte.
+	var hamlet: HamletDecor = zone.hamlet
+	var built := {"maisons": 5, "chapelle": 1, "grange": 1, "tombes": 12, "arbres_morts": 20, "calvaires": 4, "cabanes": 1,
+		"gibets": 1, "cranes": 4, "tas_de_bois": 4, "charrettes": 3, "meules": 4, "clotures": 5, "cairns": 3}
+	for kind: String in built:
+		_check(int(hamlet.counts.get(kind, 0)) >= int(built[kind]),
+			"hameau : %s posés (%d, au moins %d)" % [kind, int(hamlet.counts.get(kind, 0)), int(built[kind])])
+	_check(hamlet.perches.size() >= 30, "hameau : perchoirs pour les corbeaux (%d)" % hamlet.perches.size())
+	_check(hamlet.bell_point.is_finite(), "hameau : la chapelle a sa cloche")
+	_check(hamlet._windows.size() >= 3, "hameau : quelques fenêtres encore éclairées")
+	_check(zone.life.owls.size() >= 3, "faune : des chouettes perchées (%d)" % zone.life.owls.size())
 	var r := RandomNumberGenerator.new()
 	r.seed = 5
 	var calm: float = 0.0
@@ -267,7 +298,7 @@ func _test_pond_life() -> void:
 	var bird: PondLife.Songbird = life.songbirds[0]
 	life.walker = bird.position + Vector3(1.5, 0.0, 0.0)
 	life.step(0.016)
-	_check(bird.flying, "passereau : s'envole")
+	_check(bird.flying, "corbeau du sentier : s'envole")
 	life.walker = Vector3(0.0, 0.0, 1000.0)
 	for i in 60 * 15:
 		life.step(1.0 / 60.0)
@@ -275,7 +306,7 @@ func _test_pond_life() -> void:
 	_check(frog.state == PondLife.Frog.HIDDEN, "grenouille : reste cachée un moment")
 	for b: PondLife.Songbird in life.songbirds:
 		var p := Vector2(b.position.x, b.position.z)
-		_check(b.flying or (zone.can_stand(p) and absf(b.position.y - zone.ground_height(p)) < 0.15), "passereau : posé au sol")
+		_check(b.flying or (zone.can_stand(p) and absf(b.position.y - zone.ground_height(p)) < 0.15), "corbeau du sentier : posé au sol")
 	zone.free()
 
 

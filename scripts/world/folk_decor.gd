@@ -14,7 +14,12 @@ const MIST_SHADER: Shader = preload("res://shaders/mist.gdshader")
 
 ## Où poser chaque élément : [angle depuis le ponton (rad), recul depuis le sentier (m)].
 ## La première effigie, près du sentier du village, est le « Guetteur » : la seule qui se retourne hors run.
-const EFFIGIES: Array = [[0.42, 2.2], [PI - 0.35, 1.6], [2.05, 2.6], [-1.25, 3.0], [PI - 1.35, 2.2]]
+## Les autres sont loin les unes des autres : trois au bord du sentier, celles du hameau, de la ferme et du
+## cimetière (HamletDecor), puis `FIELD_EFFIGIES` éparpillées dans les champs et les bois de toute la carte.
+const EFFIGIES: Array = [[0.42, 2.2], [-1.3, 3.0], [2.4, 3.0]]
+const FIELD_EFFIGIES: int = 10
+## Écart minimal entre deux effigies (m).
+const EFFIGY_SPACING: float = 16.0
 ## Effigie debout dans l'eau, sur la rive d'en face (angle) : on la voit depuis le ponton en pêchant.
 const DROWNED_EFFIGY: float = PI + 0.62
 const TOTEMS: Array = [[PI + 0.95, 3.0], [1.0, 5.0], [-0.62, 4.0], [PI - 0.95, 2.8]]
@@ -56,6 +61,8 @@ var _creaks: Array[AudioStreamPlayer3D] = []
 var _voice: AudioStreamPlayer3D
 var _far_voice: AudioStreamPlayer3D
 var _crow: AudioStreamPlayer3D
+var _bell: AudioStreamPlayer3D
+var _effigy_points: Array[Vector2] = []
 var _waits: Dictionary = {}
 var _watch_points: Array[Vector3] = []     # là où la silhouette peut se tenir
 var _figure: Node3D
@@ -93,8 +100,11 @@ func build(zone: PondZone) -> void:
 		var p: Vector2 = _find(e[0], e[1], 0.7, true)
 		if p.is_finite():
 			_claim(p, 1.0, 0.35)
-			_effigy(_zone.ground_point(p), _face_pond(p), counts["effigies"] % 2 == 1)
-			counts["effigies"] += 1
+			_add_effigy(_zone.ground_point(p), _face_pond(p))
+	if _zone.hamlet != null:
+		for spot: Vector4 in _zone.hamlet.effigy_spots:
+			_add_effigy(Vector3(spot.x, spot.y, spot.z), spot.w)
+	_scatter_effigies()
 	var w: Vector2 = _shallows(DROWNED_EFFIGY)
 	if w.is_finite():
 		_claim(w, 1.0, 0.0)
@@ -130,8 +140,55 @@ func build(zone: PondZone) -> void:
 	_voice = _player3d(self, Vector3.ZERO, 3.0)
 	_far_voice = _player3d(self, Vector3.ZERO, 14.0)
 	_crow = _player3d(self, Vector3.ZERO, 10.0)
+	_bell = _player3d(self, Vector3.ZERO, 22.0)
+	_bell.max_distance = 160.0
 	for key: String in ["figure", "whisper", "hum", "crow", "bell", "snap"]:
 		_waits[key] = _live.randf_range(8.0, 30.0)
+
+
+func _add_effigy(at: Vector3, yaw: float) -> void:
+	_effigy(at, yaw, counts["effigies"] % 2 == 1)
+	_effigy_points.append(Vector2(at.x, at.z))
+	counts["effigies"] += 1
+
+
+## Effigies loin du sentier, dans les champs et les bois : jamais à moins de `EFFIGY_SPACING` d'une autre.
+func _scatter_effigies() -> void:
+	var made: int = 0
+	for _attempt in 800:
+		if made >= FIELD_EFFIGIES:
+			break
+		var a: float = _rng.randf() * TAU
+		var p: Vector2 = _zone.pond_center + Vector2(cos(a), sin(a)) * (_zone.pond_radii.x + 8.0 + sqrt(_rng.randf()) * 105.0)
+		var d: float = _zone.pond_sdf(p)
+		if d < 9.0 or d > 115.0 or not _fits(p, 0.8, true):
+			continue
+		var lonely: bool = true
+		for q: Vector2 in _effigy_points:
+			if q.distance_to(p) < EFFIGY_SPACING:
+				lonely = false
+				break
+		if not lonely:
+			continue
+		_claim(p, 1.0, 0.35)
+		# Tournées vers l'étang, ou vers rien de particulier.
+		var yaw: float = _face_pond(p) if _rng.randf() < 0.6 else _rng.randf() * TAU
+		_add_effigy(_zone.ground_point(p), yaw)
+		made += 1
+
+
+## Où un corbeau peut croasser : un perchoir du hameau ou un arbre, pas trop loin du pêcheur.
+func _crow_perch() -> Vector3:
+	var fp: Vector3 = _fisher.global_position
+	for _attempt in 6:
+		var spot := Vector3.INF
+		if _zone.hamlet != null and not _zone.hamlet.perches.is_empty() and _live.randf() < 0.7:
+			spot = _zone.hamlet.perches[_live.randi() % _zone.hamlet.perches.size()]
+		elif not _zone.leafy_trees.is_empty():
+			spot = _zone.leafy_trees[_live.randi() % _zone.leafy_trees.size()] + Vector3(0.0, 4.0, 0.0)
+		if spot.is_finite() and spot.distance_to(fp) < 60.0:
+			return spot
+	return Vector3.INF
 
 
 ## Poupées de brindilles et squelettes de poissons pendus aux branches ; appelé une fois les arbres plantés.
@@ -163,6 +220,8 @@ func hang_in_trees() -> void:
 func watch(camera: Camera3D, fisher: Node3D) -> void:
 	_camera = camera
 	_fisher = fisher
+	if _zone.hamlet != null:
+		_zone.hamlet.fisher = fisher
 
 
 # --- Placement ---------------------------------------------------------------------------
@@ -845,14 +904,18 @@ func _update_sounds(delta: float) -> void:
 				_play(_far_voice, &"fredonnement", far + Vector3(0.0, 1.6, 0.0), -3.0)
 	if _waits["crow"] <= 0.0:
 		_waits["crow"] = interval(30.0, 70.0, unease, _live)
-		if not _zone.leafy_trees.is_empty():
-			var tree: Vector3 = _zone.leafy_trees[_live.randi() % _zone.leafy_trees.size()]
-			if tree.distance_to(_fisher.global_position) < 60.0:
-				_play(_crow, &"corbeau", tree + Vector3(0.0, 4.0, 0.0), -6.0)
+		var perch: Vector3 = _crow_perch()
+		if perch.is_finite():
+			_play(_crow, &"corbeau", perch, -6.0)
 	if _waits["bell"] <= 0.0:
 		_waits["bell"] = interval(110.0, 220.0, unease, _live)
 		if unease > 0.3:
-			AudioManager.far(&"glas", lerpf(-22.0, -11.0, unease))
+			# La cloche de la chapelle du hameau sonne seule ; de loin, on ne l'entend que comme un glas.
+			var bp: Vector3 = _zone.hamlet.bell_point if _zone.hamlet != null else Vector3.INF
+			if bp.is_finite() and bp.distance_to(_fisher.global_position) < 120.0:
+				_play(_bell, &"glas", bp, lerpf(-6.0, 0.0, unease))
+			else:
+				AudioManager.far(&"glas", lerpf(-22.0, -11.0, unease))
 	# Rester immobile trop longtemps en run : quelque chose bouge dans les herbes, derrière.
 	var moved: float = _fisher.global_position.distance_to(_last_fisher) if _last_fisher.is_finite() else 1.0
 	_last_fisher = _fisher.global_position

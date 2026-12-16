@@ -54,7 +54,24 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 - **Bruitages** (générés, dans l'espace) : chuchotements derrière soi, fredonnement d'une berceuse sur l'autre rive, corbeaux dans les arbres, glas lointain, carillons d'os près des totems, cordes qui grincent près des effigies, brindille qui casse quand on reste immobile trop longtemps.
 - **Plus fort en run** : un « malaise » (`FolkDecor.unease`) règle la fréquence des présences et des bruits : discret au village, plus présent en run, et encore plus en manche boss et quand la silhouette du ciel se dresse. Rien ne change aux règles du jeu.
 
-À vérifier en premier : que tout se construit (tests sans affichage : « folklore : … » et « accessible à pied »), que rien ne masque l'eau depuis les spots, que l'effigie dans l'eau et la brume se voient bien depuis le ponton, et le niveau des bruitages.
+### Après le premier essai : carte plus fournie, faune sinistre, nouveau comptoir (écrit, pas encore lancé)
+
+Retours du joueur : décor apprécié mais carte trop vide, oiseaux trop mignons, comptoir et personnage à refaire, tableau des défis sans collision et au milieu du chemin, épouvantails trop groupés autour de l'étang.
+
+- **Tableau des défis** : déplacé à 5 m derrière le sentier (`PondZone.BOARD_ANGLE`, `BOARD_BACK`), une allée y mène ; tout le panneau bloque le passage, plus seulement ses poteaux.
+- **Épouvantails** : trois au bord du sentier (dont le Guetteur), un au hameau, deux dans le champ de la ferme, un au cimetière, dix éparpillés dans les champs et les bois de toute la carte, jamais à moins de 16 m les uns des autres (`FolkDecor.FIELD_EFFIGIES`, `EFFIGY_SPACING`), plus celui qui se tient dans l'eau.
+- **Hameau abandonné, ferme et cimetière** (`scripts/world/hamlet_decor.gd`, sites `PondZone.HAMLET_SITES`, terrain aplani, chemin de terre jusqu'au cœur de chacun) :
+  - hameau : quatre maisons à colombages au chaume pourri (une effondrée, toit crevé), chapelle de pierre au clocher-porche ouvert, avec sa cloche, une arête de poisson en guise de croix et un œil peint au-dessus de la porte ; puits, linge gris qui sèche encore, charrette renversée, palissade trouée ;
+  - ferme : grange de planches noires (un battant arraché, corde qui pend au fenil), maison, meules qui pourrissent, champ de sillons morts clôturé ;
+  - cimetière : muret rond écroulé par endroits, portail à arche de fer, croix et stèles penchées, une tombe ouverte avec sa pelle, ossuaire au fond, arbre mort ;
+  - quelques fenêtres luisent encore : **elles s'éteignent quand on approche** (moins de 14 m) et se rallument lentement quand on s'en va ;
+  - la cloche de la chapelle sonne le glas dans l'espace quand on est à moins de 120 m (sinon, glas lointain comme avant).
+- **Sur toute la carte** : 34 arbres morts, calvaires au bord du sentier (niche à figurine sans visage ou croix de pierre ficelée, bougies éteintes), cabanes de pêcheurs en ruine près de la rive, gibets avec leur cage, crânes cornus sur des pieux, tas de bois, charrettes, meules, bouts de clôture, cairns, tombes isolées. Tout bloque le passage là où il y a de la matière.
+- **Faune** (`pond_life.gd`, `critter_meshes.gd`) : les passereaux deviennent des **corbeaux** qui picorent le sentier et s'envolent en croassant ; les mouettes deviennent une **nuée de corbeaux** qui tourne haut au-dessus de l'étang ; les canards sont noirs, au bec d'os, sans canetons ; nouvelles **chouettes** sur les branches mortes et les faîtages (yeux qui luisent jusqu'à 95 m, tête qui suit le pêcheur par à-coups, hululement) ; **chauves-souris** au vol brisé le long du sentier et au-dessus du bord de l'eau ; les lucioles deviennent des **feux follets** pâles. Sons générés : `hululement`, `chauve_souris`.
+- **Comptoir de l'étang refait** (`market_stand.gd`) : baraque de planches noircies au toit de bardeaux affaissé, filet troué, poissons pendus aux crochets (dont un squelette et une anguille), billot taché et hachoir, bocaux d'anguilles, lanternes qui vacillent, enseigne pendue à des chaînes. Le marchand est un vieux pêcheur voûté, long et maigre, en ciré et chapeau de pluie, visage pâle, lueur au fond des yeux, longs doigts ; il lève lentement la main et incline la tête après une vente.
+- **Palette** : groupes « Hameau abandonné » et « Faune de nuit ».
+
+À vérifier en premier : que tout se construit (tests sans affichage : « folklore : … », « hameau : … », « accessible à pied », « on ne traverse pas … »), que rien ne masque l'eau depuis les spots, que l'effigie dans l'eau et la brume se voient bien depuis le ponton, le niveau des bruitages, la tenue des images (le décor ajouté est en grande partie dans quelques gros maillages) et l'allure du nouveau comptoir. Le personnage n'est pas encore refait (à préciser avec le joueur).
 
 ## Village et méta-progression (étape 4 de la refonte)
 

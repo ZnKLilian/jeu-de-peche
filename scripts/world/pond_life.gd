@@ -1,6 +1,8 @@
 class_name PondLife
 extends Node3D
-## Vie de l'étang : canards, héron, grenouilles, passereaux, oiseaux au loin, papillons, libellules, pollen et feuilles.
+## Vie de l'étang, version nuit inquiétante : canards noirs au bec d'os, héron, grenouilles, corbeaux qui picorent
+## le sentier, nuée de corbeaux qui tourne haut au-dessus de l'étang, chouettes perchées sur les branches mortes
+## (leurs yeux luisent et leur tête suit le pêcheur), chauves-souris, feux follets, papillons, libellules, feuilles.
 ## Purement décoratif. Les petits insectes suivent le joueur de loin, pour rester peu nombreux mais toujours visibles.
 
 const SMALL_RANGE: float = 55.0   ## distance au-delà de laquelle les petites bêtes ne sont plus dessinées
@@ -8,7 +10,8 @@ const SMALL_RANGE: float = 55.0   ## distance au-delà de laquelle les petites b
 ## Position du joueur, donnée par la scène principale.
 var walker := Vector3(0.0, 0.0, 1000.0)
 
-var songbirds: Array[Songbird] = []
+var songbirds: Array[Songbird] = []     ## corbeaux posés sur le sentier (comportement des anciens passereaux)
+var owls: Array[Node3D] = []
 var frogs: Array[Frog] = []
 var heron: Heron
 var duck_path := Curve3D.new()
@@ -29,6 +32,12 @@ var _pollen: CPUParticles3D
 var _fireflies: CPUParticles3D
 var _leaves: Array[CPUParticles3D] = []
 var _leaf_check: float = 0.0
+var _owl_heads: Array[Node3D] = []
+var _owl_wait: float = 20.0
+var _bats: Array[Winged] = []
+var _bat_homes: Array[Vector3] = []
+var _bat_phase: Array[float] = []
+var _bat_wait: float = 6.0
 
 
 func build(zone: PondZone) -> void:
@@ -42,6 +51,8 @@ func build(zone: PondZone) -> void:
 	add_child(heron)
 	heron.setup(self)
 	_build_gulls()
+	_build_owls()
+	_build_bats()
 	_build_insects()
 	_build_particles()
 
@@ -59,6 +70,8 @@ func step(delta: float) -> void:
 		f.step(delta)
 	heron.step(delta)
 	_soar()
+	_watch_owls(delta)
+	_flit(delta)
 	for f: Flutterer in _butterflies:
 		f.step(delta)
 	for f: Flutterer in _dragonflies:
@@ -78,7 +91,7 @@ func debug_scare() -> void:
 
 ## Animal que suit la caméra de contrôle (`--auto=…:suivre_heron`).
 func debug_target(animal: String) -> Node3D:
-	return {"canards": _ducks[3], "heron": heron, "grenouille": frogs[5], "nenuphar": frogs[0], "oiseau": songbirds[1],
+	return {"canards": _ducks[1], "heron": heron, "grenouille": frogs[5], "nenuphar": frogs[0], "oiseau": songbirds[1],
 		"mouettes": _gulls[0], "papillon": _butterflies[0], "libellule": _dragonflies[0]}.get(animal)
 
 
@@ -156,11 +169,13 @@ func _build_ducks() -> void:
 	for i in n + 1:
 		var tangent: Vector3 = (lane[(i + 1) % n] - lane[(i - 1 + n) % n]) / 6.0
 		duck_path.add_point(lane[i % n], -tangent, tangent)
-	for k in 6:
+	# Trois canards noirs au bec d'os, sans petits.
+	var mesh: ArrayMesh = CritterMeshes.duck(_pal, 3)
+	for k in 3:
 		var duck := Node3D.new()
 		add_child(duck)
-		duck.scale = Vector3.ONE * (1.45 if k < 2 else 0.75)
-		LowPolyShapes.make_instance(duck, CritterMeshes.duck(_pal, mini(k, 2)))
+		duck.scale = Vector3.ONE * (1.5 if k == 0 else 1.35)
+		LowPolyShapes.make_instance(duck, mesh)
 		_ducks.append(duck)
 
 
@@ -168,8 +183,8 @@ func _swim(delta: float) -> void:
 	var length: float = duck_path.get_baked_length()
 	_duck_at = fposmod(_duck_at + delta * (0.42 + 0.16 * sin(_time * 0.23)), length)
 	for k in _ducks.size():
-		# La cane devant, les canetons en file, le colvert ferme la marche.
-		var gap: float = [0.0, 4.2, 0.9, 1.55, 2.2, 2.85][k]
+		# En file, assez espacés.
+		var gap: float = [0.0, 3.1, 6.4][k]
 		var at: float = fposmod(_duck_at - gap + 0.12 * sin(_time * 0.9 + k * 1.7), length)
 		var p: Vector3 = duck_path.sample_baked(at)
 		var ahead: Vector3 = duck_path.sample_baked(fposmod(at + 0.4, length))
@@ -177,7 +192,7 @@ func _swim(delta: float) -> void:
 		duck.position = Vector3(p.x, _zone.water.height_at(p) - 0.01, p.z)
 		var yaw: float = atan2(p.x - ahead.x, p.z - ahead.z)
 		# De temps en temps, un adulte plonge la tête sous l'eau.
-		var dip: float = pow(maxf(sin(_time * 0.37 + k * 2.6), 0.0), 24.0) if k < 2 else 0.0
+		var dip: float = pow(maxf(sin(_time * 0.37 + k * 2.6), 0.0), 24.0)
 		duck.rotation = Vector3(0.03 * sin(_time * 2.1 + k) - dip * 1.0, yaw, 0.05 * sin(_time * 1.7 + k * 1.3))
 	_duck_ripple -= delta
 	if _duck_ripple <= 0.0 and is_inside_tree():
@@ -187,21 +202,19 @@ func _swim(delta: float) -> void:
 			Ripple.spawn(self, Vector3(at.x, _zone.water.height_at(at) + 0.03, at.z), 0.75, 1.6, 0.95)
 
 
-# --- Passereaux ------------------------------------------------------------------
+# --- Corbeaux du sentier -------------------------------------------------------------
 
 func _build_songbirds() -> void:
-	var coats: Array = [[_pal.water_deep.lightened(0.12), _pal.flower_yellow.lightened(0.2)], [_pal.cloth_dark.lerp(_pal.wood, 0.3), _pal.accent]]
 	_flocks = [0.42, -0.62, 2.75]
+	var body: ArrayMesh = CritterMeshes.crow(_pal)
+	var wings: Array[ArrayMesh] = []
+	for side: float in [-1.0, 1.0]:
+		wings.append(CritterMeshes.wing(side, 0.36, 0.2, _pal.crow_feather.lightened(0.04), _pal.crow_feather, 0.005))
 	for flock in _flocks.size():
-		var coat: Array = coats[flock % 2]
-		var body: ArrayMesh = CritterMeshes.songbird(_pal, coat[0], coat[1])
-		var wings: Array[ArrayMesh] = []
-		for side: float in [-1.0, 1.0]:
-			wings.append(CritterMeshes.wing(side, 0.21, 0.13, (coat[0] as Color).darkened(0.12), (coat[0] as Color).darkened(0.3)))
-		for k in 4:
+		for k in 3:
 			var bird := Songbird.new()
 			add_child(bird)
-			bird.assemble(body, wings[0], wings[1], Vector3(0.06, 0.165, -0.02))
+			bird.assemble(body, wings[0], wings[1], Vector3(0.08, 0.27, -0.03))
 			for mi: MeshInstance3D in [bird.left, bird.right, bird.body]:
 				_small(mi, mi == bird.body)
 			bird.setup(self, flock, landing_point(_flocks[flock]))
@@ -228,6 +241,7 @@ func scare_flock(flock: int) -> void:
 			angle = tried
 			break
 	_flocks[flock] = angle
+	AudioManager.ambient(&"corbeau", -12.0)
 	for b: Songbird in songbirds:
 		if b.flock == flock:
 			b.take_off(landing_point(angle), _rng.randf_range(0.0, 0.35))
@@ -520,38 +534,146 @@ class Heron extends Winged:
 			_land()
 
 
-# --- Oiseaux au loin ---------------------------------------------------------------
+# --- Nuée de corbeaux ------------------------------------------------------------------
 
 func _build_gulls() -> void:
-	var body: ArrayMesh = CritterMeshes.gull(_pal)
+	var body: ArrayMesh = CritterMeshes.crow(_pal)
 	var wings: Array[ArrayMesh] = []
 	for side: float in [-1.0, 1.0]:
-		wings.append(CritterMeshes.wing(side, 0.95, 0.3, _pal.foam.darkened(0.04), _pal.cloth_dark.lightened(0.2), 0.012))
-	for k in 7:
-		var gull := Winged.new()
-		add_child(gull)
-		gull.assemble(body, wings[0], wings[1], Vector3(0.06, 0.03, -0.04))
-		for mi: MeshInstance3D in [gull.body, gull.left, gull.right]:
+		wings.append(CritterMeshes.wing(side, 0.4, 0.22, _pal.crow_feather.lightened(0.04), _pal.crow_feather, 0.008))
+	for k in 9:
+		var crow := Winged.new()
+		add_child(crow)
+		crow.assemble(body, wings[0], wings[1], Vector3(0.08, 0.27, -0.03))
+		for mi: MeshInstance3D in [crow.body, crow.left, crow.right]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		gull.scale = Vector3.ONE * 1.9
-		_gulls.append(gull)
+		crow.scale = Vector3.ONE * 2.4
+		_gulls.append(crow)
 
 
-## Un vol en V qui tourne au-dessus de la vallée et alterne battements et planés.
+## Des corbeaux tournent haut au-dessus de l'étang, chacun sur son cercle, dans un sens ou dans l'autre,
+## battant des ailes par à-coups : comme s'ils attendaient quelque chose.
 func _soar() -> void:
 	for k in _gulls.size():
-		@warning_ignore("integer_division")
-		var rank: int = (k + 1) / 2
-		var side: float = 1.0 if k % 2 == 0 else -1.0
-		var radius: float = 74.0 + side * rank * 2.4
-		var a: float = _time * 0.085 - rank * 0.042 + 3.4
-		var wobble: float = sin(_time * 0.5 + k * 1.3)
+		var sgn: float = 1.0 if k % 2 == 0 else -1.0
+		var radius: float = 34.0 + 6.5 * k
+		var a: float = _time * (0.07 + 0.013 * (k % 3)) * sgn + k * 0.9
 		var p := _zone.pond_center + Vector2(cos(a), sin(a)) * radius
-		# Assez bas pour passer dans le ciel visible en pêchant, toujours au-dessus des arbres.
-		_gulls[k].position = Vector3(p.x, maxf(17.0, _zone.ground_height(p) + 15.0) + 1.5 * sin(a * 2.0) + wobble * 0.5, p.y)
-		_gulls[k].rotation = Vector3(0.0, PI - a, -0.18)
-		var effort: float = smoothstep(-0.2, 0.5, sin(_time * 0.45 + k * 0.35))
-		_gulls[k].flap(0.14 + 0.5 * effort * sin(_time * 8.0 + k * 0.9))
+		var h: float = maxf(16.0, _zone.ground_height(p) + 14.0) + 3.0 * (k % 3) + 1.5 * sin(_time * 0.3 + k)
+		_gulls[k].position = Vector3(p.x, h, p.y)
+		var v := Vector2(-sin(a), cos(a)) * sgn
+		_gulls[k].rotation = Vector3(0.0, atan2(-v.x, -v.y), -0.22 * sgn)
+		var effort: float = smoothstep(0.1, 0.6, sin(_time * 0.6 + k * 1.7))
+		_gulls[k].flap(0.1 + 0.55 * effort * sin(_time * 9.0 + k * 0.9))
+
+
+# --- Chouettes et chauves-souris ------------------------------------------------------
+
+## Chouettes sur les perchoirs du hameau (branches mortes, faîtages, croix), loin les unes des autres.
+func _build_owls() -> void:
+	if _zone.hamlet == null:
+		return
+	var spots: Array[Vector3] = []
+	var pool: Array[Vector3] = _zone.hamlet.perches.duplicate()
+	for i in range(pool.size() - 1, 0, -1):
+		var j: int = _rng.randi_range(0, i)
+		var tmp: Vector3 = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	for p: Vector3 in pool:
+		if spots.size() >= 5:
+			break
+		var ok: bool = Vector2(p.x, p.z).distance_to(_zone.pond_center) > 30.0
+		for q: Vector3 in spots:
+			ok = ok and q.distance_to(p) > 28.0
+		if ok:
+			spots.append(p)
+	var body: ArrayMesh = CritterMeshes.owl_body(_pal)
+	var head: ArrayMesh = CritterMeshes.owl_head(_pal)
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	eye_mat.vertex_color_use_as_albedo = true
+	eye_mat.vertex_color_is_srgb = true
+	var eyes: ArrayMesh = CritterMeshes.owl_eyes(_pal).commit(eye_mat)
+	for p: Vector3 in spots:
+		var owl := Node3D.new()
+		add_child(owl)
+		owl.position = p
+		owl.rotation.y = _rng.randf() * TAU
+		owl.scale = Vector3.ONE * 1.3
+		_small(LowPolyShapes.make_instance(owl, body))
+		var h := Node3D.new()
+		h.position = Vector3(0.0, 0.31, 0.0)
+		owl.add_child(h)
+		_small(LowPolyShapes.make_instance(h, head))
+		# Les yeux restent visibles plus loin que le corps : deux points dans le noir.
+		var e: MeshInstance3D = LowPolyShapes.make_instance(h, eyes, Transform3D.IDENTITY, false)
+		e.visibility_range_end = 95.0
+		owls.append(owl)
+		_owl_heads.append(h)
+
+
+## La tête des chouettes suit le pêcheur, par à-coups ; de temps en temps, l'une d'elles hulule.
+func _watch_owls(delta: float) -> void:
+	for i in owls.size():
+		var owl: Node3D = owls[i]
+		var h: Node3D = _owl_heads[i]
+		var to: Vector3 = walker - owl.position
+		var target: float = 0.0
+		if Vector2(to.x, to.z).length() < 35.0:
+			target = clampf(wrapf(atan2(-to.x, -to.z) - owl.rotation.y, -PI, PI), -2.7, 2.7)
+		# Par à-coups : la tête ne bouge que quand l'écart devient grand, puis vite.
+		if absf(target - h.rotation.y) > 0.35 or h.has_meta(&"turning"):
+			h.set_meta(&"turning", true)
+			h.rotation.y = move_toward(h.rotation.y, target, delta * 6.0)
+			if absf(target - h.rotation.y) < 0.02:
+				h.remove_meta(&"turning")
+		h.rotation.z = 0.3 * pow(maxf(sin(_time * 0.21 + i * 2.3), 0.0), 18.0)
+	_owl_wait -= delta
+	if _owl_wait <= 0.0:
+		_owl_wait = _rng.randf_range(25.0, 60.0)
+		for owl: Node3D in owls:
+			if flat_distance(owl.position) < 45.0:
+				AudioManager.ambient(&"hululement", -9.0)
+				break
+
+
+## Chauves-souris : vol brisé autour de points du sentier et au-dessus de l'eau du bord.
+func _build_bats() -> void:
+	var body: ArrayMesh = CritterMeshes.bat_body(_pal)
+	var wl: ArrayMesh = CritterMeshes.bat_wing(_pal, -1.0)
+	var wr: ArrayMesh = CritterMeshes.bat_wing(_pal, 1.0)
+	for k in 10:
+		var bat := Winged.new()
+		add_child(bat)
+		bat.assemble(body, wl, wr, Vector3(0.025, 0.01, -0.01))
+		for mi: MeshInstance3D in [bat.body, bat.left, bat.right]:
+			_small(mi)
+		bat.scale = Vector3.ONE * 1.7
+		var a: float = TAU * k / 10.0 + _rng.randf_range(-0.2, 0.2)
+		var p: Vector2 = _zone.walk_point(a) + _direction(a) * _rng.randf_range(-7.0, 3.0)
+		_bat_homes.append(Vector3(p.x, maxf(_zone.ground_height(p), 0.0) + 3.2, p.y))
+		_bat_phase.append(_rng.randf() * TAU)
+		_bats.append(bat)
+
+
+func _flit(delta: float) -> void:
+	for k in _bats.size():
+		var t: float = _time * 1.3 + _bat_phase[k]
+		var off := Vector3(sin(t * 1.7) * 3.2 + sin(t * 4.3) * 0.8, sin(t * 2.9) * 0.9 + sin(t * 7.1) * 0.3,
+			cos(t * 1.3) * 3.0 + cos(t * 5.1) * 0.7)
+		var bat: Winged = _bats[k]
+		var before: Vector3 = bat.position
+		bat.position = _bat_homes[k] + off
+		PondLife._face(bat, bat.position - before, 0.5, 0.6)
+		bat.flap(0.15 + 0.95 * sin(_time * 38.0 + k * 1.7))
+	_bat_wait -= delta
+	if _bat_wait <= 0.0:
+		_bat_wait = _rng.randf_range(6.0, 16.0)
+		for k in _bats.size():
+			if flat_distance(_bats[k].position) < 9.0:
+				AudioManager.ambient(&"chauve_souris", -16.0)
+				break
 
 
 # --- Papillons et libellules ---------------------------------------------------------
@@ -670,13 +792,14 @@ func _build_particles() -> void:
 	_pollen.initial_velocity_min = 0.06
 	_pollen.initial_velocity_max = 0.28
 	_pollen.spread = 60.0
+	# Feux follets : de petites lueurs froides, pâles, qui flottent au ras de l'herbe.
 	var spark := LowPolyMesh.new()
-	LowPolyShapes.blob(spark, Vector3.ZERO, Vector3.ONE * 0.028, 0, _pal.flower_yellow.lerp(_pal.grass, 0.25).lightened(0.2), null, 0.0, 0.0)
+	LowPolyShapes.blob(spark, Vector3.ZERO, Vector3.ONE * 0.03, 0, _pal.folk_mist.lerp(_pal.water_shallow, 0.4).lightened(0.35), null, 0.0, 0.0)
 	var light := StandardMaterial3D.new()
 	light.vertex_color_use_as_albedo = true
 	light.vertex_color_is_srgb = true
 	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_fireflies = _emitter(spark.commit(light), 46, 5.0, Vector3(14.0, 0.7, 14.0))
+	_fireflies = _emitter(spark.commit(light), 24, 6.0, Vector3(16.0, 0.6, 16.0))
 	_fireflies.emitting = false
 	_fireflies.gravity = Vector3.ZERO
 	_fireflies.initial_velocity_min = 0.1

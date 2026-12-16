@@ -44,13 +44,14 @@ static func songbird(pal: Palette, back: Color, belly: Color) -> ArrayMesh:
 	return b.commit(LowPolyShapes.MATTE)
 
 
-## Canard (origine à la ligne de flottaison). `kind` : 0 cane, 1 colvert, 2 caneton.
+## Canard (origine à la ligne de flottaison). `kind` : 0 cane, 1 colvert, 2 caneton, 3 canard noir au bec d'os.
 static func duck(pal: Palette, kind: int) -> ArrayMesh:
 	var b := LowPolyMesh.new()
 	var brown: Color = pal.wood.lightened(0.15)
-	var body: Color = [brown, pal.panel.darkened(0.14), pal.flower_yellow.lightened(0.12)][kind]
-	var head: Color = [brown.darkened(0.08), pal.water_deep.lerp(pal.grass, 0.45).darkened(0.15), pal.flower_yellow.lightened(0.18)][kind]
-	var chest: Color = [brown.lightened(0.12), pal.wood.darkened(0.12), body][kind]
+	var body: Color = [brown, pal.panel.darkened(0.14), pal.flower_yellow.lightened(0.12), pal.crow_feather.lightened(0.07)][kind]
+	var head: Color = [brown.darkened(0.08), pal.water_deep.lerp(pal.grass, 0.45).darkened(0.15), pal.flower_yellow.lightened(0.18),
+		pal.crow_feather][kind]
+	var chest: Color = [brown.lightened(0.12), pal.wood.darkened(0.12), body, body][kind]
 	var paint := func(dir: Vector3) -> Color:
 		return chest if dir.z < -0.45 else body
 	LowPolyShapes.blob(b, Vector3(0.0, 0.07, 0.0), Vector3(0.17, 0.14, 0.29), 1, body, null, 0.0, 0.0, Basis.IDENTITY, paint)
@@ -59,7 +60,9 @@ static func duck(pal: Palette, kind: int) -> ArrayMesh:
 	if kind == 1:
 		LowPolyShapes.limb(b, Vector3(0.0, 0.2, -0.2), Vector3(0.0, 0.225, -0.207), 0.077, 0.075, 7, pal.foam, null, 0.0, 0.1)
 	LowPolyShapes.beveled_box(b, Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0.0, 0.335, -0.375)), Vector3(0.075, 0.032, 0.12), 0.01,
-		pal.accent.lerp(pal.flower_yellow, 0.65))
+		pal.folk_bone if kind == 3 else pal.accent.lerp(pal.flower_yellow, 0.65))
+	if kind == 3:  # plaque frontale blanche, comme un masque
+		LowPolyShapes.blob(b, Vector3(0.0, 0.39, -0.33), Vector3(0.03, 0.045, 0.02), 0, pal.folk_bone, null, 0.0, 0.0)
 	_eyes(b, Vector3(0.064, 0.385, -0.295), 0.016)
 	_cone(b, Vector3(0.0, 0.12, 0.2), Vector3(0.0, 0.45, 1.0), 0.07, 0.16, body.darkened(0.1) if kind != 1 else pal.cloth_dark)
 	for s: float in [-1.0, 1.0]:
@@ -114,6 +117,87 @@ static func heron(pal: Palette, flying: bool) -> ArrayMesh:
 				Basis(Vector3.RIGHT, tilt + 0.1))
 	_cone(b, Vector3(0.0, 0.72 if flying else 0.65, 0.24), Vector3(0.0, 0.0 if flying else -0.4, 1.0), 0.08, 0.22, pal.cloth_dark)
 	return b.commit(LowPolyShapes.MATTE)
+
+
+## Corbeau (origine aux pattes), 45 cm : plumage noir à reflets, gros bec, œil gris et terne, queue effilochée.
+static func crow(pal: Palette) -> ArrayMesh:
+	var b := LowPolyMesh.new()
+	var black: Color = pal.crow_feather
+	var sheen: Color = pal.crow_feather.lerp(pal.water_deep, 0.35)
+	var paint := func(dir: Vector3) -> Color:
+		return sheen if dir.y > 0.45 else black
+	LowPolyShapes.blob(b, Vector3(0.0, 0.2, 0.0), Vector3(0.11, 0.11, 0.2), 1, black, null, 0.0, 0.0, Basis(Vector3.RIGHT, 0.25), paint)
+	LowPolyShapes.blob(b, Vector3(0.0, 0.33, -0.15), Vector3(0.075, 0.075, 0.085), 1, black, null, 0.0, 0.0, Basis.IDENTITY, paint)
+	_cone(b, Vector3(0.0, 0.32, -0.215), Vector3(0.0, -0.18, -1.0), 0.033, 0.12, pal.folk_robe, 5)
+	for s: float in [-1.0, 1.0]:
+		LowPolyShapes.blob(b, Vector3(0.052 * s, 0.35, -0.19), Vector3.ONE * 0.012, 0, pal.folk_bone.darkened(0.35), null, 0.0, 0.0)
+		LowPolyShapes.limb(b, Vector3(0.04 * s, 0.12, 0.0), Vector3(0.045 * s, 0.0, -0.02), 0.012, 0.01, 4, pal.folk_robe.lightened(0.1))
+	# Queue en éventail, plumes inégales.
+	for k in 5:
+		var x: float = -0.06 + 0.03 * k
+		var tip := Vector3(x * 1.6, 0.14, 0.4 + 0.03 * sin(k * 2.3))
+		b.double_tri(Vector3(x * 0.5, 0.2, 0.16), tip, tip + Vector3(0.025, 0.0, -0.05), black.lightened(0.02 * (k % 2)), Vector3.UP, 0.004)
+	return b.commit(LowPolyShapes.MATTE)
+
+
+## Chauve-souris (origine au centre du corps), corps de 8 cm, oreilles pointues.
+static func bat_body(pal: Palette) -> ArrayMesh:
+	var b := LowPolyMesh.new()
+	LowPolyShapes.blob(b, Vector3.ZERO, Vector3(0.035, 0.03, 0.06), 0, pal.bat_wing.lightened(0.08), null, 0.0, 0.0)
+	LowPolyShapes.blob(b, Vector3(0.0, 0.01, -0.06), Vector3(0.025, 0.025, 0.025), 0, pal.bat_wing.lightened(0.05), null, 0.0, 0.0)
+	for s: float in [-1.0, 1.0]:
+		_cone(b, Vector3(0.012 * s, 0.03, -0.065), Vector3(0.3 * s, 1.0, 0.0), 0.009, 0.03, pal.bat_wing, 4)
+	return b.commit(LowPolyShapes.MATTE)
+
+
+## Aile de chauve-souris : membrane festonnée entre les doigts.
+static func bat_wing(pal: Palette, side: float) -> ArrayMesh:
+	var b := LowPolyMesh.new()
+	var root := Vector3(0.0, 0.0, 0.01)
+	var pts: Array[Vector3] = [Vector3(0.0, 0.0, -0.035), Vector3(side * 0.13, 0.0, -0.075), Vector3(side * 0.25, 0.0, -0.03),
+		Vector3(side * 0.17, 0.0, 0.025), Vector3(side * 0.2, 0.0, 0.085), Vector3(side * 0.1, 0.0, 0.06), Vector3(0.0, 0.0, 0.05)]
+	for i in pts.size() - 1:
+		b.double_tri(root, pts[i], pts[i + 1], pal.bat_wing.lightened(0.03 * (i % 2)), Vector3.UP, 0.002)
+	return b.commit(LowPolyShapes.MATTE)
+
+
+## Chouette (origine aux pattes), 38 cm, sans la tête.
+static func owl_body(pal: Palette) -> ArrayMesh:
+	var b := LowPolyMesh.new()
+	var back: Color = pal.owl_feather
+	var belly: Color = pal.owl_feather.lightened(0.18)
+	var paint := func(dir: Vector3) -> Color:
+		return belly if dir.z < -0.3 else back
+	LowPolyShapes.blob(b, Vector3(0.0, 0.17, 0.0), Vector3(0.11, 0.16, 0.1), 1, back, null, 0.0, 0.0, Basis.IDENTITY, paint)
+	for s: float in [-1.0, 1.0]:
+		LowPolyShapes.blob(b, Vector3(0.1 * s, 0.17, 0.01), Vector3(0.03, 0.12, 0.08), 0, back.darkened(0.12), null, 0.0, 0.0,
+			Basis(Vector3.BACK, 0.12 * s))
+		for f in 3:
+			LowPolyShapes.limb(b, Vector3(0.035 * s, 0.03, -0.02), Vector3((0.02 + 0.02 * f) * s, -0.01, -0.07), 0.008, 0.005, 3,
+				pal.folk_robe)
+	b.double_tri(Vector3(0.0, 0.08, 0.08), Vector3(-0.06, 0.0, 0.14), Vector3(0.06, 0.0, 0.14), back.darkened(0.1), Vector3.UP, 0.005)
+	return b.commit(LowPolyShapes.MATTE)
+
+
+## Tête de chouette (origine au cou) : disque facial pâle, aigrettes, bec crochu. Les yeux sont à part (ils luisent).
+static func owl_head(pal: Palette) -> ArrayMesh:
+	var b := LowPolyMesh.new()
+	var feather: Color = pal.owl_feather
+	LowPolyShapes.blob(b, Vector3(0.0, 0.08, 0.0), Vector3(0.105, 0.095, 0.095), 1, feather, null, 0.0, 0.0)
+	LowPolyShapes.blob(b, Vector3(0.0, 0.075, -0.07), Vector3(0.09, 0.08, 0.03), 1, feather.lightened(0.28), null, 0.0, 0.0)
+	_cone(b, Vector3(0.0, 0.055, -0.1), Vector3(0.0, -0.6, -1.0), 0.012, 0.03, pal.folk_robe, 4)
+	for s: float in [-1.0, 1.0]:
+		_cone(b, Vector3(0.05 * s, 0.15, -0.02), Vector3(0.35 * s, 1.0, 0.1), 0.022, 0.08, feather.darkened(0.15), 4)
+		LowPolyShapes.blob(b, Vector3(0.04 * s, 0.09, -0.098), Vector3(0.026, 0.026, 0.012), 0, pal.folk_robe, null, 0.0, 0.0)
+	return b.commit(LowPolyShapes.MATTE)
+
+
+## Yeux de chouette (à poser avec un matériau qui luit).
+static func owl_eyes(pal: Palette) -> LowPolyMesh:
+	var b := LowPolyMesh.new()
+	for s: float in [-1.0, 1.0]:
+		LowPolyShapes.blob(b, Vector3(0.04 * s, 0.09, -0.106), Vector3(0.018, 0.018, 0.008), 0, pal.owl_eye, null, 0.0, 0.0)
+	return b
 
 
 ## Grand oiseau blanc vu de loin (origine au centre du corps).

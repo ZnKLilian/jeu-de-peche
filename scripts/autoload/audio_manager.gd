@@ -122,6 +122,8 @@ func _build_ambience() -> void:
 	_streams[&"corbeau"] = _caw()
 	_streams[&"fredonnement"] = _hum()
 	_streams[&"grincement"] = _creak()
+	_streams[&"hululement"] = _hoot()
+	_streams[&"chauve_souris"] = _bat_chirp()
 	for k in 5:
 		_songs.append(_birdsong(k))
 
@@ -616,6 +618,44 @@ func _hum() -> AudioStreamWAV:
 				buf[start + i] = lp
 		at += lens[k]
 	return _normalized(buf, 0.42)
+
+
+## Hululement de chouette : un « hou » long, un silence, puis un trémolo qui retombe.
+func _hoot() -> AudioStreamWAV:
+	var buf := _buffer(2.6)
+	var parts: Array[Vector3] = [Vector3(0.0, 0.55, 410.0), Vector3(1.35, 0.16, 395.0), Vector3(1.6, 0.16, 400.0),
+		Vector3(1.85, 0.6, 385.0)]  # début (s), durée (s), fréquence (Hz)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for part: Vector3 in parts:
+		var start: int = int(part.x * RATE)
+		var count: int = int(part.y * RATE)
+		for i in count:
+			var u: float = float(i) / count
+			var f: float = part.z * (1.0 + 0.05 * sin(u * PI) - 0.08 * u) * (1.0 + 0.04 * sin(TAU * 11.0 * u * part.y))
+			phase += TAU * f / RATE
+			var env: float = smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.6, 1.0, u))
+			var voice: float = sin(phase) + 0.15 * sin(phase * 2.0) + _rng.randf_range(-0.08, 0.08)
+			lp += (voice * env - lp) * 0.35
+			if start + i < buf.size():
+				buf[start + i] = lp
+	return _normalized(buf, 0.45)
+
+
+## Petits cris aigus de chauve-souris, à peine audibles.
+func _bat_chirp() -> AudioStreamWAV:
+	var buf := _buffer(0.6)
+	var phase: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var local: float = fmod(t, 0.11)
+		if local > 0.035 or t > 0.5:
+			continue
+		var u: float = local / 0.035
+		var f: float = lerpf(5200.0, 3600.0, u)
+		phase += TAU * f / RATE
+		buf[i] = sin(phase) * sin(u * PI)
+	return _normalized(buf, 0.3)
 
 
 ## Grincement : une corde qui frotte sur du bois sous le poids de ce qui y pend.
