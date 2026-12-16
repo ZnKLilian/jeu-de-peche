@@ -4,6 +4,21 @@ extends Resource
 
 ## Motifs dessinés par FishPattern. Les numéros sont écrits dans les .tres : ajouter à la fin seulement.
 enum Pattern { NONE, STRIPES, SPOTS, SADDLES, PIKE, KOI, MIRROR, LATERAL, BLOTCHES, SCALES, STARS, MARBLE }
+## Façons de se battre (voir FightModel). Les numéros sont écrits dans les .tres : ajouter à la fin seulement.
+enum FightStyle { STEADY, FRETFUL, HEAVY, RUNNER, SHAKER, DIVER, SULKER, LEAPER, DRIFTER }
+
+## Nom court et conseil de chaque façon de se battre (Aquapédia).
+const FIGHT_STYLES: Dictionary = {
+	FightStyle.STEADY: ["Régulier", "Des à-coups au hasard, sans surprise."],
+	FightStyle.FRETFUL: ["Frétillant", "Petits à-coups très rapprochés : de petites pressions."],
+	FightStyle.HEAVY: ["Poids mort", "La ligne se tend vite : mouline par petites touches."],
+	FightStyle.RUNNER: ["Coureur", "Il file sans prévenir : lâche le moulinet et laisse-le tirer."],
+	FightStyle.SHAKER: ["Coups de tête", "Rafales d'à-coups dans les deux sens, puis un répit."],
+	FightStyle.DIVER: ["Plongeur", "Longues plongées : la zone descend, donne du fil."],
+	FightStyle.SULKER: ["Se terre", "Il colle au fond : tiens la ligne plus tendue pour l'en décoller."],
+	FightStyle.LEAPER: ["Sauteur", "Il jaillit hors de l'eau et la ligne mollit : mouline vite."],
+	FightStyle.DRIFTER: ["Dérive", "La zone verte glisse loin d'un bord à l'autre."],
+}
 
 @export var id: StringName
 @export var display_name: String
@@ -16,6 +31,10 @@ enum Pattern { NONE, STRIPES, SPOTS, SADDLES, PIKE, KOI, MIRROR, LATERAL, BLOTCH
 @export_range(1.0, 15.0) var fight_duration: float = 3.0
 ## Force et fréquence des à-coups (0 = docile, 1 = très nerveux).
 @export_range(0.0, 1.0) var fight_jerkiness: float = 0.3
+## Façon de se battre, propre à l'espèce.
+@export var fight_style: FightStyle = FightStyle.STEADY
+## Poids ressenti au bout de la ligne (0 = léger, 1 = énorme) : la tension monte plus vite et redescend moins.
+@export_range(0.0, 1.0) var fight_weight: float = 0.0
 @export var size_min_cm: float = 15.0
 @export var size_max_cm: float = 30.0
 ## Poids en kg = facteur × (longueur en m)³.

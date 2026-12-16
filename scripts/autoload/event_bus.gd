@@ -29,6 +29,8 @@ signal shop_changed
 signal item_triggered(id: StringName, text: String)
 ## Qualité graphique changée (GameOptions.level()) : éclairage et herbe s'adaptent.
 signal graphics_changed
+## Luminosité changée dans les options (GameOptions.brightness) : l'exposition suit.
+signal brightness_changed
 ## Une manche commence (numéro 1, 2…).
 signal round_started(round: int)
 ## Le nombre de lancers restants a changé.

@@ -503,6 +503,7 @@ func _setup_fishing() -> void:
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
+	_fishing.fight_cue.connect(_hud.set_fight_cue)
 	_fishing.bite_window.connect(_hud.set_bite)
 	_fishing.caught.connect(_hud.show_catch)
 	_fishing.combo_changed.connect(_hud.set_combo)
@@ -636,7 +637,8 @@ func _fishing_camera_transform(spot: FishingSpot, t: float, delta: float) -> Tra
 	var look: Vector3 = fp + f * 7.5 - right * s * 0.3 + Vector3(0.0, SKY_LIFT, 0.0)
 	if _fishing.phase in [FishingController.Phase.FIGHT, FishingController.Phase.WAITING,
 			FishingController.Phase.TREMBLE, FishingController.Phase.BITE]:
-		look = look.lerp(Vector3(bobber.global_position.x, SKY_LIFT * 0.6, bobber.global_position.z), 0.3)
+		# Suivi du bouchon de côté seulement : le regard garde sa hauteur, la silhouette reste entière dans le cadre.
+		look = look.lerp(Vector3(bobber.global_position.x, look.y, bobber.global_position.z), 0.3)
 	if _fish_look == Vector3.INF:
 		_fish_look = look
 	_fish_look = _fish_look.lerp(look, 1.0 - exp(-2.0 * delta))

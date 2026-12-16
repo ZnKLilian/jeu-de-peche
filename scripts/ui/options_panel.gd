@@ -16,6 +16,7 @@ var _flashes: CheckButton
 var _hints: CheckButton
 var _mod_menu: CheckButton
 var _quality: HSlider
+var _brightness: HSlider
 var _fps: CheckButton
 var _save_status: Label
 
@@ -73,6 +74,13 @@ func _ready() -> void:
 		+ "Moyenne : herbe allégée, ombres moins douces, sans occlusion. Haute : tout. Auto choisit selon la carte graphique."
 	_quality.value_changed.connect(func(v: float) -> void:
 		GameOptions.quality = roundi(v)
+		_commit())
+	display.add_child(UITheme.divider())
+	_brightness = _slider(display, "Luminosité", GameOptions.BRIGHTNESS_MIN, GameOptions.BRIGHTNESS_MAX, 0.05,
+		func(v: float) -> String: return "%d %%" % roundi(v * 100.0), 70.0)
+	_brightness.tooltip_text = "Éclaircit la nuit si ton écran est trop sombre. L'interface ne change pas."
+	_brightness.value_changed.connect(func(v: float) -> void:
+		GameOptions.brightness = v
 		_commit())
 	display.add_child(UITheme.divider())
 	_first_person = _check(display, "Vue à la 1re personne", "Par défaut ; la touche V bascule en jeu")
@@ -195,6 +203,7 @@ func refresh() -> void:
 	_mod_menu.set_pressed_no_signal(GameOptions.mod_menu)
 	_fps.set_pressed_no_signal(GameOptions.show_fps)
 	_set_slider(_quality, float(GameOptions.quality))
+	_set_slider(_brightness, GameOptions.brightness)
 	_set_slider(_sensitivity, GameOptions.mouse_sensitivity)
 	_set_slider(_fov, GameOptions.fov)
 	_set_slider(_effects, GameOptions.volume_effects)

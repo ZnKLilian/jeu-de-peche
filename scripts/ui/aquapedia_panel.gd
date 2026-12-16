@@ -219,6 +219,13 @@ func _card(f: FishData) -> Control:
 		stats.add_child(_stat(&"trophy", "%s cm" % FishingHUD.fr(GameState.records.get(f.id, 0.0), 1)))
 	else:
 		stats.add_child(UITheme.make_label("Pas encore pêché", 15, 0.5, &"bold"))
+	if known:
+		# Façon de se battre, apprise à la première prise ; le conseil s'affiche au survol.
+		var fs: Array = FishData.FIGHT_STYLES.get(f.fight_style, FishData.FIGHT_STYLES[FishData.FightStyle.STEADY])
+		var how := _stat(&"rod", "Combat : %s" % fs[0])
+		how.tooltip_text = fs[1]
+		how.mouse_filter = Control.MOUSE_FILTER_PASS
+		box.add_child(how)
 	var target: int = CatchTable.next_rank_target(f.rarity, count)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)

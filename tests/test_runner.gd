@@ -61,6 +61,7 @@ func _run() -> void:
 	_test_pond_life()
 	_test_night()
 	_test_watcher_pressure()
+	_test_fight_styles()
 	_test_gear_looks()
 	_test_fish_patterns()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
@@ -334,6 +335,90 @@ func _test_night() -> void:
 	_check((s0["sky"] as Color).is_equal_approx(pal.dread_sky) and (s0["light_color"] as Color).is_equal_approx(pal.dread_moon),
 		"nuit : couleurs de la palette")
 	_check(float(s0["light"]) < 1.0 and float(s0["ambient"]) < 0.75, "nuit : plus sombre que l'ancien jour")
+
+
+## Joue un combat entier en accéléré (60 images par seconde). `policy` : 0 = joueur raisonnable
+## (mouline sous le centre de la zone), 1 = ne mouline jamais, 2 = mouline sans arrêt.
+func _play_fight(f: FishData, first: bool, policy: int, seed_: int, limit: float) -> FightModel:
+	var m := FightModel.for_fish(f, first, 0.3, 0.0, seed_)
+	var dt: float = 1.0 / 60.0
+	while m.outcome == FightModel.Outcome.ONGOING and m.t < limit:
+		var press: bool = m.tension < m.zone_center if policy == 0 else policy == 2
+		m.step(dt, press)
+	return m
+
+
+## Chaque espèce se bat à sa façon ; un joueur attentif les sort toutes, un joueur passif les perd.
+func _test_fight_styles() -> void:
+	var all: Array[FishData] = []
+	for f: FishData in EM.species.values():
+		all.append(f)
+	for path: String in ["res://resources/fish_reserve/carpe_etoiles.tres", "res://resources/fish_reserve/dipneuste.tres"]:
+		all.append(load(path) as FishData)
+	var styles: Dictionary = {}
+	var hard: Array[String] = []
+	var passive_lands: Array[String] = []
+	var escaped: int = 0
+	var greedy_ok: bool = true
+	for f: FishData in all:
+		styles[f.fight_style] = true
+		var landed: int = 0
+		for k in 5:
+			if _play_fight(f, false, 0, 1000 + k, f.fight_duration * 6.0 + 20.0).outcome == FightModel.Outcome.LANDED:
+				landed += 1
+		if landed < 4:
+			hard.append("%s (%d/5)" % [f.id, landed])
+		var passive: int = _play_fight(f, false, 1, 7, 40.0).outcome
+		if passive == FightModel.Outcome.LANDED:
+			passive_lands.append(String(f.id))
+		elif passive == FightModel.Outcome.ESCAPED:
+			escaped += 1
+		greedy_ok = greedy_ok and _play_fight(f, false, 2, 7, 40.0).outcome == FightModel.Outcome.BROKE
+	_check(hard.is_empty(), "combat : un joueur attentif sort chaque espèce (%s)" % ", ".join(hard))
+	_check(passive_lands.is_empty(), "combat : sans mouliner, on ne sort rien (%s)" % ", ".join(passive_lands))
+	_check(escaped * 4 >= all.size() * 3, "combat : sans mouliner, le poisson finit par se décrocher (%d/%d)" % [escaped, all.size()])
+	_check(greedy_ok, "combat : en moulinant sans arrêt, la ligne casse")
+	_check(styles.size() >= 7, "combat : au moins 7 façons de se battre parmi les espèces (%d)" % styles.size())
+	for v: int in FishData.FightStyle.values():
+		_check(FishData.FIGHT_STYLES.has(v), "combat : nom et conseil pour la façon %d" % v)
+
+	# Première prise de la run : docile, jamais perdue.
+	var gardon: FishData = EM.species[&"gardon"]
+	var tuto := _play_fight(gardon, true, 1, 3, 20.0)
+	_check(tuto.outcome == FightModel.Outcome.LANDED, "combat : la première prise ne peut pas échouer")
+
+	# Chaque façon se reconnaît à son comportement (poisson de référence, nervosité moyenne).
+	var probe := func(style: FishData.FightStyle) -> Dictionary:
+		var f := FishData.new()
+		f.fight_style = style
+		f.fight_duration = 60.0
+		f.fight_jerkiness = 0.5
+		var m := FightModel.for_fish(f, false, 0.3, 0.0, 42)
+		var r := {"cues": {}, "zmin": 1.0, "zmax": 0.0, "leap": false, "jolts": 0, "run": 0.0}
+		for i in 60 * 20:
+			m.step(1.0 / 60.0, m.tension < m.zone_center)
+			if m.cue != &"":
+				r["cues"][m.cue] = true
+			r["zmin"] = minf(r["zmin"], m.zone_center)
+			r["zmax"] = maxf(r["zmax"], m.zone_center)
+			r["leap"] = r["leap"] or m.leap >= 0.0
+			r["run"] = maxf(r["run"], m.run)
+			if m.jolt > 0.0:
+				r["jolts"] += 1
+		return r
+	var runner: Dictionary = probe.call(FishData.FightStyle.RUNNER)
+	_check(runner["cues"].has(&"rush") and float(runner["zmax"]) > 0.62 and float(runner["run"]) > 0.5,
+		"combat : le coureur prévient, file vers le large, et la zone monte")
+	var diver: Dictionary = probe.call(FishData.FightStyle.DIVER)
+	_check(diver["cues"].has(&"dive") and float(diver["zmin"]) < 0.4, "combat : le plongeur fait descendre la zone")
+	_check(probe.call(FishData.FightStyle.LEAPER)["leap"], "combat : le sauteur sort de l'eau")
+	var sulker: Dictionary = probe.call(FishData.FightStyle.SULKER)
+	_check(sulker["cues"].has(&"sulk") and float(sulker["zmax"]) > 0.62, "combat : celui qui se terre fait monter la zone")
+	_check(probe.call(FishData.FightStyle.SHAKER)["cues"].has(&"shake"), "combat : coups de tête annoncés")
+	var drifter: Dictionary = probe.call(FishData.FightStyle.DRIFTER)
+	_check(float(drifter["zmax"]) - float(drifter["zmin"]) > 0.35, "combat : la zone du poisson qui dérive va loin")
+	_check(int(probe.call(FishData.FightStyle.FRETFUL)["jolts"]) > 2 * int(probe.call(FishData.FightStyle.HEAVY)["jolts"]),
+		"combat : le frétillant donne bien plus d'à-coups que le poids mort")
 
 
 ## La silhouette du ciel se dresse quand les lancers filent sans que le quota suive.

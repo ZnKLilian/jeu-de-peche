@@ -45,6 +45,9 @@ extends Resource
 ## La silhouette du ciel : corps, et lueur de ses yeux.
 @export var watcher_body: Color
 @export var watcher_eye: Color
+## Antenne lumineuse du bouchon (bâton chimique vert pâle), et sa lueur quand ça mord.
+@export var bobber_glow: Color
+@export var bobber_alert: Color
 
 @export_group("Interface")
 ## Panneaux couleur encre, texte couleur d'os, ombres presque noires.

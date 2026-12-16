@@ -15,6 +15,11 @@ static var first_person: bool = false
 static var mouse_sensitivity: float = 1.0
 static var invert_y: bool = false
 static var fov: float = FOV_DEFAULT
+## Luminosité de la scène 3D (exposition), de 0,6 à 1,8 ; l'interface ne change pas.
+const BRIGHTNESS_MIN: float = 0.6
+const BRIGHTNESS_MAX: float = 1.8
+static var brightness: float = 1.0
+static var _applied_brightness: float = -1.0
 ## Confort visuel : pas de clignotement, halos plus doux, pas de fondu clair.
 static var reduce_flashes: bool = false
 ## Bandeau de rappel des touches (touche H en jeu).
@@ -50,6 +55,7 @@ static func load_options() -> void:
 		invert_y = cfg.get_value("controles", "inverser_y", false)
 		fov = clampf(cfg.get_value("affichage", "champ_de_vision", FOV_DEFAULT), FOV_MIN, FOV_MAX)
 		reduce_flashes = cfg.get_value("affichage", "reduire_flashs", false)
+		brightness = clampf(float(cfg.get_value("affichage", "luminosite", 1.0)), BRIGHTNESS_MIN, BRIGHTNESS_MAX)
 		show_hints = cfg.get_value("controles", "aide_touches", true)
 		mod_menu = cfg.get_value("triche", "mod_menu", false)
 		quality = clampi(int(cfg.get_value("affichage", "qualite", 0)), 0, HIGH)
@@ -69,6 +75,7 @@ static func save_options() -> void:
 	cfg.set_value("controles", "inverser_y", invert_y)
 	cfg.set_value("affichage", "champ_de_vision", fov)
 	cfg.set_value("affichage", "reduire_flashs", reduce_flashes)
+	cfg.set_value("affichage", "luminosite", brightness)
 	cfg.set_value("controles", "aide_touches", show_hints)
 	cfg.set_value("triche", "mod_menu", mod_menu)
 	cfg.set_value("affichage", "qualite", quality)
@@ -85,9 +92,23 @@ static func apply() -> void:
 			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(bus[1], 0.0001)))
 			AudioServer.set_bus_mute(i, float(bus[1]) <= 0.0)
 	_apply_quality()
+	_apply_brightness()
 	var wanted: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != wanted:
 		DisplayServer.window_set_mode(wanted)
+
+
+## Prévient l'éclairage quand la luminosité a changé.
+static func _apply_brightness() -> void:
+	if is_equal_approx(brightness, _applied_brightness):
+		return
+	_applied_brightness = brightness
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var bus: Node = tree.root.get_node_or_null(^"EventBus")
+	if bus != null:
+		bus.emit_signal(&"brightness_changed")
 
 
 # --- Qualité graphique -------------------------------------------------------------------

@@ -65,6 +65,9 @@ var _gauge_icon: UIIcon
 var _gauge_left: Label
 var _gauge_right: Label
 var _fight_labels: HBoxContainer
+## Annonce d'un coup de force (« Il file ! ») : remplace le titre de la jauge un court moment.
+var _cue_text: String = ""
+var _cue_until: float = -1.0
 var _power_bar: GaugeBar
 var _progress_bar: GaugeBar
 var _tension_bar: GaugeBar
@@ -184,7 +187,9 @@ func set_fight(tension: float, zone_center: float, zone_width: float, progress: 
 	if progress <= 0.0 and tension <= 0.0:
 		_hide_gauges()
 		return
-	_show_gauges("Garde la tension dans le vert", &"fish")
+	var cue_on: bool = _time < _cue_until
+	_show_gauges(_cue_text if cue_on else "Garde la tension dans le vert", &"fish")
+	_gauge_title.add_theme_color_override("font_color", UITheme.gold_ink() if cue_on else UITheme.ink(0.8))
 	if _power_bar.visible or not _tension_bar.visible:
 		_power_bar.visible = false
 		_progress_bar.visible = true
@@ -200,6 +205,14 @@ func set_fight(tension: float, zone_center: float, zone_width: float, progress: 
 	_progress_bar.value = progress
 	_tension_bar.queue_redraw()
 	_progress_bar.queue_redraw()
+
+
+## Annonce un coup de force dans le titre de la jauge de combat, pendant 1,8 s.
+func set_fight_cue(text: String) -> void:
+	if text == "":
+		return
+	_cue_text = text
+	_cue_until = _time + 1.8
 
 
 func set_bite(open: bool) -> void:

@@ -23,12 +23,14 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 - **Nuit sans fin** (`scripts/world/night_cycle.gd`) : il ne fait jamais jour. Lune pâle et voilée qui glisse très lentement, ambiance froide, brouillard proche (la rive d'en face se devine, les montagnes ne sont plus que des ombres), couleurs ternies. Lanternes, feu de camp, vitres et lucioles restent allumés. Le réglage « Moment de la journée » a disparu des options et du mod menu.
 - **La silhouette** (`scripts/world/sky_watcher.gd`, dessinée dans `shaders/sky.gdshader`) : une forme colossale voûtée, cornue, qui se dresse derrière les montagnes ; ses longs doigts s'agrippent aux crêtes, des nuages lourds passent devant. Elle se tient face au regard et ne se déplace vraiment que lorsqu'on ne la regarde pas : hors du champ, elle se replace d'un coup. Un halo de brume la découpe sur le ciel. Les anciens cumulus en 3D ont été retirés : les nuages sont dessinés dans le ciel, où ils ne passent pas devant elle. Jusqu'à huit yeux rougeoyants s'ouvrent un à un, clignent chacun à leur rythme, et leurs pupilles fendues suivent le pêcheur. Sa lueur rougit l'ambiance et le brouillard quand elle approche.
 - **Elle réagit sans rien changer aux règles** : elle se dresse et ouvre des yeux à mesure que les lancers filent sans que le quota suive (`SkyWatcher.pressure`) ; ouvre grand les yeux et fixe le bouchon pendant une touche et le combat ; plisse les yeux quand un poisson s'échappe ; s'agite en manche boss ; se retire un peu quand le quota est tenu ; se penche, tous les yeux ouverts, sur une manche perdue. Au menu, elle reste tapie, les yeux mi-clos. Aucun chiffre de la partie ne dépend d'elle.
-- **Vue de pêche** : la caméra vise 1,5 m au-dessus de l'eau (`SKY_LIFT` dans `main.gd`), pour que le tiers haut de l'image montre le ciel.
+- **Vue de pêche** : la caméra vise 1,5 m au-dessus de l'eau (`SKY_LIFT` dans `main.gd`), pour que le tiers haut de l'image montre le ciel. Pendant l'attente et le combat, elle suit le bouchon de côté seulement, sans baisser le regard : la tête de la silhouette reste entière dans le cadre.
+- **Bouchon lumineux** (`bobber.gd`, `shaders/bobber_glow.gdshader`) : son antenne luit d'un vert pâle de bâton chimique, avec un halo qui perce le brouillard et une petite lumière sur l'eau. Elle respire doucement pendant l'attente, s'affole au frémissement et vire au doré, en battant vite, quand ça mord (battement adouci avec « Réduire les flashs »). Couleurs `bobber_glow` et `bobber_alert` de la palette.
+- **Luminosité** (Options > Affichage, 60 à 180 %) : multiplie l'exposition de la scène 3D, sans toucher à l'interface. Enregistrée dans `options.cfg` (`luminosite`).
 - **Son** : bourdon grave qui enfle avec la présence de la silhouette, souffle immense au loin de temps en temps, grillons qui se taisent quand elle approche.
 - **Interface sombre** : panneaux couleur encre, texte couleur d'os, ombres presque noires (`ui_paper`, `ui_ink`, `ui_shade` dans la palette). Les couleurs vives écrites sur un panneau passent par `UITheme.deep`, qui les éclaircit.
 - **Essais** : `--auto=…,menace_0.9` impose la présence de la silhouette (0 à 1), `menace` la rend à la partie.
 
-À vérifier sur une vraie machine : le rendu Vulkan, le son (bourdon, souffle), et si l'image est assez claire sur un écran ordinaire (pas encore de réglage de luminosité). Non vus en captures : options, récapitulatif de fin de run, cabane, défis, atelier.
+À vérifier sur une vraie machine : le rendu Vulkan, le son (bourdon, souffle), et si l'image est assez claire sur un écran ordinaire (sinon, le réglage de luminosité). Non vus en captures : options, récapitulatif de fin de run, cabane, défis, atelier.
 
 ## Village et méta-progression (étape 4 de la refonte)
 
@@ -176,7 +178,19 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 - **Lancer :** maintiens le clic gauche (ou Espace), la jauge fait des allers-retours ; relâche. La zone dorée (90 à 100 %) donne « Lancer parfait » : +10 % de chance sur les espèces plus rares.
 - **Attendre :** 2 à 6 s. Petites touches sur le bouchon, l'ombre du poisson approche.
 - **Ferrer :** le bouchon frémit (0,25 s, petit « tic »), puis plonge avec un « ! ». Clique dans les 0,8 s ; en moins de 0,35 s c'est « Parfait » (+25 % de valeur).
-- **Combat :** maintiens pour tendre la ligne, relâche pour la détendre ; garde le curseur dans la zone verte pour faire avancer le poisson. Tension au maximum 0,5 s : la ligne casse ; à zéro 1,5 s : le poisson se décroche. La canne plie, la ligne rougit près de la casse.
+- **Combat :** maintiens pour tendre la ligne, relâche pour la détendre ; garde le curseur dans la zone verte pour faire avancer le poisson. Tension au maximum 0,5 s : la ligne casse ; à zéro 1,5 s : le poisson se décroche (ces compteurs redescendent au lieu de repartir de zéro quand la ligne bouge un instant). La canne plie, la ligne rougit près de la casse.
+- **Chaque espèce se bat à sa façon** (`scripts/fishing/fight_model.gd`, champs `fight_style` et `fight_weight` des fiches) : les coups de force sont annoncés en doré dans le titre de la jauge, et le bouchon tremble juste avant.
+  - **Régulier** (gardon, rotengle) : à-coups au hasard, zone qui oscille doucement.
+  - **Frétillant** (ablette, goujon) : petits à-coups très rapprochés, zone qui tremblote.
+  - **Poids mort** (brème) : rares à-coups, mais la ligne se tend vite : mouliner par petites touches.
+  - **Coups de tête** (perche) : rafales de quatre à-coups alternés, puis un répit.
+  - **Coureur** (sandre) : « Il file ! » ; la zone monte et le bouchon part au large : lâcher le moulinet et le laisser tirer.
+  - **Plongeur** (carpes commune, miroir et koï) : longues plongées, la zone descend : donner du fil.
+  - **Se terre** (tanche, silure, dipneuste) : il colle au fond, la zone monte et rétrécit, la progression ralentit : tenir la ligne plus tendue.
+  - **Sauteur** (brochet, brochet roi) : il jaillit hors de l'eau en arc (on le voit !), la ligne mollit d'un coup : mouliner vite.
+  - **Dérive** (carpe aux étoiles) : la zone verte glisse loin d'un bord à l'autre.
+  - **Poids** : la brème, les carpes et surtout le silure tendent la ligne plus vite et la laissent moins redescendre.
+  - L'Aquapédia montre la façon de se battre d'une espèce déjà pêchée (conseil au survol). La première prise de la run reste un combat régulier qui ne peut pas échouer.
 - **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra ; sa carte indique rareté, taille, poids, « Nouvelle espèce » ou « Record ». Un clic passe la présentation.
 - **Combo :** +5 % par prise consécutive (jusqu'à ×2), remis à zéro sur un ferrage raté, une casse ou une fuite.
 - **Première prise garantie :** attente de 2 s, gardon, combat court qui ne peut pas échouer.

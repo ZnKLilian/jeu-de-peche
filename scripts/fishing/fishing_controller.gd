@@ -12,6 +12,8 @@ signal bite_window(open: bool)
 signal fight_changed(tension: float, zone_center: float, zone_width: float, progress: float, danger: float)
 signal caught(info: Dictionary)
 signal combo_changed(count: int, multiplier: float)
+## Annonce d'un coup de force pendant le combat (« Il file ! »), affichée dans le titre de la jauge.
+signal fight_cue(text: String)
 
 enum Phase { OFF, READY, CHARGING, CASTING, WAITING, TREMBLE, BITE, FIGHT, REVEAL, REELING }
 
@@ -25,11 +27,12 @@ const TREMBLE_TIME: float = 0.25          ## signal avant la plongée
 const TREMBLE_GRACE: float = 0.1          ## un clic dans la fin du frémissement compte comme instantané
 const HOOK_WINDOW: float = 0.8
 const PERFECT_HOOK: float = 0.35
-const TENSION_UP: float = 0.9
-const TENSION_DOWN: float = 0.7
 const GREEN_WIDTH: float = 0.30
-const BREAK_TIME: float = 0.5
-const ESCAPE_TIME: float = 1.5
+## Textes des coups de force, selon l'annonce du FightModel.
+const CUES := {
+	&"rush": "Il file ! Lâche le moulinet", &"dive": "Il plonge ! Donne du fil",
+	&"shake": "Coups de tête !", &"sulk": "Il se terre : tends la ligne", &"leap": "Il va sauter !",
+}
 const COMBO_STEP: float = 0.05
 const COMBO_MAX: float = 2.0
 const TROPHY_MAX: float = 0.55             ## longueur maximale du poisson tenu à la main (mètres)
@@ -67,14 +70,8 @@ var _first: bool = true
 var _shadow: MeshInstance3D
 var _shadow_from: Vector3
 var _perfect: bool = false
-var _tension: float = 0.45
-var _tension_vel: float = 0.0
-var _progress: float = 0.0
-var _zone_center: float = 0.5
-var _at_max: float = 0.0
-var _at_min: float = 0.0
-var _jerk_timer: float = 1.0
-var _fight_duration: float = 3.0
+## Combat en cours : tension, zone verte, progression, façon de se battre de l'espèce.
+var _model: FightModel
 var _reel_from: Vector3
 var _reveal: MeshInstance3D
 var _reveal_from: Vector3
@@ -92,6 +89,7 @@ var _meshes: Dictionary = {}
 ## Mise en scène de la prise en cours (rangs Rare et au-delà, ou mutation).
 var _show: CatchShow
 var _skip: bool = false
+var _leaping: bool = false
 
 
 func _ready() -> void:
@@ -267,6 +265,9 @@ func is_settled() -> bool:
 func _set_phase(p: Phase) -> void:
 	phase = p
 	_t = 0.0
+	# L'antenne du bouchon s'affole au frémissement et quand ça mord.
+	bobber.alert = 1.0 if p == Phase.BITE else 0.55 if p == Phase.TREMBLE else 0.0
+	_leaping = false
 	phase_changed.emit(p)
 
 
@@ -412,42 +413,20 @@ func _hook(reaction: float) -> void:
 	fisher.express(&"effort", 0.4)
 	create_tween().tween_property(fisher, "rod_swing", 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	Splash.spawn(get_parent(), bobber.global_position, 0.6)
-	_tension = 0.45
-	_tension_vel = 0.0
-	_progress = 0.0
-	_at_max = 0.0
-	_at_min = 0.0
-	_jerk_timer = 0.6
-	_fight_duration = 2.2 if _first else _fish.fight_duration
+	_model = FightModel.for_fish(_fish, _first, _green_width(), EconomyManager.reel_bonus(), _rng.randi())
 	_set_phase(Phase.FIGHT)
 
 
 func _update_fight(delta: float, pressed: bool) -> void:
-	var jerk: float = 0.15 if _first else _fish.fight_jerkiness
-	_tension += (TENSION_UP if pressed else -TENSION_DOWN) * delta
-	_tension += _tension_vel * delta
-	_tension_vel *= exp(-7.0 * delta)
-	_jerk_timer -= delta
-	if _jerk_timer <= 0.0:
-		var sign_: float = 1.0 if _rng.randf() < 0.6 else -1.0
-		_tension_vel += sign_ * _rng.randf_range(0.8, 1.9) * (0.4 + jerk)
-		_jerk_timer = _rng.randf_range(0.5, 1.5) / (0.45 + jerk)
-		Splash.spawn(get_parent(), bobber.global_position, 0.3 + jerk * 0.4)
+	var m: FightModel = _model
+	m.step(delta, pressed)
+	var jerk: float = m.jerk
+	if m.jolt > 0.0:
+		Splash.spawn(get_parent(), bobber.global_position, m.jolt)
 		AudioManager.play(&"eclabousse", -6.0, 0.15)
-	_zone_center = 0.5 + sin(_t * 0.8) * 0.14 * jerk
-	if _first:
-		_tension = clampf(_tension, 0.1, 0.9)
-	else:
-		_tension = clampf(_tension, 0.0, 1.0)
-	var green: float = _green_width()
-	var in_zone: bool = absf(_tension - _zone_center) <= green * 0.5
-	if in_zone or _first:
-		_progress += delta / _fight_duration * (1.0 + EconomyManager.reel_bonus())
-	else:
-		_progress = maxf(0.0, _progress - delta * 0.05)
-	_at_max = _at_max + delta if _tension >= 0.999 else 0.0
-	_at_min = _at_min + delta if _tension <= 0.001 else 0.0
-	var danger: float = maxf(_at_max / BREAK_TIME, _at_min / ESCAPE_TIME)
+	if m.cue != &"":
+		fight_cue.emit(CUES.get(m.cue, ""))
+		AudioManager.play(&"tic", -4.0)
 
 	# Moulinet : petits clics tant qu'on maintient.
 	fisher.express(&"effort", 0.25)
@@ -458,30 +437,46 @@ func _update_fight(delta: float, pressed: bool) -> void:
 			_click_timer = 0.07
 			AudioManager.play(&"clic", -3.0, 0.1)
 
-	# Le bouchon est entraîné vers le pêcheur au fil de la progression, avec des embardées.
+	# Le bouchon est entraîné vers le pêcheur au fil de la progression, avec des embardées ;
+	# une course l'emmène vers le large.
 	var f: Vector3 = _spot.facing()
 	var side: Vector3 = f.cross(Vector3.UP).normalized()
 	var near: Vector3 = _spot.seat.origin + f * 2.6
-	var base: Vector3 = _cast_to.lerp(Vector3(near.x, 0.0, near.z), smoothstep(0.0, 1.0, _progress))
-	base += side * sin(_t * 2.1) * 0.9 * (1.0 - _progress * 0.6) * (0.4 + jerk)
+	var base: Vector3 = _cast_to.lerp(Vector3(near.x, 0.0, near.z), smoothstep(0.0, 1.0, m.progress))
+	base += side * sin(_t * 2.1) * 0.9 * (1.0 - m.progress * 0.6) * (0.4 + jerk)
+	base += f * m.run * 1.6
 	bobber.rest_position = bobber.rest_position.lerp(base, 1.0 - exp(-4.0 * delta))
-	bobber.dip = lerpf(bobber.dip, -0.09 - _tension * 0.07, 1.0 - exp(-8.0 * delta))
-	bobber.shake = 0.004 + _tension * 0.008
+	bobber.dip = lerpf(bobber.dip, -0.09 - m.tension * 0.07, 1.0 - exp(-8.0 * delta))
+	bobber.shake = 0.004 + m.tension * 0.008 + m.warning * 0.02
 	if _shadow != null:
 		var sp: Vector3 = Vector3(bobber.rest_position.x, -0.35, bobber.rest_position.z)
 		var heading: float = atan2(-(base - sp).z, (base - sp).x) + PI + sin(_time * 9.0) * 0.35
 		var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
-		_shadow.global_transform = Transform3D(Basis(Vector3.UP, heading).scaled(Vector3.ONE * s), sp)
-	fisher.rod_bend = 0.25 + _tension * 0.9
-	line.tension = _tension
+		var tilt := Basis.IDENTITY
+		if m.leap >= 0.0:
+			# Saut hors de l'eau : le poisson jaillit en arc, se cambre, et retombe en éclaboussant.
+			sp.y += sin(m.leap * PI) * (0.6 + _fish.length * 0.6)
+			tilt = Basis(Vector3.BACK, lerpf(0.9, -0.9, m.leap))
+			if not _leaping:
+				_leaping = true
+				Splash.spawn(get_parent(), bobber.global_position, 1.0)
+				AudioManager.play(&"eclabousse")
+		elif _leaping:
+			_leaping = false
+			Splash.spawn(get_parent(), sp, 0.9)
+			Ripple.spawn(get_parent(), Vector3(sp.x, 0.02, sp.z), 1.1)
+			AudioManager.play(&"plouf", -2.0)
+		_shadow.global_transform = Transform3D(Basis(Vector3.UP, heading) * tilt.scaled(Vector3.ONE * s), sp)
+	fisher.rod_bend = 0.25 + m.tension * 0.9
+	line.tension = m.tension
 	line.sag = 1.0
-	fight_changed.emit(_tension, _zone_center, green, _progress, danger)
+	fight_changed.emit(m.tension, m.zone_center, m.zone_width, m.progress, m.danger())
 
-	if _progress >= 1.0:
+	if m.outcome == FightModel.Outcome.LANDED:
 		_land()
-	elif _at_max >= BREAK_TIME:
+	elif m.outcome == FightModel.Outcome.BROKE:
 		_lose("La ligne a cassé !", &"casse")
-	elif _at_min >= ESCAPE_TIME:
+	elif m.outcome == FightModel.Outcome.ESCAPED:
 		_lose("Il s'est décroché…", &"rate")
 
 
@@ -794,5 +789,5 @@ func _bot_pressed() -> bool:
 		Phase.BITE:
 			return _t > 0.18
 		Phase.FIGHT:
-			return _tension < _zone_center
+			return _model != null and _model.tension < _model.zone_center
 	return false

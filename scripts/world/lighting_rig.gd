@@ -15,6 +15,8 @@ var world_environment: WorldEnvironment
 
 var _sky_mat: ShaderMaterial
 var _dim: float = 0.0
+## Exposition de la nuit, multipliée par le réglage de luminosité du joueur.
+const EXPOSURE: float = 1.05
 var _ambient_base: Color
 var _fog_base: Color
 var _glow: float = 0.0
@@ -63,7 +65,7 @@ func _ready() -> void:
 	env.ambient_light_energy = ambient_energy
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = EXPOSURE * GameOptions.brightness
 	# La nuit ternit les couleurs : moins de saturation, un peu plus de contraste (noirs lourds).
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.8
@@ -88,6 +90,8 @@ func _ready() -> void:
 	add_child(world_environment)
 	_apply_quality()
 	EventBus.graphics_changed.connect(_apply_quality)
+	EventBus.brightness_changed.connect(func() -> void:
+		world_environment.environment.tonemap_exposure = EXPOSURE * GameOptions.brightness)
 
 
 ## Qualité basse : sans ombres. La SSAO reste toujours allumée (allégée hors haute, dans GameOptions) :
