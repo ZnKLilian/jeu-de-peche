@@ -142,6 +142,7 @@ func _ready() -> void:
 	_parse_debug_args()
 	_cycle.setup(_cycle_rig(), zone)
 	_watcher.setup(_cycle_rig(), camera, _fishing, bobber)
+	zone.folk.watch(camera, fisher)
 	_menu.show_menu(true)
 	print("Pêcheur : %d triangles ; prêt en %d ms" % [fisher.triangle_count, Time.get_ticks_msec()])
 
@@ -249,6 +250,8 @@ func _process(delta: float) -> void:
 	_update_fov(delta)
 	_cycle.running = not state in [State.MENU, State.PAUSED]
 	_watcher.in_game = state != State.MENU
+	zone.folk.in_game = state != State.MENU
+	zone.folk.fishing = state == State.FISHING
 	var at: Vector3 = fisher.global_position
 	zone.grass.walker = at
 	zone.life.walker = at

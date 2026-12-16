@@ -28,6 +28,8 @@ var _breath: AudioStreamPlayer
 var _breath_wait: float = 12.0
 var _songs: Array[AudioStreamWAV] = []
 var _bird_wait: float = 3.0
+## Sons lointains du folklore (glas), sur le volume « Ambiance ».
+var _far: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -109,6 +111,17 @@ func _build_ambience() -> void:
 	_critter.bus = &"Ambiance"
 	add_child(_critter)
 	_streams[&"coa"] = _croak()
+	_far = AudioStreamPlayer.new()
+	_far.bus = &"Ambiance"
+	add_child(_far)
+	# Folklore de l'étang (zone 1) : joués par FolkDecor, la plupart dans l'espace (AudioStreamPlayer3D).
+	_streams[&"carillon_os"] = _bone_chimes()
+	_streams[&"chuchotement"] = _whisper()
+	_streams[&"craquement"] = _twig_snap()
+	_streams[&"glas"] = _toll()
+	_streams[&"corbeau"] = _caw()
+	_streams[&"fredonnement"] = _hum()
+	_streams[&"grincement"] = _creak()
 	for k in 5:
 		_songs.append(_birdsong(k))
 
@@ -121,6 +134,21 @@ func ambient(sound: StringName, volume_db: float) -> void:
 	_critter.volume_db = volume_db
 	_critter.pitch_scale = _rng.randf_range(0.85, 1.2)
 	_critter.play()
+
+
+## Flux d'un son généré, pour un lecteur placé dans le monde (AudioStreamPlayer3D).
+func stream(sound: StringName) -> AudioStreamWAV:
+	return _streams.get(sound) as AudioStreamWAV
+
+
+## Son lointain, sans direction (le glas) : un seul à la fois.
+func far(sound: StringName, volume_db: float) -> void:
+	if _far.playing or not _streams.has(sound):
+		return
+	_far.stream = _streams[sound]
+	_far.volume_db = volume_db
+	_far.pitch_scale = _rng.randf_range(0.94, 1.03)
+	_far.play()
 
 
 func _loop_player(stream: AudioStreamWAV) -> AudioStreamPlayer:
@@ -440,3 +468,168 @@ func _chime(notes: Array, spacing: float, duration: float, amp: float) -> AudioS
 			s += (sin(TAU * f * dt) + 0.25 * sin(TAU * f * 2.0 * dt)) * exp(-dt * 5.5) * (1.0 - exp(-dt * 600.0))
 		buf[i] = s * amp
 	return _to_wav(buf)
+
+
+# --- Folklore de l'étang ------------------------------------------------------------
+
+## Ramène le son à un niveau donné (crête entre 0 et 1) : jamais de saturation.
+func _normalized(buf: PackedFloat32Array, peak: float) -> AudioStreamWAV:
+	var top: float = 0.0
+	for v: float in buf:
+		top = maxf(top, absf(v))
+	if top > 0.0:
+		var k: float = peak / top
+		for i in buf.size():
+			buf[i] *= k
+	return _to_wav(buf)
+
+
+## Carillon d'os : des osselets creux qui s'entrechoquent au vent, à intervalles irréguliers.
+func _bone_chimes() -> AudioStreamWAV:
+	var r := RandomNumberGenerator.new()
+	r.seed = 71
+	var buf := _buffer(1.9)
+	var at: float = 0.02
+	while at < 1.5:
+		var f: float = r.randf_range(900.0, 1500.0)
+		var start: int = int(at * RATE)
+		var amp: float = r.randf_range(0.4, 1.0)
+		for i in int(0.35 * RATE):
+			if start + i >= buf.size():
+				break
+			var t: float = float(i) / RATE
+			# Partiels inharmoniques, très amortis : un son sec et creux, ni métal ni bois.
+			buf[start + i] += (sin(TAU * f * t) + 0.6 * sin(TAU * f * 2.76 * t) + 0.35 * sin(TAU * f * 5.4 * t)) \
+				* exp(-t * 32.0) * (1.0 - exp(-t * 3000.0)) * amp
+		at += r.randf_range(0.05, 0.28)
+	return _normalized(buf, 0.55)
+
+
+## Chuchotement : syllabes de souffle filtré, sifflantes par moments, sans un mot qu'on comprenne.
+func _whisper() -> AudioStreamWAV:
+	var r := RandomNumberGenerator.new()
+	r.seed = 13
+	var buf := _buffer(2.6)
+	var lo: float = 0.0
+	var lo2: float = 0.0
+	var syl_t: float = 0.0
+	var syl_len: float = 0.18
+	var hiss: bool = false
+	var gap: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		if t >= syl_t + syl_len + gap:
+			syl_t = t
+			syl_len = r.randf_range(0.09, 0.24)
+			gap = r.randf_range(0.01, 0.12) if r.randf() < 0.8 else r.randf_range(0.2, 0.35)
+			hiss = r.randf() < 0.3
+		var u: float = (t - syl_t) / syl_len
+		var env: float = sin(clampf(u, 0.0, 1.0) * PI) if u <= 1.0 else 0.0
+		var n: float = r.randf_range(-1.0, 1.0)
+		# Bande « voix » (souffle formé) ou sifflante (« s », « ch »).
+		lo += (n - lo) * (0.55 if hiss else 0.22)
+		lo2 += (lo - lo2) * (0.3 if hiss else 0.05)
+		var band: float = lo - lo2
+		buf[i] = band * env * (0.7 if hiss else 1.0) * (0.6 + 0.4 * sin(TAU * t / 2.6 * 1.3))
+	return _normalized(buf, 0.5)
+
+
+## Brindille qui casse sous un pas : deux ou trois claquements secs et un froissement.
+func _twig_snap() -> AudioStreamWAV:
+	var buf := _buffer(0.5)
+	var lp: float = 0.0
+	for k: float in [0.0, 0.045, 0.11]:
+		var start: int = int(k * RATE)
+		for i in int(0.06 * RATE):
+			if start + i < buf.size():
+				var t: float = float(i) / RATE
+				buf[start + i] += _rng.randf_range(-1.0, 1.0) * exp(-t * 260.0) * (1.0 - k * 3.0) \
+					+ sin(TAU * 210.0 * t) * exp(-t * 90.0) * 0.4
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.25
+		buf[i] += lp * 0.25 * smoothstep(0.08, 0.14, t) * exp(-maxf(t - 0.14, 0.0) * 9.0)
+	return _normalized(buf, 0.6)
+
+
+## Glas lointain : une cloche grave et fêlée (partiels inharmoniques qui battent), étouffée par la distance.
+func _toll() -> AudioStreamWAV:
+	var buf := _buffer(5.0)
+	var f: float = 98.0
+	var lp: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var s: float = sin(TAU * f * t) + 0.7 * sin(TAU * f * 2.0 * t + 0.4) * exp(-t * 0.4) \
+			+ 0.55 * sin(TAU * f * 2.41 * t) * exp(-t * 0.7) + 0.4 * sin(TAU * f * 3.02 * t) * exp(-t * 1.1) \
+			+ 0.3 * sin(TAU * (f * 2.0 + 1.3) * t)  # légère fêlure : deux partiels proches qui battent
+		var raw: float = s * exp(-t * 0.75) * (1.0 - exp(-t * 400.0))
+		lp += (raw - lp) * 0.35
+		buf[i] = lp
+	return _normalized(buf, 0.45)
+
+
+## Corbeau : trois croassements rauques, qui retombent.
+func _caw() -> AudioStreamWAV:
+	var buf := _buffer(1.25)
+	var phase: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var local: float = fmod(t, 0.4)
+		var k: int = int(t / 0.4)
+		if local > 0.28 or k > 2:
+			continue
+		var u: float = local / 0.28
+		var f: float = lerpf(560.0, 430.0, u) * (1.0 - 0.06 * k)
+		phase += TAU * f / RATE
+		var tone: float = 0.0
+		for h in range(1, 9):
+			tone += sin(phase * h) / float(h)
+		var rasp: float = _rng.randf_range(-1.0, 1.0) * 0.5
+		buf[i] = (tone * 0.6 + rasp) * (0.5 + 0.5 * sin(TAU * 70.0 * t)) * sin(u * PI) * (1.0 - 0.2 * k)
+	return _normalized(buf, 0.5)
+
+
+## Fredonnement lointain : une berceuse en mineur, bouche fermée, un peu trop lente.
+func _hum() -> AudioStreamWAV:
+	var notes: Array[float] = [220.0, 261.63, 246.94, 220.0, 196.0, 207.65, 220.0]
+	var lens: Array[float] = [0.7, 0.7, 0.9, 0.7, 0.9, 0.6, 1.6]
+	var total: float = 0.0
+	for l: float in lens:
+		total += l
+	var buf := _buffer(total + 0.4)
+	var phase: float = 0.0
+	var at: float = 0.0
+	var lp: float = 0.0
+	for k in notes.size():
+		var start: int = int(at * RATE)
+		var count: int = int(lens[k] * RATE)
+		for i in count:
+			var t: float = float(i) / RATE
+			var u: float = float(i) / count
+			var vib: float = 1.0 + 0.012 * sin(TAU * 5.0 * (at + t)) * smoothstep(0.1, 0.4, u)
+			var bend: float = 1.0 - 0.02 * smoothstep(0.75, 1.0, u)  # la note retombe un peu, comme fatiguée
+			phase += TAU * notes[k] * vib * bend / RATE
+			var voice: float = sin(phase) + 0.35 * sin(phase * 2.0) + 0.12 * sin(phase * 3.0)
+			var env: float = smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.85, 1.0, u) * 0.6)
+			lp += (voice * env - lp) * 0.2  # étouffé par la distance
+			if start + i < buf.size():
+				buf[start + i] = lp
+		at += lens[k]
+	return _normalized(buf, 0.42)
+
+
+## Grincement : une corde qui frotte sur du bois sous le poids de ce qui y pend.
+func _creak() -> AudioStreamWAV:
+	var buf := _buffer(1.1)
+	var phase: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var u: float = t / 1.1
+		var f: float = lerpf(170.0, 240.0, sin(u * PI)) + 25.0 * sin(TAU * 7.0 * t)
+		phase += TAU * f / RATE
+		# Frottement par à-coups (adhérence puis glissement) : une dent de scie hachée.
+		var saw: float = 2.0 * fmod(phase / TAU, 1.0) - 1.0
+		var grip: float = pow(0.5 + 0.5 * sin(TAU * 31.0 * t), 3.0)
+		buf[i] = saw * grip * sin(u * PI)
+	return _normalized(buf, 0.35)
+

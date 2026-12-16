@@ -32,6 +32,30 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 
 À vérifier sur une vraie machine : le rendu Vulkan, le son (bourdon, souffle), et si l'image est assez claire sur un écran ordinaire (sinon, le réglage de luminosité). Non vus en captures : options, récapitulatif de fin de run, cabane, défis, atelier.
 
+## Zone 1, l'Étang : folklore inquiétant (étape 5, écrit, pas encore lancé)
+
+**Les gens d'ici apaisent la chose du ciel.** Le but n'est pas d'assombrir l'image, mais de rendre l'endroit dérangeant. Tout est dans `scripts/world/folk_decor.gd` (posé par `PondZone` avant le décor aléatoire), couleurs du groupe « Folklore de l'étang » de la palette. Ni Godot, ni les tests, ni les captures n'ont été lancés depuis.
+
+- **Décor** :
+  - effigies de paille au visage de sac cousu (un œil cousu en croix, l'autre peint en rouge, bouche de points de couture), certaines à cornes d'os ; l'une se tient **debout dans l'eau** sur la rive d'en face, visible depuis le ponton ;
+  - totems de bois gris coiffés de grandes cornes d'os, œil peint sur une planche ; poissons séchés, carillons d'osselets et rubans rouges y pendent ;
+  - autels d'offrandes : poissons morts à l'œil vitreux, coupe sombre, bougies allumées, cercle de bougies et de cailloux ;
+  - cercle de pierres levées en retrait du sentier, yeux peints tournés vers l'intérieur, autel au centre ;
+  - séchoirs à poissons avec un filet pourri, des arêtes et des poupées de brindilles ;
+  - poupées de brindilles à cornes et squelettes de poissons pendus aux arbres ;
+  - empreintes de pieds nus qui quittent le sentier et entrent dans l'eau ; aucune ne revient ;
+  - petites barques d'écorce portant une bougie, qui tournent lentement sur l'étang ;
+  - brume au ras de l'eau (`shaders/mist.gdshader`).
+- **Présences discrètes** (jamais de sursaut) :
+  - une silhouette encapuchonnée, trop grande, masque pâle, longues mains, apparaît là où l'on ne regarde pas (lisière d'en face, hauts-fonds, sous-bois) ; elle se tourne vers le pêcheur quand on ne la regarde pas, et **n'est plus là quand on regarde à nouveau** ;
+  - en pêchant, elle peut aussi apparaître très lentement sur l'autre rive, puis s'effacer pendant qu'on la regarde ;
+  - si l'on s'approche, elle se dissout en chuchotant ; parfois, une brindille casse derrière soi après son départ ;
+  - les têtes des effigies se tournent vers le pêcheur, un peu penchées, quand on ne les regarde pas. Au village, seul le Guetteur, près du sentier, le fait ; en run, toutes.
+- **Bruitages** (générés, dans l'espace) : chuchotements derrière soi, fredonnement d'une berceuse sur l'autre rive, corbeaux dans les arbres, glas lointain, carillons d'os près des totems, cordes qui grincent près des effigies, brindille qui casse quand on reste immobile trop longtemps.
+- **Plus fort en run** : un « malaise » (`FolkDecor.unease`) règle la fréquence des présences et des bruits : discret au village, plus présent en run, et encore plus en manche boss et quand la silhouette du ciel se dresse. Rien ne change aux règles du jeu.
+
+À vérifier en premier : que tout se construit (tests sans affichage : « folklore : … » et « accessible à pied »), que rien ne masque l'eau depuis les spots, que l'effigie dans l'eau et la brume se voient bien depuis le ponton, et le niveau des bruitages.
+
 ## Village et méta-progression (étape 4 de la refonte)
 
 **Entre deux runs, l'étang est le village.** « Nouvelle partie » ou « Continuer » (sans run en cours) font arriver au village ; on n'y pêche pas (« On pêche pendant une run · départ au grand ponton »). Une run en cours dans la sauvegarde reprend là où elle en était. Lieux (E devant chacun ; T pour y voyager) :

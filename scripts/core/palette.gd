@@ -49,6 +49,35 @@ extends Resource
 @export var bobber_glow: Color
 @export var bobber_alert: Color
 
+@export_group("Folklore de l'étang")
+## Effigies, totems, offrandes et présences de la zone 1 (FolkDecor).
+## Paille des effigies.
+@export var folk_straw: Color
+## Toile de sac (têtes et corps des effigies).
+@export var folk_sack: Color
+## Os et arêtes.
+@export var folk_bone: Color
+## Cordes et ficelles.
+@export var folk_rope: Color
+## Bois gris et vermoulu des totems.
+@export var folk_wood: Color
+## Peinture rouge sombre des yeux et des signes.
+@export var folk_paint: Color
+## Rubans rouges délavés.
+@export var folk_cloth: Color
+## Cire des bougies.
+@export var folk_wax: Color
+## Flamme des bougies.
+@export var folk_flame: Color
+## Robes des silhouettes qui guettent.
+@export var folk_robe: Color
+## Masque pâle des silhouettes.
+@export var folk_face: Color
+## Poissons morts des offrandes.
+@export var folk_dead_fish: Color
+## Brume au ras de l'eau.
+@export var folk_mist: Color
+
 @export_group("Interface")
 ## Panneaux couleur encre, texte couleur d'os, ombres presque noires.
 @export var ui_paper: Color

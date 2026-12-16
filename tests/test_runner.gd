@@ -219,6 +219,23 @@ func _test_walkable_shore() -> void:
 		_check(zone.can_stand(Vector2(spot_at.x, spot_at.z)), "voyage rapide : on tient debout (%s)" % place["name"])
 	for place: Dictionary in zone.village.places:
 		_check(zone.village.place_near(place["approach"]) == place, "village : E devant %s ouvre ce lieu" % place["name"])
+	# Folklore de la zone 1 : tout est posé (rien n'a manqué de place), et rien ne coupe le chemin (vérifié plus haut).
+	var folk: FolkDecor = zone.folk
+	var wanted := {"effigies": 4, "totems": 3, "autels": 2, "sechoirs": 1, "pierres": 6, "barques": 4, "brume": 6,
+		"poupees": 4, "empreintes": 4}
+	for kind: String in wanted:
+		_check(int(folk.counts.get(kind, 0)) >= int(wanted[kind]),
+			"folklore : %s posés (%d, au moins %d)" % [kind, int(folk.counts.get(kind, 0)), int(wanted[kind])])
+	_check(folk._watch_points.size() >= 8, "folklore : assez d'endroits où la silhouette peut guetter (%d)" % folk._watch_points.size())
+	_check(folk._heads.size() == int(folk.counts["effigies"]), "folklore : chaque effigie a une tête qui tourne")
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var calm: float = 0.0
+	var tense: float = 0.0
+	for k in 200:
+		calm += FolkDecor.interval(60.0, 120.0, 0.35, r)
+		tense += FolkDecor.interval(60.0, 120.0, 0.9, r)
+	_check(tense < calm * 0.7, "folklore : présences et bruits plus fréquents en manche boss qu'au village")
 	zone.free()
 
 

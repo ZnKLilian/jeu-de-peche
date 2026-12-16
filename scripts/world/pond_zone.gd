@@ -57,6 +57,8 @@ var stand: MarketStand
 var grass: GrassField
 var life: PondLife
 var decor: PondDecor
+## Folklore de la zone 1 : effigies, totems, offrandes, présences et bruitages.
+var folk: FolkDecor
 var pads: Array[Node3D] = []           ## nénuphars
 var flower_points: Array[Vector3] = [] ## centres des nappes de fleurs
 var leafy_trees: Array[Vector3] = []   ## pieds des feuillus, bouleaux et saules
@@ -98,9 +100,14 @@ func _ready() -> void:
 	village.name = "Village"
 	add_child(village)
 	village.build(self)
+	folk = FolkDecor.new()
+	folk.name = "Folklore"
+	add_child(folk)
+	folk.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
+	folk.hang_in_trees()
 	_build_bushes()
 	_build_stumps()
 	_build_pebbles()
@@ -544,6 +551,11 @@ func _is_blocked(p: Vector2, radius: float) -> bool:
 	if path_distance(p) < 0.9 + minf(radius, 1.5):
 		return true
 	return _hits(_placed, p, radius)
+
+
+## Rive côté caméra de pêche : rien de haut ne doit y masquer l'eau (version publique, pour le folklore).
+func is_foreground(p: Vector2) -> bool:
+	return _is_foreground(p)
 
 
 ## Rive côté caméra de pêche : rien de haut ne doit y masquer l'eau.

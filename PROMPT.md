@@ -272,3 +272,9 @@ Village et méta, choix par défaut (à contester si besoin) :
   - bouchon : antenne vert pâle (bâton chimique), doré quand ça mord ; le halo n'est pas atténué par le brouillard ;
   - luminosité : de 60 à 180 %, sur l'exposition de la scène 3D seulement ;
   - caméra : en attente et en combat, elle suit le bouchon de côté sans baisser le regard (la tête de la silhouette sortait du cadre).
+- **Zone 1, l'Étang : ambiance « folklore inquiétant »** (demande : « une ambiance sombre, pas noire, qui fait un peu peur, dérangeante, fournie en éléments, avec des petits bruitages » ; zone 1 d'abord, les autres après validation). Choix validés : folklore inquiétant (les habitants apaisent la chose du ciel) ; présences discrètes qui réagissent, jamais de sursaut ; même décor au village et en run, présences et bruits plus forts en run ; pas de lancement de Godot pendant le travail (le joueur vérifie). Choix par défaut, à contester :
+  - motif de l'**œil peint en rouge à pupille fendue**, repris de la silhouette du ciel, sur les effigies, les totems, les autels et les pierres ;
+  - une seule silhouette qui guette à la fois ; elle n'apparaît que hors du champ (ou très lentement, au loin, pendant la pêche) et disparaît dès qu'on a détourné les yeux après l'avoir vue ;
+  - éléments hauts jamais sur la rive côté caméra de pêche ; aucun élément ne coupe le sentier (vérifié par le test « accessible à pied ») ;
+  - bougies et barques à bougie en orange chaud, pour ne pas les confondre avec l'antenne verte du bouchon ;
+  - le boss de l'étang n'est pas encore fait : l'ambiance d'abord, comme demandé.
