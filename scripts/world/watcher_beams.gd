@@ -34,6 +34,11 @@ var focus: float = 0.0
 var focus_point: Vector3 = Vector3.ZERO
 
 
+## Carte survolée (l'étang ou la Rivière).
+func set_zone(zone: PondZone) -> void:
+	_zone = zone
+
+
 func setup(watcher: SkyWatcher, zone: PondZone, fisher: Node3D) -> void:
 	_watcher = watcher
 	_zone = zone

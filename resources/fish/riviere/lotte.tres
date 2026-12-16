@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"lotte"
+display_name = "Lotte de rivière"
+rarity = &"peu_commun"
+zone = &"riviere"
+base_value = 5.0
+fight_duration = 5.2
+fight_jerkiness = 0.35
+fight_style = 6
+fight_weight = 0.45
+size_min_cm = 30.0
+size_max_cm = 60.0
+weight_factor = 9
+length = 0.75
+height_ratio = 0.17
+width_ratio = 0.15
+head_bluntness = 0.9
+tail_fork = 0.05
+dorsal_size = 0.25
+dorsal_position = 0.62
+pattern = 11
+barbels = 0.14
+color_back = Color(0.3, 0.28, 0.2, 1)
+color_side = Color(0.5, 0.46, 0.32, 1)
+color_belly = Color(0.82, 0.78, 0.64, 1)
+color_fin = Color(0.36, 0.32, 0.24, 1)
+color_pattern = Color(0.2, 0.18, 0.12, 1)

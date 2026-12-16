@@ -4,6 +4,8 @@ extends RefCounted
 ## Chaque espèce a sa façon de se battre (`FishData.FightStyle`) et son poids (`FishData.fight_weight`).
 ## Un boss se bat en trois phases (longues courses, coups de tête, plongée finale) : chaque tiers de la
 ## progression ouvre la phase suivante, et la progression ne retombe jamais sous le tiers atteint.
+## Le courant de la Rivière (`current`) tire sans cesse sur la ligne : la tension monte seule et la zone verte
+## se tient plus haut ; il faut mouliner moins.
 ## La scène de pêche lit l'état chaque image ; les tests jouent des combats entiers en accéléré.
 
 const TENSION_UP: float = 0.9             ## montée par seconde, bouton maintenu
@@ -16,6 +18,9 @@ const BOSS_DURATION: float = 30.0
 const BOSS_JERK: float = 0.65
 const BOSS_WEIGHT: float = 0.45
 const BOSS_ZONE: float = 0.9
+## Courant (Rivière) : il tire sans cesse sur la ligne et pousse la zone verte vers le haut.
+const CURRENT_PULL: float = 0.08
+const CURRENT_ZONE: float = 0.07
 
 enum Outcome { ONGOING, LANDED, BROKE, ESCAPED }
 ## Machine à états des coups de force : CALM → WARN → BURST → CALM.
@@ -49,6 +54,8 @@ var leap: float = -1.0
 ## Boss : vrai pour un combat de boss ; phase en cours (1 à 3, 0 hors boss).
 var boss: bool = false
 var boss_phase: int = 0
+## Force du courant (0 : eau dormante, 1 : Rivière, 2 : Rivière en manche boss).
+var current: float = 0.0
 
 var _vel: float = 0.0
 var _pull: float = 0.0
@@ -119,11 +126,13 @@ func step(delta: float, pressed: bool) -> void:
 	var up: float = TENSION_UP * (1.0 + 0.5 * weight)
 	var down: float = TENSION_DOWN * (1.0 - 0.3 * weight)
 	tension += (up if pressed else -down) * delta
-	tension += (_vel + _pull) * delta
+	tension += (_vel + _pull + current * CURRENT_PULL) * delta
 	_vel *= exp(-7.0 * delta)
 	tension = clampf(tension, 0.1, 0.9) if tutorial else clampf(tension, 0.0, 1.0)
 
-	zone_center = move_toward(zone_center, clampf(_zone_target, 0.2, 0.8), ZONE_SPEED * delta)
+	# Le courant remonte la zone verte, sans la pousser plus haut qu'une course du poisson ne le fait déjà.
+	var target: float = maxf(_zone_target, minf(_zone_target + current * CURRENT_ZONE, 0.7))
+	zone_center = move_toward(zone_center, clampf(target, 0.2, 0.8), ZONE_SPEED * delta)
 	zone_width = green_width * _zone_scale
 	var in_zone: bool = absf(tension - zone_center) <= zone_width * 0.5
 	if in_zone or tutorial:

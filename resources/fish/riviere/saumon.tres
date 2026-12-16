@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"saumon"
+display_name = "Saumon"
+rarity = &"epique"
+zone = &"riviere"
+base_value = 6.0
+fight_duration = 8.5
+fight_jerkiness = 0.65
+fight_style = 7
+fight_weight = 0.45
+size_min_cm = 60.0
+size_max_cm = 120.0
+weight_factor = 10
+length = 0.95
+height_ratio = 0.24
+width_ratio = 0.15
+head_bluntness = 0.5
+tail_fork = 0.3
+dorsal_size = 0.6
+dorsal_position = 0.5
+pattern = 2
+color_back = Color(0.3, 0.36, 0.42, 1)
+color_side = Color(0.76, 0.76, 0.76, 1)
+color_belly = Color(0.93, 0.92, 0.9, 1)
+color_fin = Color(0.42, 0.44, 0.46, 1)
+color_pattern = Color(0.14, 0.15, 0.18, 1)

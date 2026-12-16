@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"barbeau"
+display_name = "Barbeau"
+rarity = &"peu_commun"
+zone = &"riviere"
+base_value = 5.0
+fight_duration = 5
+fight_jerkiness = 0.4
+fight_style = 2
+fight_weight = 0.5
+size_min_cm = 30.0
+size_max_cm = 85.0
+weight_factor = 11
+length = 0.8
+height_ratio = 0.22
+width_ratio = 0.17
+head_bluntness = 0.75
+tail_fork = 0.4
+dorsal_size = 0.6
+dorsal_position = 0.46
+pattern = 8
+barbels = 0.22
+color_back = Color(0.36, 0.34, 0.26, 1)
+color_side = Color(0.6, 0.56, 0.42, 1)
+color_belly = Color(0.88, 0.84, 0.72, 1)
+color_fin = Color(0.62, 0.42, 0.3, 1)
+color_pattern = Color(0.3, 0.26, 0.2, 1)

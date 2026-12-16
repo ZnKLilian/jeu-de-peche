@@ -39,6 +39,8 @@ const CUES := {
 ## Boss : la présentation dure environ 5 s avec le saut (cahier des charges).
 const BOSS_HOLD: float = 4.3
 const BOSS_WAIT: float = 4.0
+## Le bouchon dérive à cette part de la vitesse du courant (il traîne un peu la ligne).
+const DRIFT_RATE: float = 0.6
 const COMBO_STEP: float = 0.05
 const COMBO_MAX: float = 2.0
 const TROPHY_MAX: float = 0.55             ## longueur maximale du poisson tenu à la main (mètres)
@@ -387,6 +389,7 @@ func _begin_wait() -> void:
 
 func _update_wait(just_pressed: bool) -> void:
 	bobber.dip = lerpf(bobber.dip, 0.0, 0.08)
+	_drift(get_process_delta_time())
 	if not _nibbles.is_empty() and _t >= _nibbles[0]:
 		_nibbles.pop_front()
 		bobber.dip = -0.06
@@ -401,6 +404,27 @@ func _update_wait(just_pressed: bool) -> void:
 	if _t >= _wait:
 		AudioManager.play(&"tic")
 		_set_phase(Phase.TREMBLE)
+
+
+## Rivière : le bouchon descend le courant pendant l'attente, sans quitter l'eau ni filer trop loin.
+func _drift(delta: float) -> void:
+	var flow: Vector2 = zone.current_at(Vector2(_cast_to.x, _cast_to.z))
+	if flow == Vector2.ZERO:
+		return
+	var next: Vector3 = _cast_to + Vector3(flow.x, 0.0, flow.y) * delta * DRIFT_RATE
+	var seat: Vector3 = _spot.seat.origin
+	if zone.pond_sdf(Vector2(next.x, next.z)) > -1.0 or Vector2(next.x - seat.x, next.z - seat.z).length() > _spot.cast_max + 3.0:
+		return
+	_shadow_from += next - _cast_to
+	_cast_to = next
+	bobber.rest_position = _cast_to
+
+
+## Force du courant au spot (0 à l'étang).
+func _current_strength() -> float:
+	if _spot == null or zone.current_at(Vector2(_cast_to.x, _cast_to.z)) == Vector2.ZERO:
+		return 0.0
+	return maxf(RunState.current_strength(), 1.0)
 
 
 ## Ombre du poisson sous l'eau : `approach` de 0 (au loin, invisible) à 1 (sous le bouchon).
@@ -454,6 +478,7 @@ func _hook(reaction: float) -> void:
 		fight_cue.emit("La Vieille Mère file vers le large !")
 	else:
 		_model = FightModel.for_fish(_fish, _first, _green_width(), EconomyManager.reel_bonus(), _rng.randi())
+	_model.current = 0.0 if _model.tutorial else _current_strength()
 	_set_phase(Phase.FIGHT)
 
 
@@ -487,6 +512,9 @@ func _update_fight(delta: float, pressed: bool) -> void:
 	var base: Vector3 = _cast_to.lerp(Vector3(near.x, 0.0, near.z), smoothstep(0.0, 1.0, m.progress))
 	base += side * sin(_t * 2.1) * 0.9 * (1.0 - m.progress * 0.6) * (0.4 + jerk)
 	base += f * m.run * 1.6
+	var drift: Vector2 = zone.current_at(Vector2(_cast_to.x, _cast_to.z))
+	if drift != Vector2.ZERO:
+		base += Vector3(drift.x, 0.0, drift.y).normalized() * m.current * 1.3 * (1.0 - m.progress * 0.5)  # le courant emporte la ligne
 	bobber.rest_position = bobber.rest_position.lerp(base, 1.0 - exp(-4.0 * delta))
 	bobber.dip = lerpf(bobber.dip, -0.09 - m.tension * 0.07, 1.0 - exp(-8.0 * delta))
 	bobber.shake = 0.004 + m.tension * 0.008 + m.warning * 0.02

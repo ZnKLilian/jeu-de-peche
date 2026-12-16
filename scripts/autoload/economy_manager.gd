@@ -11,7 +11,8 @@ extends Node
 const UPGRADE_DIR: String = "res://resources/upgrades"
 const ITEM_DIR: String = "res://resources/items"
 const FISH_DIR: String = "res://resources/fish"
-const ZONE_VALUE := {&"etang": 1.0}
+## Valeur de base des prises selon la zone : la Rivière (manches 2-A et 2-B) suit la hausse des quotas.
+const ZONE_VALUE := {&"etang": 1.0, &"riviere": 1.8}
 const PERFECT_BONUS: float = 1.25
 ## Plancher de l'attente, quelles que soient les améliorations (s).
 const MIN_WAIT: float = 0.5
@@ -23,7 +24,9 @@ const MIN_PRICE_FACTOR: float = 0.5
 ## Les petites tailles sont plus courantes : taille = min + (max − min) × aléa^SIZE_BIAS.
 const SIZE_BIAS: float = 1.7
 ## Zones et leur nom de page dans l'Aquapédia.
-const ZONE_NAMES := {&"etang": "Étang"}
+const ZONE_NAMES := {&"etang": "Étang", &"riviere": "Rivière"}
+## Zones dans l'ordre de la run.
+const ZONES: Array[StringName] = [&"etang", &"riviere"]
 
 ## Améliorations du matériel, triées pour l'affichage.
 var upgrades: Array[UpgradeData] = []

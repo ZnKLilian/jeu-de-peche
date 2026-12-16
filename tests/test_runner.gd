@@ -65,6 +65,7 @@ func _run() -> void:
 	_test_gear_looks()
 	_test_fish_patterns()
 	_test_boss()
+	_test_river()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -445,6 +446,113 @@ func _test_boss() -> void:
 
 
 ## La nuit ne finit jamais : couleurs fixes, la lune ne fait que glisser doucement.
+## Zone 2 : la Rivière. Deux manches par zone, ses propres espèces, une carte où l'on tient debout,
+## un courant qui fait dériver le bouchon et tire sur la ligne (deux fois plus fort en manche boss).
+func _test_river() -> void:
+	_check(RS.zone_of(1) == &"etang" and RS.zone_of(2) == &"etang" and RS.zone_of(3) == &"riviere" and RS.zone_of(4) == &"riviere",
+		"run : 1-A et 1-B à l'étang, 2-A et 2-B à la Rivière")
+	var river_fish: Array[FishData] = EM.zone_species(&"riviere")
+	_check(river_fish.size() == 14, "14 espèces dans la Rivière (%d)" % river_fish.size())
+	var ranks: Dictionary = {}
+	for f: FishData in river_fish:
+		ranks[f.rarity] = true
+		_check(EM.species.has(f.id) and EM.fish_by_id(f.id) == f, "rivière : %s retrouvé par son nom" % f.id)
+	_check(ranks.size() == 6, "rivière : des espèces de chaque rang")
+	var vandoise: FishData = EM.species.get(&"vandoise")
+	var gardon: FishData = EM.species.get(&"gardon")
+	_check(EM.base_worth(vandoise) > EM.base_worth(gardon) * 1.4,
+		"rivière : les prises valent plus qu'à l'étang (zone)")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var only_river: bool = true
+	for i in 200:
+		only_river = only_river and EM.draw_fish(&"riviere", {}, false, rng).zone == &"riviere"
+	_check(only_river, "rivière : le tirage ne sort que des poissons de la Rivière")
+	RS.clear()
+	_check(RS.current_strength() == 0.0 and RS.current_zone() == &"etang", "hors run : l'étang, pas de courant")
+	RS.start_run(11)
+	_check(RS.current_strength() == 0.0, "manche 1-A : eau dormante")
+	RS.debug_goto(3)
+	_check(RS.current_zone() == &"riviere" and RS.current_strength() == 1.0, "manche 2-A : à la Rivière, courant normal")
+	RS.debug_goto(4)
+	_check(RS.current_strength() == 2.0, "manche 2-B : courant deux fois plus fort")
+	_check(RS.boss_fish() == EM.boss_of(&"riviere"), "manche 2-B : le boss est celui de la Rivière")
+
+	# Carte : trois spots dans la zone Rivière, au-dessus de l'eau, lancers dans le courant.
+	var zone := RiverZone.new()
+	add_child(zone)
+	_check(zone.map_id == &"riviere" and zone.spots.size() == 3, "rivière : trois spots")
+	for spot: FishingSpot in zone.spots:
+		var bob: Vector3 = spot.seat.origin + spot.facing() * (spot.cast_min + spot.cast_max) * 0.5
+		_check(spot.zone == &"riviere" and zone.pond_sdf(Vector2(bob.x, bob.z)) < -1.5,
+			"rivière : %s lance dans l'eau" % spot.display_name)
+		_check(zone.current_at(Vector2(bob.x, bob.z)).x > 0.3, "rivière : courant vers l'aval devant %s" % spot.display_name)
+		for id: StringName in spot.weights:
+			_check(EM.species.has(id) and (EM.species[id] as FishData).zone == &"riviere", "rivière : %s, affinité connue (%s)" % [spot.display_name, id])
+	var land: Vector3 = zone.stand.approach
+	_check(zone.current_at(Vector2(land.x, land.z)) == Vector2.ZERO, "rivière : pas de courant sur la rive")
+	var arrive: Vector3 = zone.arrival["at"]
+	_check(zone.is_on_dock(Vector2(arrive.x, arrive.z)), "rivière : la barque dépose au ponton")
+	_check(zone.places().size() == 4, "rivière : voyage rapide vers les trois spots et le comptoir")
+	var outline: Dictionary = zone.plan_outline()
+	_check((outline["water"] as PackedVector2Array).size() > 40 and (outline["path"] as PackedVector2Array).size() > 20, "rivière : plan du voyage rapide")
+	# À pied : depuis le débarcadère, on atteint chaque spot, le comptoir et tout le chemin de halage.
+	const STEP: float = 0.5
+	var origin := Vector2(arrive.x, arrive.z)
+	var seen: Dictionary = {Vector2i.ZERO: true}
+	var queue: Array[Vector2i] = [Vector2i.ZERO]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = c + d
+			var p: Vector2 = origin + Vector2(n) * STEP
+			if not seen.has(n) and absf(p.y - zone.center_z(p.x)) < 32.0 and zone.can_stand(p):
+				seen[n] = true
+				queue.append(n)
+	var goals: Dictionary = {"comptoir": land}
+	for spot: FishingSpot in zone.spots:
+		goals[spot.display_name] = spot.approach
+	for x: float in [-110.0, -80.0, -30.0, 20.0, 70.0, 110.0]:
+		var w: Vector2 = zone.trail_point(x)
+		goals["chemin de halage (x = %d)" % int(x)] = Vector3(w.x, 0.0, w.y)
+	for goal: String in goals:
+		var g: Vector3 = goals[goal]
+		var cell := Vector2i(((Vector2(g.x, g.z) - origin) / STEP).round())
+		var ok: bool = false
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				ok = ok or seen.has(cell + Vector2i(dx, dy))
+		_check(ok, "rivière : accessible à pied : " + goal)
+	var across: Vector2 = zone.bank_point(0.0, -1.0) + zone.outward(0.0, -1.0) * 3.0
+	_check(not zone.can_stand(across), "rivière : on ne traverse pas à pied jusqu'à la rive nord")
+	zone.free()
+
+	# Combat dans le courant : la ligne se tend seule, la zone verte monte ; un joueur attentif sort quand même
+	# chaque espèce de la Rivière, même en manche boss.
+	var hard: Array[String] = []
+	for f: FishData in river_fish:
+		for strength: float in [1.0, 2.0]:
+			var landed: int = 0
+			for k in 5:
+				var m := FightModel.for_fish(f, false, 0.3, 0.0, 300 + k)
+				m.current = strength
+				while m.outcome == FightModel.Outcome.ONGOING and m.t < f.fight_duration * 6.0 + 20.0:
+					m.step(1.0 / 60.0, m.tension < m.zone_center)
+				if m.outcome == FightModel.Outcome.LANDED:
+					landed += 1
+			if landed < 4:
+				hard.append("%s ×%d (%d/5)" % [f.id, int(strength), landed])
+	_check(hard.is_empty(), "courant : un joueur attentif sort chaque espèce de la Rivière (%s)" % ", ".join(hard))
+	var calm := FightModel.for_fish(gardon, false, 0.3, 0.0, 9)
+	var strong := FightModel.for_fish(gardon, false, 0.3, 0.0, 9)
+	strong.current = 2.0
+	for i in 60:
+		calm.step(1.0 / 60.0, false)
+		strong.step(1.0 / 60.0, false)
+	_check(strong.tension > calm.tension + 0.1, "courant : la ligne se tend sans mouliner")
+	RS.clear()
+
+
 func _test_night() -> void:
 	var pal := Palette.get_default()
 	var worst: float = 0.0

@@ -24,6 +24,7 @@ uniform float eye_glow = 0.0;                         // force du reflet de ses 
 uniform vec4 blood_color : source_color = vec4(0.4, 0.03, 0.03, 1.0);  // eau qui rougit pendant un boss
 uniform float blood = 0.0;
 uniform vec2 view_dir = vec2(0.72, -0.69);
+uniform vec2 flow = vec2(0.0);                       // courant (m/s) : rides, risées et écume filent vers l'aval
 uniform float u_time = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
@@ -116,7 +117,7 @@ void fragment() {
 	vec3 world_scene = (INV_VIEW_MATRIX * vec4(view_scene.xyz, 1.0)).xyz;
 	vec3 world_surface = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float thickness = max(world_surface.y - world_scene.y, 0.0);
-	vec2 p = world_surface.xz;
+	vec2 p = world_surface.xz - flow * u_time;
 	float dist = length(VERTEX);
 
 	// Trois teintes : turquoise au bord, bleu franc, puis profond.

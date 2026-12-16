@@ -66,6 +66,11 @@ func set_blood(amount: float) -> void:
 	_material.set_shader_parameter("blood", clampf(amount, 0.0, 1.0))
 
 
+## Courant de surface (m/s, sur x et z) : les motifs de l'eau dérivent avec lui (nul à l'étang).
+func set_flow(speed: Vector2) -> void:
+	_material.set_shader_parameter("flow", speed)
+
+
 ## Oriente les vaguelettes en travers du regard (à l'installation sur un spot de pêche).
 func face_view(forward: Vector3) -> void:
 	var dir := Vector2(forward.x, forward.z)

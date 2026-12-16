@@ -19,7 +19,9 @@ extends Node
 ## Manche boss : une offrande posée depuis le spot appelle le boss de la zone (la Vieille Mère à l'étang) ; il mord
 ## au lancer suivant. Le prendre n'est pas obligatoire, mais il vaut la moitié du quota. Un seul combat par manche.
 ##
-## Run provisoire : quatre manches à l'étang (1-A, 1-B, 2-A, 2-B) ; les deux manches boss appellent la Vieille Mère.
+## Run : quatre manches, deux par zone. 1-A et 1-B à l'étang (boss : la Vieille Mère), puis on descend en barque
+## jusqu'à la Rivière pour 2-A et 2-B (boss : le Passeur). Le courant de la Rivière fait dériver le bouchon et tire
+## sur la ligne pendant le combat ; il est deux fois plus fort en manche boss.
 
 ## Nombre de manches d'une run.
 const ROUNDS: int = 4
@@ -182,6 +184,24 @@ func cast_bonus() -> float:
 
 
 ## Numéro de la zone (1, 2…) et lettre de la manche (A normale, B boss), ex. « 1-B ».
+## Zone de la manche `r` : deux manches par zone, dans l'ordre de EconomyManager.ZONES.
+static func zone_of(r: int) -> StringName:
+	var zones: Array[StringName] = EconomyManager.ZONES
+	return zones[clampi(int((maxi(r, 1) - 1) / 2.0), 0, zones.size() - 1)]
+
+
+## Zone où se joue la run en ce moment (l'étang hors run : c'est le village).
+func current_zone() -> StringName:
+	return zone_of(current_round) if active else &"etang"
+
+
+## Force du courant (0 : eau dormante, 1 : courant de la Rivière, 2 : en manche boss).
+func current_strength() -> float:
+	if current_zone() != &"riviere":
+		return 0.0
+	return 2.0 if is_boss_round(current_round) else 1.0
+
+
 static func round_label(r: int) -> String:
 	return "%d-%s" % [ceili(r / 2.0), "B" if is_boss_round(r) else "A"]
 
@@ -366,7 +386,7 @@ static func _empty_stats() -> Dictionary:
 
 ## Boss de la zone de pêche (la run provisoire se joue entièrement à l'étang).
 func boss_fish() -> FishData:
-	return EconomyManager.boss_of(&"etang")
+	return EconomyManager.boss_of(zone_of(current_round))
 
 
 ## Vrai si l'offrande peut être posée : manche boss en cours, boss pas encore appelé, au moins un lancer.

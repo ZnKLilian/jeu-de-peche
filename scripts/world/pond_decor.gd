@@ -54,8 +54,9 @@ func set_night(night: float) -> void:
 	for lamp: OmniLight3D in _lamps:
 		lamp.visible = lit > 0.01
 		lamp.light_energy = float(lamp.get_meta(&"energy")) * lit
-	_fire.visible = lit > 0.01
-	_fire.scale = Vector3.ONE * maxf(lit, 0.01)
+	if _fire != null:
+		_fire.visible = lit > 0.01
+		_fire.scale = Vector3.ONE * maxf(lit, 0.01)
 
 
 ## Combat d'un boss : les lampes de l'étang, du village et de l'étal faiblissent (0 = normales, 1 = presque éteintes).

@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"truite_fario"
+display_name = "Truite fario"
+rarity = &"peu_commun"
+zone = &"riviere"
+base_value = 5.0
+fight_duration = 4.8
+fight_jerkiness = 0.6
+fight_style = 7
+fight_weight = 0.2
+size_min_cm = 20.0
+size_max_cm = 55.0
+weight_factor = 11
+length = 0.6
+height_ratio = 0.25
+width_ratio = 0.15
+head_bluntness = 0.5
+tail_fork = 0.25
+dorsal_size = 0.6
+dorsal_position = 0.5
+pattern = 10
+color_back = Color(0.36, 0.34, 0.24, 1)
+color_side = Color(0.66, 0.58, 0.38, 1)
+color_belly = Color(0.92, 0.86, 0.68, 1)
+color_fin = Color(0.5, 0.46, 0.34, 1)
+color_pattern = Color(0.68, 0.2, 0.16, 1)

@@ -1,6 +1,6 @@
 class_name TravelPanel
 extends Control
-## Voyage rapide (T) : plan de l'étang vu de haut et liste des lieux. Un clic, ou la touche du numéro, y emmène aussitôt.
+## Voyage rapide (T) : plan de la carte (étang ou Rivière) vu de haut et liste des lieux. Un clic, ou la touche du numéro, y emmène aussitôt.
 ## Les lieux viennent de la zone (`PondZone.places`).
 
 signal closed
@@ -27,14 +27,9 @@ class PlanView:
 	var _rect: Rect2
 
 	func setup(zone: PondZone) -> void:
-		const STEPS: int = 72
-		shore.clear()
-		path.clear()
-		for i in STEPS:
-			var a: float = TAU * i / STEPS
-			shore.append(zone.shore_along(zone.dock_direction.normalized().rotated(a)))
-			path.append(zone.walk_point(a))
-		path.append(path[0])
+		var outline: Dictionary = zone.plan_outline()
+		shore = outline["water"]
+		path = outline["path"]
 		piers = zone.pier_segments()
 
 	func frame() -> void:
@@ -88,6 +83,8 @@ var _plan: PlanView
 var _list: VBoxContainer
 var _places: Array[Dictionary] = []
 var _buttons: Array[Button] = []
+## Carte dont le plan est dessiné (l'étang ou la Rivière).
+var _plan_map: StringName = &""
 
 
 func _ready() -> void:
@@ -138,8 +135,9 @@ func _ready() -> void:
 
 ## `at` et `yaw` : position et regard du joueur.
 func open(zone: PondZone, at: Vector3, yaw: float) -> void:
-	if _plan.shore.is_empty():
+	if _plan.shore.is_empty() or _plan_map != zone.map_id:
 		_plan.setup(zone)
+		_plan_map = zone.map_id
 	_places = zone.places()
 	_plan.places = _places
 	_plan.player = Vector2(at.x, at.z)

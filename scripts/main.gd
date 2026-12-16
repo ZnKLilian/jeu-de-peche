@@ -15,6 +15,7 @@ extends Node3D
 ##   --auto=…,talents,cabane,defis,atelier,ponton,perles  panneaux du village ; 50 perles de test.
 ##   --auto=…,menace_0.9,menace  impose la présence de la silhouette du ciel (0 à 1), puis la rend à la partie.
 ##   --auto=…,manche_2,offrande,bossphase_3  manche boss, offrande, phase du combat du boss.
+##   --auto=…,manche_3  manche 2-A : on débarque aussitôt à la Rivière (pecher1 à 3 y prennent ses spots).
 ##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
 enum State { MENU, ENTERING, EXPLORING, PAUSED, LEAVING, SITTING, FISHING, STANDING, TRAVELLING }
@@ -106,9 +107,15 @@ var _village: VillagePanel
 var _near_place: Dictionary = {}
 ## Après le récapitulatif de fin de run : une fois relevé, le pêcheur rentre au grand ponton.
 var _home_after_stand: bool = false
+## Cartes : l'étang (le village, manches 1-A et 1-B) et la Rivière (2-A et 2-B), construite à la première descente.
+var _pond: PondZone
+var _river: RiverZone
+## Légende du fondu pendant le voyage en barque.
+var _voyage_label: Label
 
 
 func _ready() -> void:
+	_pond = zone
 	InputSetup.setup()
 	GameOptions.load_options()
 	fisher.place(zone.fisher_transform)
@@ -149,7 +156,7 @@ func _ready() -> void:
 	_beams.name = "Faisceaux"
 	add_child(_beams)
 	_beams.setup(_watcher, zone, fisher)
-	zone.folk.watch(camera, fisher)
+	zone.watch(camera, fisher)
 	_menu.show_menu(true)
 	print("Pêcheur : %d triangles ; prêt en %d ms" % [fisher.triangle_count, Time.get_ticks_msec()])
 
@@ -227,6 +234,14 @@ func _build_ui() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_fade)
+	_voyage_label = UITheme.title("", 34)
+	_voyage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_voyage_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_voyage_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_voyage_label.add_theme_color_override("font_color", UITheme.ink())
+	_voyage_label.modulate.a = 0.0
+	_voyage_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_voyage_label)
 
 
 func _process(delta: float) -> void:
@@ -257,11 +272,9 @@ func _process(delta: float) -> void:
 	_update_fov(delta)
 	_cycle.running = not state in [State.MENU, State.PAUSED]
 	_watcher.in_game = state != State.MENU
-	zone.folk.in_game = state != State.MENU
-	zone.folk.fishing = state == State.FISHING
+	zone.set_presence(state != State.MENU, state == State.FISHING)
 	var at: Vector3 = fisher.global_position
-	zone.grass.walker = at
-	zone.life.walker = at
+	zone.set_walker(at)
 	AudioManager.water_near = 1.0 - clampf(zone.pond_sdf(Vector2(at.x, at.z)) / 22.0, 0.0, 1.0)
 	_watch_round(delta)
 	_run_debug(delta)
@@ -435,6 +448,8 @@ func _begin_exploring() -> void:
 	_econ.set_mode("explore")
 	SaveManager.enabled = true
 	SaveManager.save_game()
+	if RunState.current_zone() != zone.map_id:
+		_voyage(RunState.current_zone())  # run reprise à la Rivière : on y redescend en barque
 
 
 # --- Pause et retour au menu ------------------------------------------------
@@ -487,6 +502,7 @@ func _leave_to_menu() -> void:
 
 
 func _reset_to_menu() -> void:
+	_use_map(&"etang")
 	_player.active = false
 	fisher.place(zone.fisher_transform)
 	fisher.pose = 0.0
@@ -693,7 +709,7 @@ func _track_bobber() -> void:
 func _update_prompt() -> void:
 	var p: Vector3 = fisher.global_position
 	var a: Vector3 = zone.stand.approach
-	_near_place = zone.village.place_near(p)
+	_near_place = zone.place_near(p)
 	_near_stand = _near_place.is_empty() and Vector2(p.x - a.x, p.z - a.z).length() < 1.9
 	_near_spot = null if _near_stand or not _near_place.is_empty() else zone.spot_near(p)
 	var text: String = ""
@@ -763,6 +779,9 @@ func _depart_run() -> void:
 func _back_to_village() -> void:
 	SaveManager.save_game()
 	_econ.set_mode("explore")
+	if zone.map_id != &"etang":
+		_voyage(&"etang", true)
+		return
 	if state == State.FISHING:
 		_home_after_stand = true
 		_stand()
@@ -844,6 +863,9 @@ func _end_round() -> void:
 ## Bilan refermé : le joueur va à pied jusqu'au marchand (en pêche, il se relève d'abord).
 func _after_round_report() -> void:
 	SaveManager.save_game()
+	if RunState.active and RunState.current_zone() != zone.map_id:
+		_voyage(RunState.current_zone())  # fin de la zone : la barque emmène le pêcheur vers la suivante
+		return
 	if state == State.FISHING:
 		_stand()
 	else:
@@ -864,6 +886,97 @@ func _new_run() -> void:
 	_econ.set_mode("explore")
 	SaveManager.save_game()
 	_on_overlay_closed()
+	if zone.map_id != RunState.current_zone() and state == State.EXPLORING:
+		_disembark(RunState.current_zone(), false)
+
+
+# --- Cartes : l'étang et la Rivière -------------------------------------------------
+
+## Voyage en barque vers la carte `to` : fondu au noir, la carte change, le pêcheur débarque
+## (au ponton des barques à la Rivière ; au grand ponton à l'étang si `home`, sinon devant le comptoir).
+func _voyage(to: StringName, home: bool = false) -> void:
+	if _transition != null:
+		_transition.kill()
+		_transition = null
+	state = State.TRAVELLING
+	_player.active = false
+	_econ.set_shop_open(false)
+	_hint.hide_hint()
+	_hud.show_prompt("")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_voyage_label.text = "La barque descend vers la Rivière…" if to == &"riviere" else "La barque remonte vers l'étang…"
+	_fade.color = Color(UITheme.paper(), 0.0)  # la nuit sur l'eau : fondu sombre
+	AudioManager.play(&"plouf", -12.0, 0.1)
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 1.0, 0.7)
+	tw.parallel().tween_property(_voyage_label, "modulate:a", 1.0, 0.7).set_delay(0.3)
+	tw.tween_callback(_disembark.bind(to, home))
+	tw.tween_interval(0.9)
+	tw.tween_property(_voyage_label, "modulate:a", 0.0, 0.4)
+	tw.tween_property(_fade, "color:a", 0.0, 1.0)
+
+
+## Débarque sur la carte `to` (sans fondu : le voyage le fait, les essais s'en passent).
+func _disembark(to: StringName, home: bool) -> void:
+	if state == State.FISHING or _fishing.phase != FishingController.Phase.OFF:
+		_fishing.stop()
+		_hud.clear_fishing()
+	_home_after_stand = false
+	_set_line_visible(false)
+	fisher.rod_stow = 1.0
+	fisher.pose = 1.0
+	_use_map(to)
+	var at: Vector3
+	var yaw: float
+	if zone is RiverZone:
+		at = (zone as RiverZone).arrival["at"]
+		yaw = (zone as RiverZone).arrival["yaw"]
+	elif home:
+		at = zone.fisher_transform.origin
+		yaw = fisher.rotation.y
+		for p: Dictionary in zone.places():
+			if p.get("id", &"") == &"depart":
+				at = p["at"]
+				yaw = p["yaw"]
+	else:
+		at = zone.stand.approach
+		yaw = atan2(at.x - zone.stand.global_position.x, at.z - zone.stand.global_position.z)
+	fisher.global_position = at
+	fisher.rotation.y = yaw
+	_player.reset_view(yaw, -0.28)
+	_player.set_first_person(_player.first_person)
+	camera.global_transform = _player.get_camera_transform()
+	state = State.EXPLORING
+	_player.active = not _overlay_open()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _overlay_open() else Input.MOUSE_MODE_CAPTURED
+	_econ.set_mode("explore")
+	var title: String = zone.arrival_title()
+	if title != "":
+		_hud.show_spot_title(title)
+
+
+## Montre la carte `id` et cache l'autre (elle s'arrête : ni lumières, ni sons, ni bêtes).
+func _use_map(id: StringName) -> void:
+	if zone.map_id == id:
+		return
+	var next: PondZone = _pond
+	if id == &"riviere":
+		if _river == null:
+			_river = RiverZone.new()
+			_river.name = "Riviere"
+			add_child(_river)
+		next = _river
+	for z: PondZone in [zone, next]:
+		z.visible = z == next
+		z.process_mode = Node.PROCESS_MODE_INHERIT if z == next else Node.PROCESS_MODE_DISABLED
+	zone = next
+	_player.zone = zone
+	_fishing.zone = zone
+	bobber.water = zone.water
+	_camera_sides.clear()
+	_cycle.setup(_cycle_rig(), zone)
+	_beams.set_zone(zone)
+	zone.watch(camera, fisher)
 
 
 func _cycle_rig() -> LightingRig:
@@ -979,7 +1092,7 @@ func _open_aquapedia() -> void:
 	if state == State.FISHING and _spot != null:
 		_aquapedia.open(_spot.zone, _spot.weights, _spot.display_name)
 	else:
-		_aquapedia.open(&"etang")
+		_aquapedia.open(zone.map_id)
 
 
 func _on_aquapedia_closed() -> void:
@@ -1009,7 +1122,7 @@ func _spawn_fish() -> void:
 		f.start_angle(i * 2.1)
 		f.swim_radius = 3.0
 		f.jump_height = 1.1
-		add_child(f)
+		zone.add_child(f)  # avec l'étang : ils disparaissent quand on descend à la Rivière
 
 
 ## Vitrine de débogage : les 3 poissons alignés au-dessus de l'eau, pour juger les modèles.
@@ -1127,6 +1240,8 @@ func _run_debug(delta: float) -> void:
 		# bossphase_<n> : en plein combat du boss, saute au début de la phase n.
 		if action.begins_with("manche_"):
 			RunState.debug_goto(int(action.trim_prefix("manche_")))
+			if state == State.EXPLORING and RunState.current_zone() != zone.map_id:
+				_disembark(RunState.current_zone(), false)  # 3 et 4 : directement à la Rivière
 			continue
 		if action == "offrande":
 			_fishing.call_boss()
@@ -1190,6 +1305,33 @@ func _run_debug(delta: float) -> void:
 				_debug_camera.look_at_from_position(from, from + flat * 40.0 + Vector3(0.0, 9.0, 0.0))
 				_debug_camera.fov = 70.0
 				_debug_camera.make_current()
+			"plan_riviere", "plan_barque", "plan_berge":
+				# Rivière : vue d'ensemble depuis l'amont, débarcadère et comptoir, chemin de halage vers l'aval.
+				if not zone is RiverZone:
+					continue
+				var river := zone as RiverZone
+				if _debug_camera == null:
+					_debug_camera = Camera3D.new()
+					_debug_camera.far = camera.far
+					add_child(_debug_camera)
+				_debug_follow = null
+				var x0: float = RiverZone.SPOT_X[0]
+				var n: Vector2 = river.outward(x0)
+				var t: Vector2 = river.downstream(x0)
+				var dock: Vector2 = river.dock_root()
+				match action:
+					"plan_riviere":
+						_debug_camera.look_at_from_position(Vector3(-75.0, 24.0, river.center_z(-75.0) + 34.0), Vector3(0.0, 0.0, river.center_z(0.0)))
+					"plan_barque":
+						var eye: Vector2 = dock + n * 9.0 + t * 7.0
+						_debug_camera.look_at_from_position(Vector3(eye.x, 3.4, eye.y), Vector3(dock.x - n.x * 3.0, 0.6, dock.y - n.y * 3.0))
+					"plan_berge":
+						var foot: Vector2 = river.trail_point(-34.0)
+						var ahead: Vector2 = river.trail_point(-4.0)
+						_debug_camera.look_at_from_position(Vector3(foot.x, river.ground_height(foot) + 1.9, foot.y),
+							Vector3(ahead.x, river.ground_height(ahead) + 1.0, ahead.y))
+				_debug_camera.fov = 62.0
+				_debug_camera.make_current()
 			"plan_hameau", "plan_ferme", "plan_cimetiere":
 				# Vus depuis le chemin qui y mène, à hauteur d'homme un peu relevée.
 				if _debug_camera == null:
@@ -1216,6 +1358,10 @@ func _run_debug(delta: float) -> void:
 					_visit_stand()
 			"finmanche":
 				_end_round()
+			"bilan":  # referme le bilan comme le joueur (bouton Continuer) : en fin de zone, la barque part
+				if _run_panel.visible:
+					_run_panel.close_panel()
+					_after_round_report()
 			"suivante":  # referme le bilan ou le marchand, puis lance la manche suivante
 				if _run_panel.visible:
 					_run_panel.close_panel()

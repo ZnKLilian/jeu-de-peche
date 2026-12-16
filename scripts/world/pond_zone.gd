@@ -41,6 +41,10 @@ const VILLAGE_SITES := {
 @export var deck_height: float = 0.6
 @export var cast_distance: float = 12.0
 
+## Carte : &"etang" ici ; la Rivière (RiverZone) la remplace pendant les manches de la zone 2.
+var map_id: StringName = &"etang"
+## Côté de la carte du sentier (m) : plus grand le long de la Rivière.
+var path_span: float = PATH_SPAN
 var fisher_transform: Transform3D
 ## Spots de pêche : bout du ponton, gros rocher plat, petit ponton de la roselière.
 var spots: Array[FishingSpot] = []
@@ -144,6 +148,59 @@ func _process(_delta: float) -> void:
 
 
 ## Ciel `sky` et part de nuit (0 à 1), donnés par `NightCycle` (toujours la nuit).
+## Ellipse autour de laquelle le shader du sol pose le sable des rives.
+func _sand_radii() -> Vector2:
+	return pond_radii
+
+
+## Plan du voyage rapide : contour de l'eau (polygone fermé) et sentier (ligne), en mètres (x, z).
+func plan_outline() -> Dictionary:
+	const STEPS: int = 72
+	var water_line := PackedVector2Array()
+	var path := PackedVector2Array()
+	for i in STEPS:
+		var a: float = TAU * i / STEPS
+		water_line.append(shore_along(dock_direction.normalized().rotated(a)))
+		path.append(walk_point(a))
+	path.append(path[0])
+	return {"water": water_line, "path": path}
+
+
+## Courant de surface en `p` (m/s, sur x et z) : nul à l'étang.
+func current_at(_p: Vector2) -> Vector2:
+	return Vector2.ZERO
+
+
+## Le joueur se tient en `at` : l'herbe se couche, les bêtes s'écartent.
+func set_walker(at: Vector3) -> void:
+	grass.walker = at
+	if life != null:
+		life.walker = at
+
+
+## En jeu (hors menu) et en pêche : le folklore s'en sert pour ses apparitions.
+func set_presence(in_game: bool, fishing: bool) -> void:
+	if folk != null:
+		folk.in_game = in_game
+		folk.fishing = fishing
+
+
+## Caméra et pêcheur suivis par le folklore.
+func watch(camera: Camera3D, fisher: Node3D) -> void:
+	if folk != null:
+		folk.watch(camera, fisher)
+
+
+## Lieu du village devant lequel se tient `p` ({} sinon, et toujours {} hors de l'étang).
+func place_near(p: Vector3) -> Dictionary:
+	return village.place_near(p) if village != null else {}
+
+
+## Ce que l'on annonce en arrivant sur la carte (vide à l'étang).
+func arrival_title() -> String:
+	return ""
+
+
 func set_daylight(sky: Color, night: float) -> void:
 	water.set_sky(sky)
 	decor.set_night(night)
@@ -469,8 +526,8 @@ func _compute_paths() -> void:
 
 func _stamp_path(a: Vector2, b: Vector2) -> void:
 	var n: int = _path_image.get_width()
-	var scale_px: float = float(n) / PATH_SPAN
-	var corner: Vector2 = pond_center - Vector2.ONE * PATH_SPAN * 0.5
+	var scale_px: float = float(n) / path_span
+	var corner: Vector2 = pond_center - Vector2.ONE * path_span * 0.5
 	var lo: Vector2 = ((a.min(b) - Vector2.ONE * 3.0 - corner) * scale_px).floor()
 	var hi: Vector2 = ((a.max(b) + Vector2.ONE * 3.0 - corner) * scale_px).ceil()
 	for j in range(maxi(int(lo.y), 0), mini(int(hi.y), n - 1) + 1):
@@ -483,7 +540,7 @@ func _stamp_path(a: Vector2, b: Vector2) -> void:
 ## Distance au milieu du sentier (3 m au plus).
 func path_distance(p: Vector2) -> float:
 	var n: int = _path_image.get_width()
-	var q: Vector2 = ((p - pond_center) / PATH_SPAN + Vector2.ONE * 0.5) * n
+	var q: Vector2 = ((p - pond_center) / path_span + Vector2.ONE * 0.5) * n
 	if q.x < 0.0 or q.y < 0.0 or q.x >= n or q.y >= n:
 		return 3.0
 	return _path_image.get_pixel(int(q.x), int(q.y)).r
@@ -643,9 +700,9 @@ func _build_terrain() -> void:
 	mat.set_shader_parameter("path_color", _pal.sand.lerp(_pal.wood, 0.42))
 	mat.set_shader_parameter("deep_color", _pal.water_deep)
 	mat.set_shader_parameter("pond_center", pond_center)
-	mat.set_shader_parameter("pond_radii", pond_radii)
+	mat.set_shader_parameter("pond_radii", _sand_radii())
 	mat.set_shader_parameter("path_map", _path_texture)
-	mat.set_shader_parameter("path_span", PATH_SPAN)
+	mat.set_shader_parameter("path_span", path_span)
 	LowPolyShapes.make_instance(self, b.commit(mat))
 
 
@@ -823,13 +880,7 @@ func _build_trees() -> void:
 		_willow(b)
 		meshes.append(b.commit(LowPolyShapes.WIND))
 	var lists: Array = _empty_lists(meshes.size())
-	# Saules : un de chaque côté de la roselière, les autres le long de la rive.
-	var willows: int = 0
-	var dir: Vector2 = dock_direction.normalized()
-	for a: float in [-1.9 + 0.36, -1.9 - 0.34]:
-		var d: Vector2 = dir.rotated(a)
-		_plant(lists, 11 + willows % 2, _shore_along(d) + d * 8.2, 1.0, 3.5, 0.75)
-		willows += 1
+	var willows: int = _shore_willows(lists)
 	for _attempt in 1500:
 		if willows >= 7:
 			break
@@ -865,6 +916,18 @@ func _build_trees() -> void:
 		_plant(lists, v, p, s, 3.0 * s, (0.4 if v >= 8 else 0.55) * s)
 		made += 1
 	_instance_by_area(meshes, lists)
+
+
+## Saules imposés (variantes 11 et 12) avant ceux semés au hasard ; renvoie leur nombre.
+## À l'étang : un de chaque côté de la roselière.
+func _shore_willows(lists: Array) -> int:
+	var willows: int = 0
+	var dir: Vector2 = dock_direction.normalized()
+	for a: float in [-1.9 + 0.36, -1.9 - 0.34]:
+		var d: Vector2 = dir.rotated(a)
+		_plant(lists, 11 + willows % 2, _shore_along(d) + d * 8.2, 1.0, 3.5, 0.75)
+		willows += 1
+	return willows
 
 
 ## Découpe les arbres en un cœur et huit secteurs lointains : ceux qui sont hors champ ou hors d'ombre ne coûtent rien.
@@ -1251,7 +1314,7 @@ func _build_grass() -> void:
 	grass.name = "Herbe"
 	add_child(grass)
 	grass.setup(_rng, ImageTexture.create_from_image(height_image), ImageTexture.create_from_image(tints), MAP_SPAN,
-		_path_texture, PATH_SPAN, pond_center)
+		_path_texture, path_span, pond_center)
 
 
 ## Fleurs des champs, en nappes d'une même couleur.
