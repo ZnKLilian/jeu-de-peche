@@ -24,9 +24,11 @@ func _ready() -> void:
 	var pal: Palette = Palette.get_default()
 	_material = ShaderMaterial.new()
 	_material.shader = WATER_SHADER
-	_material.set_shader_parameter("shallow_color", pal.water_shallow)
-	_material.set_shader_parameter("deep_color", pal.water_deep)
-	_material.set_shader_parameter("foam_color", pal.foam)
+	# Eau trouble de la nuit, pas le bleu d'un lagon.
+	_material.set_shader_parameter("shallow_color", pal.murk_shallow)
+	_material.set_shader_parameter("deep_color", pal.murk_deep)
+	_material.set_shader_parameter("foam_color", pal.murk_foam)
+	_material.set_shader_parameter("glint_color", pal.dread_moon)
 	_material.set_shader_parameter("sky_color", pal.sky)
 	_material.set_shader_parameter("wave_height", wave_height)
 	_material.set_shader_parameter("wave_scale", wave_scale)

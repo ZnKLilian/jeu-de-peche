@@ -97,6 +97,16 @@ extends Resource
 ## Écorce des arbres morts.
 @export var dead_bark: Color
 
+@export_group("Lumières de nuit")
+## Lumière des lanternes et des lampes : ambre sale, un peu blafard, jamais doré ni cosy.
+@export var lamp_light: Color
+## Verre des lanternes allumées.
+@export var lamp_glass: Color
+## Eau de l'étang la nuit : vert-noir trouble au bord, presque noire au fond ; écume grise.
+@export var murk_shallow: Color
+@export var murk_deep: Color
+@export var murk_foam: Color
+
 @export_group("Faune de nuit")
 ## Corbeaux et corneilles.
 @export var crow_feather: Color

@@ -111,8 +111,9 @@ func _flush(shadows: bool = true) -> void:
 
 ## Bloque un rectangle local (demi-tailles `half`) du repère `t`.
 func _block_rect(t: Transform3D, center: Vector3, half: Vector2, radius: float = 0.45) -> void:
-	var nx: int = maxi(int(ceilf(half.x * 2.0 / 0.7)), 1)
-	var nz: int = maxi(int(ceilf(half.y * 2.0 / 0.7)), 1)
+	# Pas de 0,6 m : avec des cercles de 0,45 m, aucun trou ne reste entre quatre points voisins.
+	var nx: int = maxi(int(ceilf(half.x * 2.0 / 0.6)), 1)
+	var nz: int = maxi(int(ceilf(half.y * 2.0 / 0.6)), 1)
 	for ix in nx + 1:
 		for iz in nz + 1:
 			var w: Vector3 = t * (center + Vector3(-half.x + half.x * 2.0 * ix / nx, 0.0, -half.y + half.y * 2.0 * iz / nz))
@@ -664,7 +665,8 @@ func _barrel_at(t: Transform3D) -> void:
 ## Point libre au hasard entre `near` et `far` mètres de la rive ; Vector2.INF si rien ne convient.
 ## `path` : au bord du sentier (entre 1,6 et 2,8 m), sinon loin de lui.
 func _free(near: float, far: float, radius: float, tall: bool, path: bool = false) -> Vector2:
-	for _attempt in 400:
+	# Le long du chemin, la bande permise est étroite : on essaie plus souvent.
+	for _attempt in (2400 if path else 400):
 		var a: float = _rng.randf() * TAU
 		var r: float = sqrt(_rng.randf()) * (PondZone.WALK_RADIUS - 12.0)
 		var p: Vector2 = _zone.pond_center + Vector2(cos(a), sin(a)) * r

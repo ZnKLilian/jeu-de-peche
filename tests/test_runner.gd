@@ -382,7 +382,10 @@ func _test_night() -> void:
 	var s0: Dictionary = NightCycle.state_at(0.0)
 	_check((s0["sky"] as Color).is_equal_approx(pal.dread_sky) and (s0["light_color"] as Color).is_equal_approx(pal.dread_moon),
 		"nuit : couleurs de la palette")
-	_check(float(s0["light"]) < 1.0 and float(s0["ambient"]) < 0.75, "nuit : plus sombre que l'ancien jour")
+	# Lumière d'ambiance réelle (intensité × luminance de sa couleur) : sous celle de l'ancien jour (0,75 × ambiance du jour).
+	var night_fill: float = float(s0["ambient"]) * (s0["ambient_color"] as Color).get_luminance()
+	_check(float(s0["light"]) < 1.0 and night_fill < 0.75 * pal.ambient.get_luminance(),
+		"nuit : plus sombre que l'ancien jour (ambiance %.2f)" % night_fill)
 
 
 ## Joue un combat entier en accéléré (60 images par seconde). `policy` : 0 = joueur raisonnable

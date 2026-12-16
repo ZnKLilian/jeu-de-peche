@@ -1150,6 +1150,17 @@ func _run_debug(delta: float) -> void:
 				_debug_reach = {"canards": 3.6, "heron": 3.8, "mouettes": 11.0, "oiseau": 2.2}.get(animal, 1.3)
 				_debug_camera.fov = 45.0
 				_debug_camera.make_current()
+			"plan_hameau", "plan_ferme", "plan_cimetiere":
+				# Vus depuis le chemin qui y mène, à hauteur d'homme un peu relevée.
+				if _debug_camera == null:
+					_debug_camera = Camera3D.new()
+					_debug_camera.far = camera.far
+					add_child(_debug_camera)
+				_debug_follow = null
+				var site: Transform3D = zone.hamlet_sites[StringName(action.trim_prefix("plan_"))]
+				_debug_camera.look_at_from_position(site * Vector3(2.0, 3.2, -15.0), site * Vector3(0.0, 1.6, 3.0))
+				_debug_camera.fov = 62.0
+				_debug_camera.make_current()
 			"effrayer":
 				zone.life.debug_scare()
 			"plan_fin":

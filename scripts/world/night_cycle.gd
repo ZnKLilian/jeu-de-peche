@@ -9,8 +9,8 @@ const MOON_YAW: float = 160.0          ## lacet moyen de la lune (degrés)
 const DRIFT_YAW: float = 14.0          ## la lune va et vient de part et d'autre de son lacet moyen
 const DRIFT_HEIGHT: float = 5.0
 const DRIFT_SECONDS: float = 1500.0    ## durée d'un aller-retour
-const MOON_LIGHT: float = 0.55
-const AMBIENT: float = 0.5
+const MOON_LIGHT: float = 0.68
+const AMBIENT: float = 0.85
 
 ## Faux au menu et en pause : la lune s'arrête.
 var running: bool = false

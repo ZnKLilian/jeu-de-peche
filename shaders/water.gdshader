@@ -16,6 +16,7 @@ uniform float wave_height = 0.075;
 uniform float wave_scale = 0.35;
 uniform float wave_speed = 0.8;
 uniform float sparkle : hint_range(0.0, 1.0) = 1.0;
+uniform vec4 glint_color : source_color = vec4(1.0);  // reflet de lune sur les vaguelettes
 uniform vec2 view_dir = vec2(0.72, -0.69);
 uniform float u_time = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
@@ -154,7 +155,7 @@ void fragment() {
 	float diamond = abs(q.x) + abs(q.y) * stretch;
 	float glint = (1.0 - smoothstep(0.07, 0.1, diamond / max(life, 0.01))) * step(0.5, hash2(id + 5.0).x);
 	glint *= smoothstep(0.1, 0.3, deep) * (1.0 - smoothstep(35.0, 60.0, dist)) * sparkle;
-	col = mix(col, vec3(1.0), glint * 0.85);
+	col = mix(col, glint_color.rgb, glint * 0.4);
 
 	// Écume : bande nette irrégulière, suivie de vaguelettes qui viennent mourir sur la rive.
 	float rough = noise(p * 1.7 + vec2(u_time * 0.12, 0.0));
@@ -168,7 +169,7 @@ void fragment() {
 
 	ALBEDO = mix(col, foam_color.rgb, foam);
 	float alpha = mix(alpha_shallow, alpha_deep, smoothstep(0.0, depth_range * 0.5, thickness));
-	ALPHA = max(mix(alpha, 1.0, foam), glint * 0.9);
+	ALPHA = max(mix(alpha, 1.0, foam), glint * 0.45);
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 }

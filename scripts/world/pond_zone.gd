@@ -462,7 +462,7 @@ func _compute_paths() -> void:
 	for id: StringName in HAMLET_SITES:
 		var heart: Vector3 = hamlet_sites[id] * Vector3(0.0, 0.0, 0.0)
 		_stamp_path(walk_point(HAMLET_SITES[id][0]), Vector2(heart.x, heart.z))
-	var board: Vector3 = village_sites[&"defis"] * Vector3(0.0, 0.0, -1.2)
+	var board: Vector3 = village_sites[&"defis"] * Vector3(0.0, 0.0, -1.8)
 	_stamp_path(walk_point(BOARD_ANGLE), Vector2(board.x, board.z))
 	_path_texture = ImageTexture.create_from_image(_path_image)
 

@@ -292,4 +292,9 @@ Village et méta, choix par défaut (à contester si besoin) :
   - **lanterne au dos de la ceinture** : la seule lumière qu'il emporte, faible, sans ombres, pour qu'on le voie dans le noir sans éclairer la scène ;
   - **mitaines** : on garde des doigts nus (ils s'animent sur la canne) ;
   - le style reste en facettes, comme tout le jeu, mais avec beaucoup plus de pièces (environ deux fois plus de triangles).
-- **Prochaine demande notée** : les jeux de lumière ne vont pas avec l'ambiance (« presque apaisants », sans vouloir du rouge partout), les lampes sont à reprendre, et les hameaux paraissent tout noirs (lumière et/ou couleurs à examiner). À faire après le personnage.
+- **Jeux de lumière refaits** (demande : « la luminosité est correcte, mais les jeux de lumière donnent une impression presque apaisante ; pas de lumières rouges partout ; les hameaux sont tout noirs » ; tests et captures désormais lancés depuis le cloud, **toujours en qualité Basse**). Choix par défaut, à contester :
+  - le monde entier passe en **couleurs de nuit** (herbe, sable, bois, roche de la palette) : il fait toujours nuit, les couleurs du jour n'avaient plus de raison d'être ;
+  - **froid partout, chaud par îlots** : clair de lune et ambiance bleu-gris un peu plus forts (on lit les formes, rien n'est noir d'encre), lampes ambre sale, faibles et serrées : la lumière rassure de moins en moins à mesure qu'on s'en éloigne ;
+  - **eau trouble** presque noire, reflets de lune discrets ; le bouchon vert ressort d'autant mieux ;
+  - les lampes **faiblissent et crachotent** de temps en temps, chacune à son heure, sans jamais s'éteindre d'un coup (pas de sursaut, comme décidé pour la zone 1) ;
+  - pas de rouge ajouté : le rouge reste aux yeux de la silhouette et aux yeux peints.

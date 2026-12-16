@@ -12,6 +12,7 @@ var _lamps: Array[OmniLight3D] = []
 var _fire: Node3D
 var _fire_lamp: OmniLight3D
 var _time: float = 0.0
+var _lit: float = 0.0
 static var _glow_mat: StandardMaterial3D
 var _glow: LowPolyMesh   # verre des lanternes et vitres, regroupés dans un matériau lumineux
 
@@ -39,16 +40,17 @@ static func glow_material(pal: Palette) -> StandardMaterial3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.emission_enabled = true
-	mat.emission = pal.sun.lerp(pal.flower_yellow, 0.5)
-	mat.emission_energy_multiplier = 0.6
+	mat.emission = pal.lamp_glass
+	mat.emission_energy_multiplier = 0.4
 	_glow_mat = mat
 	return mat
 
 
 ## Lanternes, fenêtres et feu de camp s'allument à la tombée de la nuit (0 = jour, 1 = nuit).
 func set_night(night: float) -> void:
-	glow_material(_pal).emission_energy_multiplier = lerpf(0.6, 2.2, night)
+	glow_material(_pal).emission_energy_multiplier = lerpf(0.4, 0.75, night)
 	var lit: float = smoothstep(0.1, 0.8, night)
+	_lit = lit
 	for lamp: OmniLight3D in _lamps:
 		lamp.visible = lit > 0.01
 		lamp.light_energy = float(lamp.get_meta(&"energy")) * lit
@@ -56,10 +58,31 @@ func set_night(night: float) -> void:
 	_fire.scale = Vector3.ONE * maxf(lit, 0.01)
 
 
+## Vacillement d'une lanterne (environ 0,8 à 1) ; de temps en temps, elle faiblit quelques secondes et crachote,
+## chacune à son heure (`phase`). Jamais d'extinction brutale ni de flash.
+static func lamp_flicker(t: float, phase: float) -> float:
+	var f: float = 0.92 + 0.05 * sin(t * 5.3 + phase * 7.1) + 0.03 * sin(t * 13.7 + phase * 3.3)
+	if GameOptions.reduce_flashes:
+		return f
+	var period: float = 31.0 + fposmod(phase * 17.0, 23.0)
+	var c: float = fposmod(t + phase * 29.0, period)
+	var dip: float = smoothstep(0.0, 0.6, c) * (1.0 - smoothstep(2.2, 3.6, c))
+	return f * (1.0 - dip * (0.55 + 0.15 * sin(t * 23.0 + phase)))
+
+
+## Graine de vacillement propre à une lampe, tirée de sa position.
+static func lamp_seed(lamp: Node3D) -> float:
+	return fposmod(lamp.position.x * 0.37 + lamp.position.z * 0.71, 10.0)
+
+
 func _process(delta: float) -> void:
+	_time += delta
+	if _lit > 0.01:
+		for lamp: OmniLight3D in _lamps:
+			if lamp != _fire_lamp:
+				lamp.light_energy = float(lamp.get_meta(&"energy")) * _lit * lamp_flicker(_time, lamp_seed(lamp))
 	if _fire == null or not _fire.visible:
 		return
-	_time += delta
 	# Flammes qui dansent ; la lumière reste stable avec « Réduire les flashs ».
 	var dance: float = sin(_time * 7.0) * 0.5 + sin(_time * 11.3 + 1.0) * 0.3 + sin(_time * 17.9) * 0.2
 	for k in _fire.get_child_count():
@@ -79,6 +102,8 @@ func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> OmniLight3
 	lamp.light_specular = 0.0
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 75.0
+	# Halo serré : une flaque de lumière, et le noir juste après.
+	lamp.omni_attenuation = 1.6
 	lamp.set_meta(&"energy", energy)
 	add_child(lamp)
 	_lamps.append(lamp)
@@ -174,11 +199,12 @@ func _build_cabin() -> void:
 			[_pal.accent, _pal.flower_yellow, paint][k], _rng)
 	_done(b)
 	_build_smoke(t * Vector3(hw + 0.42, 5.1, 1.1))
-	_lamp(t * Vector3(0.6, 1.6, -hd - 1.1), 2.0, 6.0, _warm())
+	_lamp(t * Vector3(0.6, 1.6, -hd - 1.1), 1.0, 4.5, _warm())
 
 
+## Lumière des lanternes : ambre sale et blafard, pas le doré rassurant d'un camping.
 func _warm() -> Color:
-	return _pal.sun.lerp(_pal.flower_yellow, 0.45)
+	return _pal.lamp_light
 
 
 func _window(b: LowPolyMesh, t: Transform3D, paint: Color) -> void:
@@ -339,7 +365,7 @@ func _build_lanterns() -> void:
 		LowPolyShapes.limb(b, foot + Vector3(0.0, 2.02, 0.0) - arm * 0.1, foot + Vector3(0.0, 2.08, 0.0) + arm * 0.5, 0.04, 0.035, 5, wood, _rng)
 		LowPolyShapes.limb(b, foot + Vector3(0.0, 1.7, 0.0), foot + Vector3(0.0, 2.04, 0.0) + arm * 0.3, 0.028, 0.028, 4, wood, _rng)
 		lantern(b, _glow, foot + Vector3(0.0, 2.02, 0.0) + arm * 0.43, _pal)
-		_lamp(foot + Vector3(0.0, 1.7, 0.0) + arm * 0.6, 2.4, 7.5, _warm())
+		_lamp(foot + Vector3(0.0, 1.7, 0.0) + arm * 0.6, 1.15, 5.0, _warm())
 		_zone.block(p, 0.28)
 		_zone.reserve(p, 0.8)
 	_done(b)
@@ -355,7 +381,7 @@ static func lantern(b: LowPolyMesh, glow: LowPolyMesh, hook: Vector3, pal: Palet
 	LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.11, 0.0), Vector2(0.12, 0.05), Vector2(0.0, 0.05)]), 6,
 		PackedColorArray([iron]), t, null, 0.0)
 	LowPolyShapes.lathe(glow, PackedVector2Array([Vector2(0.0, 0.05), Vector2(0.09, 0.05), Vector2(0.105, 0.16), Vector2(0.09, 0.27), Vector2(0.0, 0.27)]), 6,
-		PackedColorArray([pal.sun.lerp(pal.flower_yellow, 0.4)]), t, null, 0.0)
+		PackedColorArray([pal.lamp_glass.darkened(0.45)]), t, null, 0.0)
 
 
 ## Près du gros rocher : feu de camp éteint, rondins pour s'asseoir et cairn.
@@ -415,7 +441,7 @@ func _build_fire(at: Vector3) -> void:
 			PackedColorArray([tint]), Transform3D.IDENTITY, null, 0.0)  # sans _rng : le reste du décor ne bouge pas
 		var out := Vector3(cos(k * 2.1), 0.0, sin(k * 2.1)) * (0.0 if k == 0 else 0.17)
 		LowPolyShapes.make_instance(_fire, b.commit(mat), Transform3D(Basis.IDENTITY, out), false)
-	_fire_lamp = _lamp(at + Vector3(0.0, 0.9, 0.0), 3.0, 8.5, _pal.dusk_horizon)
+	_fire_lamp = _lamp(at + Vector3(0.0, 0.9, 0.0), 1.7, 6.0, _pal.dusk_horizon)
 
 
 func _log(b: LowPolyMesh, p0: Vector3, p1: Vector3, r: float) -> void:

@@ -21,6 +21,8 @@ var _pearls: LowPolyMesh
 var _lamps: Array[OmniLight3D] = []
 var _bell: Node3D
 var _bell_t: float = -1.0
+var _time: float = 0.0
+var _lit: float = 0.0
 static var _pearl_mat: StandardMaterial3D
 
 
@@ -85,12 +87,17 @@ func ring_bell() -> void:
 func set_night(night: float) -> void:
 	pearl_material(_pal).emission_energy_multiplier = lerpf(0.25, 1.6, night)
 	var lit: float = smoothstep(0.1, 0.8, night)
+	_lit = lit
 	for lamp: OmniLight3D in _lamps:
 		lamp.visible = lit > 0.01
 		lamp.light_energy = float(lamp.get_meta(&"energy")) * lit
 
 
 func _process(delta: float) -> void:
+	_time += delta
+	if _lit > 0.01:
+		for lamp: OmniLight3D in _lamps:
+			lamp.light_energy = float(lamp.get_meta(&"energy")) * _lit * PondDecor.lamp_flicker(_time, PondDecor.lamp_seed(lamp))
 	if _bell == null or _bell_t < 0.0:
 		return
 	_bell_t += delta
@@ -131,6 +138,7 @@ func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> void:
 	lamp.light_specular = 0.0
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 75.0
+	lamp.omni_attenuation = 1.6
 	lamp.set_meta(&"energy", energy)
 	add_child(lamp)
 	_lamps.append(lamp)
@@ -229,7 +237,7 @@ func _build_talent_tree(t: Transform3D) -> void:
 	LowPolyShapes.blob(_pearls, t * Vector3(0.0, 1.14, -2.42), Vector3.ONE * 0.12, 1, _pal.panel.lerp(_pal.flower_violet, 0.12), _rng, 0.02, 0.03)
 	_block_at(t, Vector3(0.0, 0.0, -2.5), 0.45)
 	_done(b)
-	_lamp(t * Vector3(0.0, 4.2, -1.2), 2.2, 9.0, _pal.panel.lerp(_pal.flower_violet, 0.25))
+	_lamp(t * Vector3(0.0, 4.2, -1.2), 0.9, 5.5, _pal.panel.lerp(_pal.flower_violet, 0.3).darkened(0.1))
 	_add_place(&"talents", "Arbre des talents", &"tree", t * Vector3(0.0, 0.0, -3.6), t * Vector3(0.0, 2.0, 0.0))
 
 
@@ -297,7 +305,7 @@ func _build_museum(t: Transform3D) -> void:
 	_painted_fish(b, pediment, 1.1, _pal.accent)
 	_block_rect(t, Vector3.ZERO, Vector2(hw + 0.3, hd + 0.3))
 	_done(b)
-	_lamp(t * Vector3(0.0, top_y - 0.2, -hd - 1.2), 2.0, 6.5, _pal.sun.lerp(_pal.flower_yellow, 0.4))
+	_lamp(t * Vector3(0.0, top_y - 0.2, -hd - 1.2), 1.05, 4.5, _pal.lamp_light)
 	PondDecor.lantern(b, _glow, t * Vector3(0.0, top_y - 0.02, -hd - 1.2), _pal)
 	_add_place(&"musee", "Musée de l'Aquapédia", &"book", t * Vector3(0.0, 0.0, -hd - 2.9), t * Vector3(0.0, 1.5, 0.0))
 
@@ -365,7 +373,7 @@ func _build_workshop(t: Transform3D) -> void:
 		_block_rect(t, Vector3(sx * hw, 0.0, 0.0), Vector2(0.15, hd), 0.6, 0.35)
 	PondDecor.lantern(b, _glow, t * Vector3(0.0, front_y - 0.22, -hd + 0.05), _pal)
 	_done(b)
-	_lamp(t * Vector3(0.0, front_y - 0.7, -hd + 0.3), 2.2, 6.5, _pal.sun.lerp(_pal.flower_yellow, 0.4))
+	_lamp(t * Vector3(0.0, front_y - 0.7, -hd + 0.3), 1.1, 4.5, _pal.lamp_light)
 	_add_place(&"atelier", "Atelier", &"hammer", t * Vector3(0.0, 0.0, -hd - 1.3), t * Vector3(0.0, 1.0, 0.0))
 
 
@@ -427,14 +435,14 @@ func _build_arch(t: Transform3D) -> void:
 	PondDecor.lantern(b, _glow, t * Vector3(-half - 0.35, top - 0.55, 0.0), _pal)
 	LowPolyShapes.limb(b, t * Vector3(-half, top - 0.55, 0.0), t * Vector3(-half - 0.4, top - 0.5, 0.0), 0.04, 0.035, 5, wood, _rng)
 	_done(b)
-	_lamp(t * Vector3(-half - 0.35, top - 1.1, -0.4), 2.2, 7.0, _pal.sun.lerp(_pal.flower_yellow, 0.4))
+	_lamp(t * Vector3(-half - 0.35, top - 1.1, -0.4), 1.1, 5.0, _pal.lamp_light)
 	# Cloche : nœud à part, pour qu'elle se balance quand une run part.
 	_bell = Node3D.new()
 	_bell.name = "Cloche"
 	add_child(_bell)
 	_bell.global_transform = Transform3D(t.basis, arm_to)
 	var bell := LowPolyMesh.new()
-	var bronze: Color = _pal.flower_yellow.darkened(0.32).lerp(_pal.wood, 0.15)
+	var bronze: Color = _pal.fisher_brass.darkened(0.25)
 	LowPolyShapes.limb(bell, Vector3.ZERO, Vector3(0.0, -0.14, 0.0), 0.02, 0.02, 4, _pal.cloth_dark)
 	LowPolyShapes.lathe(bell, PackedVector2Array([Vector2(0.0, -0.13), Vector2(0.1, -0.15), Vector2(0.14, -0.3), Vector2(0.24, -0.46),
 		Vector2(0.22, -0.48), Vector2(0.0, -0.44)]), 10, PackedColorArray([bronze.lightened(0.05), bronze, bronze, bronze.darkened(0.1), bronze.darkened(0.2)]),

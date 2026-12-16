@@ -42,8 +42,8 @@ func _ready() -> void:
 ## Lanternes : lueur basse et vacillante (toujours la nuit).
 func set_night(night: float) -> void:
 	for lamp: OmniLight3D in _lamps:
-		lamp.set_meta(&"energy", lerpf(0.6, 1.35, night))
-		lamp.omni_range = lerpf(2.6, 4.6, night)
+		lamp.set_meta(&"energy", lerpf(0.5, 0.95, night))
+		lamp.omni_range = lerpf(2.6, 3.8, night)
 
 
 func _process(delta: float) -> void:
@@ -114,7 +114,7 @@ func _animate(delta: float) -> void:
 	_sign.rotation.x = 0.05 * sin(_time * 0.7)
 	for lamp: OmniLight3D in _lamps:
 		var e: float = float(lamp.get_meta(&"energy", 1.0))
-		lamp.light_energy = e * (0.85 + 0.1 * sin(_time * 8.1 + lamp.position.x * 3.0) + 0.05 * sin(_time * 21.0))
+		lamp.light_energy = e * PondDecor.lamp_flicker(_time, PondDecor.lamp_seed(lamp))
 
 
 # --- Construction ---------------------------------------------------------------
@@ -262,9 +262,10 @@ func _build_stall() -> void:
 	for at: Vector3 in [Vector3(-1.45, 1.85, -0.9), Vector3(1.45, 1.85, -0.9), Vector3(0.3, 1.9, 1.2)]:
 		var lamp := OmniLight3D.new()
 		lamp.position = at
-		lamp.light_color = _pal.folk_flame
+		lamp.light_color = _pal.lamp_light
 		lamp.light_energy = 0.9
 		lamp.omni_range = 3.0
+		lamp.omni_attenuation = 1.6
 		lamp.light_specular = 0.0
 		lamp.distance_fade_enabled = true
 		lamp.distance_fade_begin = 40.0
