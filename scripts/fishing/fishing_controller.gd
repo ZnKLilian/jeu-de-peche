@@ -101,6 +101,9 @@ func _ready() -> void:
 	_creel.name = "Bourriche"
 	add_child(_creel)
 	EventBus.round_started.connect(_on_round_started)
+	EventBus.item_triggered.connect(func(_id: StringName, text: String) -> void:
+		if phase != Phase.OFF:
+			feedback.emit(text, &"info", bobber.global_position + Vector3(0.0, 0.6, 0.0)))
 
 
 # --- Entrée et sortie d'un spot ----------------------------------------------
@@ -159,7 +162,7 @@ func is_busy() -> bool:
 
 
 func combo_multiplier() -> float:
-	return minf(COMBO_MAX, 1.0 + COMBO_STEP * combo)
+	return minf(COMBO_MAX, 1.0 + maxf(COMBO_STEP, RunState.effect(&"combo_step")) * combo)
 
 
 # --- Boucle -----------------------------------------------------------------
@@ -187,6 +190,8 @@ func _process(delta: float) -> void:
 			if just_pressed:
 				if RunState.can_cast():
 					_set_phase(Phase.CHARGING)
+				elif RunState.shop_open():
+					feedback.emit("Le marchand t'attend à l'étal", &"info", fisher.rod_tip.global_position)
 				else:
 					feedback.emit("Plus de lancers", &"info", fisher.rod_tip.global_position)
 		Phase.CHARGING:
@@ -460,6 +465,7 @@ func _update_fight(delta: float, pressed: bool) -> void:
 
 func _lose(text: String, sound: StringName) -> void:
 	feedback.emit(text, &"bad", bobber.global_position)
+	RunState.on_catch_failed()  # Gant de cuir : lancer rendu (message via EventBus.item_triggered)
 	AudioManager.play(sound)
 	fisher.react(&"epaules")
 	_reset_combo()
@@ -471,6 +477,7 @@ func _lose(text: String, sound: StringName) -> void:
 func _miss(text: String) -> void:
 	bite_window.emit(false)
 	feedback.emit(text, &"bad", bobber.global_position)
+	RunState.on_catch_failed()
 	AudioManager.play(&"rate")
 	fisher.react(&"epaules")
 	_reset_combo()
@@ -537,6 +544,10 @@ func _land() -> void:
 	var first_of_species: bool = previous <= 0.0
 	var record: bool = not first_of_species and cm > previous
 	var value: BigNumber = EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier(), muts)
+	# Hameçon double : la prise compte deux fois.
+	if RunState.roll_double(_rng):
+		value = value.times(2.0)
+		feedback.emit("Hameçon double : ×2 !", &"info", bobber.global_position + Vector3(0.0, 0.6, 0.0))
 	var rank_before: int = EconomyManager.collection_rank(_fish)
 	EconomyManager.register_catch(_fish, cm, _perfect, combo, value, muts)
 	var rank_after: int = EconomyManager.collection_rank(_fish)

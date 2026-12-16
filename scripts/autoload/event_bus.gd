@@ -17,6 +17,10 @@ signal collection_rank_up(fish: FishData, rank: int)
 signal fish_caught(fish: FishData, value: BigNumber, perfect: bool)
 ## Une run commence (or et améliorations remis à zéro).
 signal run_started
+## Le marchand a changé (achat, vente, relance, offre) : son panneau se met à jour.
+signal shop_changed
+## Un objet vient d'agir (ex. « Plume de héron : +1 lancer ») : message près du bouchon.
+signal item_triggered(id: StringName, text: String)
 ## Qualité graphique changée (GameOptions.level()) : éclairage et herbe s'adaptent.
 signal graphics_changed
 ## Une manche commence (numéro 1, 2…).

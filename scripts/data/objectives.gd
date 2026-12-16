@@ -23,7 +23,7 @@ const LISTS := {
 	],
 	"minutes": [
 		["Gagne 100 pièces d'or", "earned", 100, 25],
-		["Canne au niveau 5", "level:canne", 5, 50],
+		["Canne au niveau 3", "level:canne", 3, 50],
 		["Découvre 5 espèces (touche C : Aquapédia)", "discovered", 5, 60],
 		["Pêche un brochet", "species:brochet", 1, 75],
 		["Gagne 1 500 pièces d'or", "earned", 1500, 200],
@@ -31,15 +31,15 @@ const LISTS := {
 		["Enchaîne 10 prises sans en rater", "best_combo", 10, 250],
 	],
 	"heures": [
-		["Canne au niveau 10 (effet doublé)", "level:canne", 10, 500],
+		["Canne au niveau 6", "level:canne", 6, 500],
 		["Gagne 25 000 pièces d'or", "earned", 25000, 2500],
 		["Découvre 10 espèces de l'étang", "discovered", 10, 3000],
 		["Pêche un poisson mutant", "mutations", 1, 4000],
-		["Tout le matériel au niveau 10", "all_levels", 10, 5000],
+		["Tout le matériel au niveau 3", "all_levels", 3, 5000],
 		["Cumule 30 rangs dans l'Aquapédia", "collection", 30, 15000],
 		["Combo maximal : 20 prises d'affilée", "best_combo", 20, 7500],
 		["Gagne 250 000 pièces d'or", "earned", 250000, 25000],
-		["Canne au niveau 25", "level:canne", 25, 50000],
+		["Canne au niveau 8", "level:canne", 8, 50000],
 	],
 }
 

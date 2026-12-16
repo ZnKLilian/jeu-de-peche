@@ -72,6 +72,8 @@ var _round_label: Label
 var _boss_pill: PanelContainer
 var _quota_label: Label
 var _quota_bar: FillBar
+## Entre deux manches : « Marchand à l'étal · E ».
+var _shop_hint: HBoxContainer
 var _casts_label: Label
 var _casts_icon: UIIcon
 var _end_hint: HBoxContainer
@@ -117,6 +119,7 @@ func _ready() -> void:
 	EventBus.run_started.connect(_refresh_run)
 	EventBus.round_started.connect(func(_r: int) -> void: _refresh_run())
 	EventBus.round_ended.connect(func(_report: Dictionary) -> void: _refresh_run())
+	EventBus.shop_changed.connect(_refresh_run)
 	EventBus.casts_changed.connect(func(_left: int) -> void:
 		_refresh_run()
 		_bump(_casts_label))
@@ -282,12 +285,16 @@ func _refresh_run() -> void:
 	_quota_bar.value = 1.0 if quota.is_zero() else clampf(GameState.gold.ratio(quota), 0.0, 1.0)
 	_quota_bar.color = UITheme.leaf() if reached else UITheme.gold()
 	_quota_bar.queue_redraw()
-	var left: int = RunState.casts_left
-	_casts_label.text = "%d lancer%s" % [left, "s" if left > 1 else ""]
+	var left: int = RunState.casts_left if RunState.round_open else RunState.next_casts()
+	_casts_label.text = ("%d lancer%s" if RunState.round_open else "Prochaine : %d lancer%s") % [left, "s" if left > 1 else ""]
 	var low: bool = RunState.round_open and left <= 2
 	_casts_label.add_theme_color_override("font_color", UITheme.coral().darkened(0.2) if low else UITheme.ink())
 	_casts_icon.set_icon(&"rod", UITheme.coral() if low else UITheme.ink(0.8))
 	_end_hint.visible = RunState.round_open and left > 0
+	_shop_hint.visible = RunState.shop_open()
+	if RunState.shop_open():
+		_quota_label.text = "%s / %s" % [GameState.gold.format(), quota.format()]
+		_round_label.text = "Avant la manche %s" % RunState.round_label(RunState.current_round)
 
 
 func _refresh_objectives() -> void:
@@ -348,6 +355,8 @@ func _refresh_shortcuts() -> void:
 		_shortcuts.visible = _mode != "hidden" and not _shop_open
 		_book_chip.visible = _mode in ["explore", "fishing"]
 		_travel_chip.visible = _mode == "explore"
+		# Les améliorations s'achètent chez le marchand, entre deux manches (plus de tiroir Tab).
+		_shop_chip.visible = false
 
 
 # --- Événements ------------------------------------------------------------------
@@ -482,6 +491,12 @@ func _build_top() -> void:
 	casts.add_child(_end_hint)
 	_end_hint.add_child(UITheme.keycap("Entrée", 11))
 	_end_hint.add_child(UITheme.make_label("finir la manche", 13, 0.55))
+	_shop_hint = HBoxContainer.new()
+	_shop_hint.add_theme_constant_override("separation", 6)
+	_shop_hint.visible = false
+	casts.add_child(_shop_hint)
+	_shop_hint.add_child(UITheme.keycap("E", 11))
+	_shop_hint.add_child(UITheme.make_label("marchand à l'étal (T : voyager)", 13, 0.55))
 
 
 func _build_objectives() -> void:

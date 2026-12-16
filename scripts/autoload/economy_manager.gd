@@ -7,6 +7,7 @@ extends Node
 ##   espèce × zone × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × Aquapédia × (1,25 si Parfait) × combo
 
 const UPGRADE_DIR: String = "res://resources/upgrades"
+const ITEM_DIR: String = "res://resources/items"
 const FISH_DIR: String = "res://resources/fish"
 const ZONE_VALUE := {&"etang": 1.0}
 const PERFECT_BONUS: float = 1.25
@@ -25,6 +26,9 @@ const ZONE_NAMES := {&"etang": "Étang"}
 
 ## Améliorations du matériel, triées pour l'affichage.
 var upgrades: Array[UpgradeData] = []
+## Objets à effet du marchand, dans l'ordre d'affichage.
+var items: Array[ItemData] = []
+var _items_by_id: Dictionary = {}
 ## Espèces connues : identifiant → FishData.
 var species: Dictionary = {}
 ## Vrai pendant une partie (le temps de jeu et les objectifs avancent).
@@ -38,6 +42,12 @@ var _by_id: Dictionary = {}
 
 func _ready() -> void:
 	_load_upgrades(UPGRADE_DIR, upgrades)
+	for path: String in _list_resources(ITEM_DIR):
+		var it := load(path) as ItemData
+		if it != null:
+			items.append(it)
+			_items_by_id[it.id] = it
+	items.sort_custom(func(a: ItemData, b: ItemData) -> bool: return a.sort_order < b.sort_order)
 	for path: String in _list_resources(FISH_DIR):
 		var f := load(path) as FishData
 		if f != null:
@@ -67,8 +77,27 @@ static func size_factor(fish: FishData, cm: float) -> float:
 
 
 func catch_value(fish: FishData, cm: float, perfect: bool, combo_multiplier: float, muts: Array = []) -> BigNumber:
-	var bonus: float = (1.0 + rod_value_bonus()) * collection_bonus() * combo_multiplier
-	return _value_with(fish, cm, muts, bonus * (PERFECT_BONUS if perfect else 1.0))
+	var bonus: float = (1.0 + rod_value_bonus()) * collection_bonus() * combo_multiplier * item_value_multiplier(fish, muts)
+	return _value_with(fish, cm, muts, bonus * (perfect_bonus() if perfect else 1.0))
+
+
+## Multiplicateur des objets de la run sur une prise (Communs, mutants).
+func item_value_multiplier(fish: FishData, muts: Array) -> float:
+	var m: float = 1.0
+	if Rarities.rank(fish.rarity) <= Rarities.rank(&"peu_commun"):
+		m *= maxf(RunState.effect(&"common_value"), 1.0)
+	if not muts.is_empty():
+		m *= maxf(RunState.effect(&"mutant_value"), 1.0)
+	return m
+
+
+## Bonus d'un ferrage Parfait : ×1,25, ou plus avec le Bouchon fétiche.
+func perfect_bonus() -> float:
+	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus"))
+
+
+func item(id: StringName) -> ItemData:
+	return _items_by_id.get(id)
 
 
 ## Valeur d'une espèce avant taille, mutation et bonus.
@@ -118,7 +147,7 @@ func _note_catch(fish: FishData, cm: float) -> void:
 
 ## Chance totale du joueur : améliorations (+ lancer parfait).
 func luck(lucky_cast: bool) -> float:
-	return effect(&"chance") + (LUCKY_CAST_BONUS if lucky_cast else 0.0)
+	return effect(&"chance") + RunState.effect(&"luck") + (LUCKY_CAST_BONUS if lucky_cast else 0.0)
 
 
 ## Espèces d'une zone, de la plus courante à la plus rare.

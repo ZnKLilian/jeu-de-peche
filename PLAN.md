@@ -61,8 +61,8 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 |---|---|
 | État de la run (graine, zone, manche, lancers, or, quota, objets) | `scripts/autoload/run_state.gd` ✅ (sans zones ni objets) |
 | Déroulé des manches, règles de boss | `scripts/run/round_controller.gd`, `scripts/run/boss_rules.gd` |
-| Marchand de manche | `scripts/run/shop.gd`, `scripts/ui/shop_panel.gd` |
-| Objets à effet | `scripts/data/item_data.gd`, `resources/items/*.tres`, `scripts/run/item_effects.gd` |
+| Marchand de manche | règles dans `scripts/autoload/run_state.gd`, panneau `scripts/ui/shop_panel.gd` ✅ |
+| Objets à effet | `scripts/data/item_data.gd`, `resources/items/*.tres` ✅ (effets lus par `RunState.effect()`) |
 | Talents | `scripts/data/talent_data.gd`, `resources/talents/*.tres`, `scripts/ui/talent_tree_panel.gd` |
 | Pêcheurs de départ | `scripts/data/fisher_data.gd`, `resources/fishers/*.tres`, `scripts/ui/fisher_select_panel.gd` |
 | Défis et déblocages | `scripts/data/challenge_data.gd`, `resources/challenges/*.tres`, `scripts/ui/challenge_board.gd`, `unlock_panel.gd` |
@@ -92,7 +92,7 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 
 1. ✅ **Nettoyage** : suppressions de la section « Supprimé » ; le jeu se lance toujours, on pêche sans fin à l'étang.
 2. ✅ **Run minimale** : `run_state`, manches, lancers, quota, défaite / victoire sur 2 manches à l'étang, récapitulatif. (Écrite, pas encore essayée dans Godot.)
-3. **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets.
+3. ✅ **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets. (Écrit, pas encore essayé dans Godot ; run provisoire de 4 manches, étal atteint à pied.)
 4. **Village et méta** : lieux autour de la mare, perles, arbre de talents, Aquapédia conservée, 2 pêcheurs de départ, défis.
 5. **Zones et boss**, une par une (rivière d'abord).
 6. **Contenu et finitions**, puis équilibrage par `run_sim.gd`.

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"hamecon_double"
+display_name = "Hameçon double"
+description = "Une prise sur cinq compte deux fois."
+icon = &"hook"
+price = 12.0
+effect = &"double_chance"
+amount = 0.2
+sort_order = 10

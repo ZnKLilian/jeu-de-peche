@@ -1,15 +1,17 @@
 class_name GearLook
 extends RefCounted
-## Apparence du matériel selon les améliorations : cinq allures par amélioration, une par palier (niveaux 10, 25, 50, 100).
-## Purement visuel. Les couleurs viennent de la palette ; le choix des paliers suit `UpgradeData.MILESTONES`.
+## Apparence du matériel selon les améliorations : cinq allures par amélioration, une par palier (niveaux 2, 4, 6, 8).
+## Purement visuel. Les couleurs viennent de la palette. Les niveaux repartent de zéro à chaque run :
+## les paliers sont donc à l'échelle d'une run (quelques achats chez le marchand).
 
 const TIERS: int = 5
+const LOOK_LEVELS: Array[int] = [2, 4, 6, 8]
 
 
 ## Allure (0 à 4) pour un niveau d'amélioration.
 static func tier(level: int) -> int:
 	var n: int = 0
-	for m: int in UpgradeData.MILESTONES:
+	for m: int in LOOK_LEVELS:
 		if level >= m:
 			n += 1
 	return mini(n, TIERS - 1)

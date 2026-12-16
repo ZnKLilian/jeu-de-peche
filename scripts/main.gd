@@ -80,6 +80,8 @@ var _aquapedia: AquapediaPanel
 var _travel: TravelPanel
 var _run_panel: RunPanel
 var _mod: ModMenuPanel
+## Marchand de manche (étal du comptoir, entre deux manches).
+var _shop: ShopPanel
 ## Compteur d'images (option Essais → Compteur d'images).
 var _fps_label: Label
 var _fps_wait: float = 0.0
@@ -161,10 +163,14 @@ func _build_ui() -> void:
 	_travel.chosen.connect(_travel_to)
 	layer.add_child(_travel)
 	_run_panel = RunPanel.new()
-	_run_panel.next_round_requested.connect(_next_round)
+	_run_panel.continue_requested.connect(_after_round_report)
 	_run_panel.new_run_requested.connect(_new_run)
 	_run_panel.menu_requested.connect(_leave_to_menu)
 	layer.add_child(_run_panel)
+	_shop = ShopPanel.new()
+	_shop.closed.connect(_on_overlay_closed)
+	_shop.next_round_requested.connect(_next_round)
+	layer.add_child(_shop)
 	_mod = ModMenuPanel.new()
 	_mod.closed.connect(_on_overlay_closed)
 	_mod.request.connect(_on_mod_request)
@@ -256,11 +262,7 @@ func _input(event: InputEvent) -> void:
 		_open_mod()
 		get_viewport().set_input_as_handled()
 		return
-	if state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"shop") \
-			and not _aquapedia.visible:
-		_econ.toggle_shop()
-		get_viewport().set_input_as_handled()
-	elif state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"collection") and not _aquapedia.visible:
+	if state in [State.EXPLORING, State.FISHING] and event.is_action_pressed(&"collection") and not _aquapedia.visible:
 		_open_aquapedia()
 		get_viewport().set_input_as_handled()
 	elif state == State.EXPLORING and event.is_action_pressed(&"travel"):
@@ -285,10 +287,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_transition.custom_step(ENTER_DURATION + 1.0)
 				get_viewport().set_input_as_handled()
 		State.EXPLORING:
-			if event.is_action_pressed(&"shop"):
-				_econ.toggle_shop()
-				get_viewport().set_input_as_handled()
-			elif event.is_action_pressed(&"pause"):
+			if event.is_action_pressed(&"pause"):
 				if _econ.is_shop_open():
 					_econ.set_shop_open(false)
 				else:
@@ -306,10 +305,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				fisher.start_inspect()
 				get_viewport().set_input_as_handled()
 		State.FISHING:
-			if event.is_action_pressed(&"shop"):
-				_econ.toggle_shop()
-				get_viewport().set_input_as_handled()
-			elif event.is_action_pressed(&"pause") and _econ.is_shop_open():
+			if event.is_action_pressed(&"pause") and _econ.is_shop_open():
 				_econ.set_shop_open(false)
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed(&"interact") or event.is_action_pressed(&"pause"):
@@ -478,7 +474,7 @@ func _setup_fishing() -> void:
 	_fishing.line = fishing_line
 	_fishing.zone = zone
 	_fishing.species = POND_FISH
-	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible or _run_panel.visible or _mod.visible
+	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _aquapedia.visible or _run_panel.visible or _mod.visible or _shop.visible
 	add_child(_fishing)
 	_fishing.power_changed.connect(_hud.set_power)
 	_fishing.fight_changed.connect(_hud.set_fight)
@@ -654,7 +650,12 @@ func _update_prompt() -> void:
 	if fisher.is_inspecting() or _overlay_open():
 		text = ""
 	elif _near_stand:
-		text = "Améliorations  ·  %s" % zone.stand.display_name
+		if RunState.shop_open():
+			text = "Marchand  ·  %s" % zone.stand.display_name
+		elif RunState.active:
+			text = "Le marchand ouvre entre deux manches"
+		else:
+			text = zone.stand.display_name
 	elif _near_spot != null:
 		text = "Pêcher ici  ·  %s" % _near_spot.display_name
 	_hud.show_prompt(text)
@@ -663,13 +664,14 @@ func _update_prompt() -> void:
 ## Le marchand salue et la boutique des améliorations s'ouvre (en attendant le marchand de manche).
 func _visit_stand() -> void:
 	zone.stand.greet()
-	if not _econ.is_shop_open():
-		_econ.toggle_shop()
+	if RunState.shop_open() and not _overlay_open():
+		_hold_player()
+		_shop.open()
 
 
 ## Vrai si un panneau couvre le jeu : les touches ne s'adressent qu'à lui.
 func _overlay_open() -> bool:
-	return _aquapedia.visible or _travel.visible or _run_panel.visible or _mod.visible
+	return _aquapedia.visible or _travel.visible or _run_panel.visible or _mod.visible or _shop.visible
 
 
 # --- Run : fin de manche, manche suivante, nouvelle run -----------------------------
@@ -707,9 +709,20 @@ func _end_round() -> void:
 	SaveManager.save_game()
 
 
+## Bilan refermé : le joueur va à pied jusqu'au marchand (en pêche, il se relève d'abord).
+func _after_round_report() -> void:
+	SaveManager.save_game()
+	if state == State.FISHING:
+		_stand()
+	else:
+		_on_overlay_closed()
+
+
+## « Lancer la manche » depuis l'étal du marchand.
 func _next_round() -> void:
 	RunState.open_round()
 	SaveManager.save_game()
+	_hud.show_spot_title("Manche %s" % RunState.round_label(RunState.current_round))
 	_on_overlay_closed()
 
 
@@ -975,6 +988,9 @@ func _run_debug(delta: float) -> void:
 		if action == "cycle":
 			_cycle.forced_hour = -1.0
 			continue
+		if action.begins_with("objet_"):
+			RunState.debug_toggle_item(StringName(action.trim_prefix("objet_")))
+			continue
 		if action.begins_with("mutation_"):
 			EconomyManager.forced_mutation = StringName(action.trim_prefix("mutation_"))
 			continue
@@ -1025,18 +1041,24 @@ func _run_debug(delta: float) -> void:
 				camera.make_current()
 			"continuer":
 				_start_game(true)
-			"comptoir":
+			"comptoir", "marchand":
 				if state == State.EXPLORING:
 					fisher.global_position = zone.stand.approach
 					_visit_stand()
-			"boutique":
-				_econ.toggle_shop()
 			"finmanche":
 				_end_round()
-			"suivante":
+			"suivante":  # referme le bilan ou le marchand, puis lance la manche suivante
 				if _run_panel.visible:
 					_run_panel.close_panel()
+				if _shop.visible:
+					_shop.close_panel()
+				if RunState.shop_open():
 					_next_round()
+			"relance":
+				RunState.reroll()
+			"acheterobjet":
+				if not RunState.offers.is_empty():
+					RunState.buy_item(RunState.offers[0])
 			"nouvellerun":
 				if _run_panel.visible:
 					_run_panel.close_panel()

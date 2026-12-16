@@ -1,17 +1,21 @@
 extends Node
-## Run en cours : manches, lancers, quota, résultat et récapitulatif.
+## Run en cours : manches, lancers, quota, marchand, objets, résultat et récapitulatif.
 ##
 ## Une manche donne un nombre de lancers. Chaque prise ajoute sa valeur à l'or en poche (GameState.gold).
 ## En fin de manche, chaque lancer non utilisé rapporte CAST_BONUS pièces, puis le quota est prélevé
 ## sur l'or en poche : s'il n'y en a pas assez, la run est perdue. La dernière manche gagnée termine la run.
 ##
-## Sauvegarde : seul l'état du début de la manche en cours est gardé (or, améliorations, compteurs).
-## Quitter puis « Continuer » reprend donc au début de cette manche. La collection, elle, est conservée.
+## Entre deux manches, le marchand ouvre à l'étal du comptoir (le joueur y va à pied) : améliorations,
+## objets à effet (OFFER_COUNT tirés au hasard, MAX_ITEMS emplacements), lancers en plus, relance.
+## La manche suivante se lance depuis l'étal.
 ##
-## Run minimale : deux manches à l'étang (une normale, puis une « manche boss » sans boss ni règle spéciale).
+## Sauvegarde : l'état du début de la manche en cours, ou de l'arrivée chez le marchand (or, améliorations,
+## objets, compteurs). Quitter puis « Continuer » reprend à ce moment-là. La collection, elle, est conservée.
+##
+## Run provisoire : quatre manches à l'étang (1-A, 1-B, 2-A, 2-B), les « manches boss » sans boss ni règle.
 
 ## Nombre de manches d'une run.
-const ROUNDS: int = 2
+const ROUNDS: int = 4
 ## Lancers par manche normale et par manche boss.
 const CASTS: int = 10
 const BOSS_CASTS: int = 8
@@ -22,13 +26,23 @@ const BOSS_QUOTA: float = 1.3
 ## Or rapporté par chaque lancer non utilisé, en fin de manche.
 const CAST_BONUS: float = 3.0
 
+## Marchand : objets proposés, emplacements, relance (5, +2 par relance de la même visite),
+## lancer en plus (8, +50 % par achat dans la run), intérêts du Bas de laine plafonnés à 20 % du quota.
+const OFFER_COUNT: int = 3
+const MAX_ITEMS: int = 5
+const REROLL_BASE: float = 5.0
+const REROLL_STEP: float = 2.0
+const CAST_PRICE: float = 8.0
+const CAST_GROWTH: float = 1.5
+const INTEREST_CAP: float = 0.2
+
 ## Vrai pendant une run (même entre deux manches) ; faux une fois la run gagnée ou perdue.
 var active: bool = false
-## Graine de la run (affichée, et reprise plus tard pour les tirages de zones et de boutiques).
+## Graine de la run (affichée ; elle fixe aussi l'offre du marchand).
 var run_seed: int = 0
-## Manche en cours (1 à ROUNDS).
+## Manche en cours, ou prochaine manche quand on est chez le marchand (1 à ROUNDS).
 var current_round: int = 0
-## Vrai quand la manche est en cours ; faux entre deux manches (le joueur n'a pas encore relancé).
+## Vrai quand la manche est en cours ; faux entre deux manches (le marchand est ouvert).
 var round_open: bool = false
 var casts_left: int = 0
 var quota: BigNumber = BigNumber.new()
@@ -37,10 +51,21 @@ var result: StringName = &""
 ## Compteurs de la run : prises, Parfaits, or pêché, manches gagnées, durée (s), meilleure prise.
 var stats: Dictionary = {}
 
-## Début de la manche en cours, pour la sauvegarde : or, améliorations et compteurs de la run.
-var _start_gold: BigNumber = BigNumber.new()
-var _start_upgrades: Dictionary = {}
-var _start_stats: Dictionary = {}
+## Objets possédés (ordre d'achat) et prix payé pour chacun (la vente en rend la moitié).
+var items: Array[StringName] = []
+var item_paid: Dictionary = {}
+## Offre du marchand pour cette visite (un objet acheté en sort).
+var offers: Array[StringName] = []
+## Relances de la visite en cours.
+var rerolls: int = 0
+## Lancers achetés dans la run (pour le prix) et en attente pour la prochaine manche.
+var casts_bought: int = 0
+var bonus_casts: int = 0
+## Gant de cuir : vrai une fois le lancer rendu dans la manche.
+var miss_refunded: bool = false
+
+## Moment sauvegardé (début de manche ou arrivée chez le marchand).
+var _saved: Dictionary = {}
 
 
 func _ready() -> void:
@@ -63,12 +88,17 @@ func clear() -> void:
 	quota = BigNumber.new()
 	result = &""
 	stats = _empty_stats()
-	_start_gold = BigNumber.new()
-	_start_upgrades = {}
-	_start_stats = stats.duplicate(true)
+	items.clear()
+	item_paid.clear()
+	offers.clear()
+	rerolls = 0
+	casts_bought = 0
+	bonus_casts = 0
+	miss_refunded = false
+	_saved = {}
 
 
-## Nouvelle run : l'or et les améliorations repartent de zéro, la collection est gardée.
+## Nouvelle run : l'or, les améliorations et les objets repartent de zéro, la collection est gardée.
 func start_run(wanted_seed: int = 0) -> void:
 	clear()
 	active = true
@@ -100,6 +130,11 @@ static func quota_for(r: int) -> BigNumber:
 ## Numéro de la zone (1, 2…) et lettre de la manche (A normale, B boss), ex. « 1-B ».
 static func round_label(r: int) -> String:
 	return "%d-%s" % [ceili(r / 2.0), "B" if is_boss_round(r) else "A"]
+
+
+## Lancers de la manche `current_round` une fois lancée : de base, achetés, Montre à gousset.
+func next_casts() -> int:
+	return casts_for(current_round) + bonus_casts + int(effect(&"extra_casts"))
 
 
 ## Vrai si le joueur peut lancer : hors run, ou manche en cours avec au moins un lancer.
@@ -135,8 +170,8 @@ func gold_missing() -> BigNumber:
 	return quota.minus(GameState.gold)
 
 
-## Fin de la manche : bonus des lancers restants, puis le quota est prélevé.
-## Renvoie le bilan : { round, label, quota, bonus, casts_left, gold_before, gold_after, success, last }.
+## Fin de la manche : bonus des lancers restants, intérêts (Bas de laine), puis le quota est prélevé.
+## Renvoie le bilan : { round, label, quota, bonus, interest, casts_left, gold_before, gold_after, success, last }.
 func end_round() -> Dictionary:
 	if not active or not round_open:
 		return {}
@@ -147,6 +182,16 @@ func end_round() -> Dictionary:
 		"casts_left": casts_left, "boss": is_boss_round(current_round),
 	}
 	GameState.gold = GameState.gold.plus(bonus)
+	var interest := BigNumber.new()
+	var rate: float = effect(&"interest")
+	if rate > 0.0:
+		var cap: BigNumber = quota.times(INTEREST_CAP)
+		interest = GameState.gold.times(rate)
+		if interest.compare(cap) > 0:
+			interest = cap
+		interest = BigNumber.of(floorf(interest.to_float())) if interest.to_float() < 1.0e9 else interest
+		GameState.gold = GameState.gold.plus(interest)
+	report["interest"] = interest
 	report["gold_before"] = GameState.gold
 	var success: bool = GameState.gold.ge(quota)
 	report["success"] = success
@@ -162,49 +207,29 @@ func end_round() -> Dictionary:
 	elif current_round >= ROUNDS:
 		_finish(&"victoire")
 	else:
-		# La manche suivante est prête (et sauvegardée) : elle commence quand le joueur relance.
+		# Le marchand ouvre ; la manche suivante commence quand le joueur la lance depuis l'étal.
 		_prepare_round(current_round + 1)
+		_new_visit()
+		_snapshot()
 	EventBus.round_ended.emit(report)
 	if not active:
 		EventBus.run_ended.emit(summary())
 	return report
 
 
-## Lance la manche préparée (après le bilan de la précédente).
+## Lance la manche préparée (depuis l'étal du marchand, ou au début de la run).
 func open_round() -> void:
 	if not active or round_open:
 		return
 	round_open = true
-	casts_left = casts_for(current_round)
+	casts_left = next_casts()
+	bonus_casts = 0
+	miss_refunded = false
+	offers.clear()
+	rerolls = 0
+	_snapshot()
 	EventBus.casts_changed.emit(casts_left)
 	EventBus.round_started.emit(current_round)
-
-
-# --- Mod menu ---------------------------------------------------------------------
-
-## Ajoute (ou retire) des lancers à la manche en cours.
-func debug_add_casts(n: int) -> void:
-	if active and round_open:
-		casts_left = maxi(casts_left + n, 0)
-		EventBus.casts_changed.emit(casts_left)
-
-
-## Saute directement au début de la manche `r` (une run commence s'il n'y en a pas).
-## Les manches d'avant comptent comme gagnées ; l'or et les améliorations restent ceux du moment.
-func debug_goto(r: int) -> void:
-	if not active:
-		start_run()
-	round_open = false
-	stats["rounds_won"] = clampi(r, 1, ROUNDS) - 1
-	_prepare_round(clampi(r, 1, ROUNDS))
-	open_round()
-
-
-## L'or et les améliorations du moment deviennent le départ de la manche : ils restent si on quitte et reprend.
-func debug_keep() -> void:
-	if active:
-		_start_gold = GameState.gold
-		_start_upgrades = GameState.upgrades.duplicate()
 
 
 ## Abandon depuis la pause : la run est perdue.
@@ -222,7 +247,7 @@ func summary() -> Dictionary:
 		"result": result, "seed": run_seed, "round": current_round, "rounds": ROUNDS, "label": round_label(maxi(current_round, 1)),
 		"rounds_won": int(stats.get("rounds_won", 0)), "catches": int(stats.get("catches", 0)),
 		"perfects": int(stats.get("perfects", 0)), "earned": stats.get("earned", BigNumber.new()),
-		"time": float(stats.get("time", 0.0)), "best": stats.get("best", {}),
+		"time": float(stats.get("time", 0.0)), "best": stats.get("best", {}), "items": items.duplicate(),
 	}
 
 
@@ -230,9 +255,6 @@ func _prepare_round(r: int) -> void:
 	current_round = r
 	quota = quota_for(r)
 	casts_left = casts_for(r)
-	_start_gold = GameState.gold
-	_start_upgrades = GameState.upgrades.duplicate()
-	_start_stats = stats.duplicate(true)
 
 
 func _finish(how: StringName) -> void:
@@ -251,40 +273,238 @@ func _on_fish_caught(fish: FishData, value: BigNumber, perfect: bool) -> void:
 	var best: Dictionary = stats.get("best", {})
 	if best.is_empty() or value.compare(best["value"]) > 0:
 		stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": fish.rarity, "value": value}
+	# Plume de héron : une prise Rare ou mieux rend un lancer.
+	if round_open and effect(&"rare_refund") > 0.0 and Rarities.rank(fish.rarity) >= Rarities.rank(&"rare"):
+		_refund_cast(&"rare_refund")
 
 
 static func _empty_stats() -> Dictionary:
 	return {"catches": 0, "perfects": 0, "earned": BigNumber.new(), "rounds_won": 0, "time": 0.0, "best": {}}
 
 
+# --- Objets -----------------------------------------------------------------------
+
+## Somme des montants des objets possédés pour un effet (0 si aucun).
+func effect(kind: StringName) -> float:
+	var total: float = 0.0
+	for id: StringName in items:
+		var it: ItemData = EconomyManager.item(id)
+		if it != null and it.effect == kind:
+			total += it.amount
+	return total
+
+
+func has_item(id: StringName) -> bool:
+	return id in items
+
+
+## Casse, fuite ou ferrage raté : le Gant de cuir rend le lancer, une fois par manche. Vrai s'il l'a rendu.
+func on_catch_failed() -> bool:
+	if not active or not round_open or miss_refunded or effect(&"miss_refund") <= 0.0:
+		return false
+	miss_refunded = true
+	_refund_cast(&"miss_refund")
+	return true
+
+
+## Hameçon double : vrai si cette prise compte deux fois.
+func roll_double(rng: RandomNumberGenerator) -> bool:
+	var p: float = effect(&"double_chance")
+	return p > 0.0 and rng.randf() < p
+
+
+func _refund_cast(kind: StringName) -> void:
+	casts_left += 1
+	EventBus.casts_changed.emit(casts_left)
+	for id: StringName in items:
+		var it: ItemData = EconomyManager.item(id)
+		if it != null and it.effect == kind:
+			EventBus.item_triggered.emit(id, "%s : +1 lancer" % it.display_name)
+			return
+
+
+# --- Marchand ------------------------------------------------------------------------
+
+## Vrai entre deux manches : le marchand de l'étal est ouvert.
+func shop_open() -> bool:
+	return active and not round_open
+
+
+## Prix d'un objet à cette visite : prix de base, puis il suit la hausse des quotas.
+func item_price(id: StringName) -> BigNumber:
+	var it: ItemData = EconomyManager.item(id)
+	if it == null:
+		return BigNumber.new()
+	return BigNumber.of(maxf(1.0, roundf(it.price * pow(QUOTA_GROWTH, maxi(current_round - 2, 0)))))
+
+
+## Ce que rend la vente d'un objet : la moitié du prix payé.
+func sell_value(id: StringName) -> BigNumber:
+	return BigNumber.of(floorf(float(item_paid.get(id, 0.0)) * 0.5))
+
+
+func reroll_cost() -> BigNumber:
+	return BigNumber.of(REROLL_BASE + REROLL_STEP * rerolls)
+
+
+func cast_price() -> BigNumber:
+	return BigNumber.of(roundf(CAST_PRICE * pow(CAST_GROWTH, casts_bought)))
+
+
+func can_buy_item(id: StringName) -> bool:
+	return shop_open() and id in offers and items.size() < MAX_ITEMS and GameState.gold.ge(item_price(id))
+
+
+func buy_item(id: StringName) -> bool:
+	if not can_buy_item(id):
+		return false
+	var price: BigNumber = item_price(id)
+	_pay(price)
+	items.append(id)
+	item_paid[id] = price.to_float()
+	offers.erase(id)
+	EventBus.shop_changed.emit()
+	return true
+
+
+func sell_item(id: StringName) -> bool:
+	if not shop_open() or not id in items:
+		return false
+	_receive(sell_value(id))
+	items.erase(id)
+	item_paid.erase(id)
+	EventBus.shop_changed.emit()
+	return true
+
+
+func reroll() -> bool:
+	if not shop_open() or not GameState.gold.ge(reroll_cost()):
+		return false
+	_pay(reroll_cost())
+	rerolls += 1
+	_roll_offers()
+	EventBus.shop_changed.emit()
+	return true
+
+
+func buy_cast() -> bool:
+	if not shop_open() or not GameState.gold.ge(cast_price()):
+		return false
+	_pay(cast_price())
+	casts_bought += 1
+	bonus_casts += 1
+	EventBus.shop_changed.emit()
+	return true
+
+
+## Arrivée chez le marchand : nouvelle offre, relances remises à zéro.
+func _new_visit() -> void:
+	rerolls = 0
+	_roll_offers()
+
+
+## Offre tirée de la graine de la run, de la manche et du nombre de relances : la même après une reprise.
+func _roll_offers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([run_seed, current_round, rerolls])
+	var pool: Array[StringName] = []
+	for it: ItemData in EconomyManager.items:
+		if not it.id in items:
+			pool.append(it.id)
+	offers.clear()
+	while offers.size() < OFFER_COUNT and not pool.is_empty():
+		offers.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+
+
+func _pay(amount: BigNumber) -> void:
+	GameState.gold = GameState.gold.minus(amount)
+	EventBus.gold_changed.emit(GameState.gold)
+
+
+func _receive(amount: BigNumber) -> void:
+	GameState.gold = GameState.gold.plus(amount)
+	EventBus.gold_changed.emit(GameState.gold)
+
+
+# --- Mod menu ---------------------------------------------------------------------
+
+## Ajoute (ou retire) des lancers à la manche en cours.
+func debug_add_casts(n: int) -> void:
+	if active and round_open:
+		casts_left = maxi(casts_left + n, 0)
+		EventBus.casts_changed.emit(casts_left)
+
+
+## Saute directement au début de la manche `r` (une run commence s'il n'y en a pas).
+## Les manches d'avant comptent comme gagnées ; l'or, les améliorations et les objets restent ceux du moment.
+func debug_goto(r: int) -> void:
+	if not active:
+		start_run()
+	round_open = false
+	stats["rounds_won"] = clampi(r, 1, ROUNDS) - 1
+	_prepare_round(clampi(r, 1, ROUNDS))
+	open_round()
+
+
+## Donne un objet (sans emplacement ni prix), ou le retire s'il est déjà là.
+func debug_toggle_item(id: StringName) -> void:
+	if not active or EconomyManager.item(id) == null:
+		return
+	if id in items:
+		items.erase(id)
+		item_paid.erase(id)
+	else:
+		items.append(id)
+		item_paid[id] = 0.0
+		offers.erase(id)
+	debug_keep()
+	EventBus.shop_changed.emit()
+
+
+## L'or, les améliorations et les objets du moment deviennent le point de reprise : ils restent si on quitte.
+func debug_keep() -> void:
+	if active:
+		_snapshot()
+
+
 # --- Sauvegarde --------------------------------------------------------------------
 
-## Début de la manche en cours (une run terminée n'est pas sauvegardée).
-func to_save() -> Dictionary:
-	if not active:
-		return {}
-	var best: Dictionary = _start_stats.get("best", {})
-	return {
-		"seed": run_seed, "round": current_round,
-		"gold": _start_gold.to_save(),
-		"upgrades": _string_keys(_start_upgrades),
+## Retient le moment présent comme point de reprise (début de manche ou arrivée chez le marchand).
+func _snapshot() -> void:
+	var best: Dictionary = stats.get("best", {})
+	var paid: Dictionary = {}
+	for id: StringName in item_paid:
+		paid[String(id)] = item_paid[id]
+	_saved = {
+		"seed": run_seed, "round": current_round, "open": round_open, "casts": casts_left,
+		"gold": GameState.gold.to_save(),
+		"upgrades": _string_keys(GameState.upgrades),
+		"items": paid,
+		"order": items.map(func(id: StringName) -> String: return String(id)),
+		"casts_bought": casts_bought, "bonus_casts": bonus_casts, "miss_refunded": miss_refunded,
 		"stats": {
-			"catches": int(_start_stats.get("catches", 0)), "perfects": int(_start_stats.get("perfects", 0)),
-			"earned": (_start_stats.get("earned", BigNumber.new()) as BigNumber).to_save(),
-			"rounds_won": int(_start_stats.get("rounds_won", 0)), "time": float(_start_stats.get("time", 0.0)),
+			"catches": int(stats.get("catches", 0)), "perfects": int(stats.get("perfects", 0)),
+			"earned": (stats.get("earned", BigNumber.new()) as BigNumber).to_save(),
+			"rounds_won": int(stats.get("rounds_won", 0)), "time": float(stats.get("time", 0.0)),
 			"best": {} if best.is_empty() else {"id": String(best["id"]), "value": (best["value"] as BigNumber).to_save()},
 		},
 	}
 
 
-## Reprend une run sauvegardée au début de sa manche (dictionnaire vide : pas de run).
-## À appeler après GameState.from_dict : l'or et les améliorations de la manche remplacent ceux du fichier.
+## Point de reprise de la run (une run terminée n'est pas sauvegardée).
+func to_save() -> Dictionary:
+	if not active:
+		return {}
+	return _saved.duplicate(true)
+
+
+## Reprend une run sauvegardée au moment retenu (dictionnaire vide : pas de run).
+## À appeler après GameState.from_dict : l'or et les améliorations de la run remplacent ceux du fichier.
 func from_save(d: Variant) -> void:
 	clear()
 	if not d is Dictionary or (d as Dictionary).is_empty():
 		return
 	var data: Dictionary = d
-	var r: int = clampi(int(data.get("round", 1)), 1, ROUNDS)
 	active = true
 	run_seed = int(data.get("seed", 0))
 	GameState.gold = BigNumber.from_save(data.get("gold", 0))
@@ -293,6 +513,17 @@ func from_save(d: Variant) -> void:
 	if ups is Dictionary:
 		for k: Variant in ups:
 			GameState.upgrades[StringName(str(k))] = maxi(int(ups[k]), 0)
+	var paid: Variant = data.get("items", {})
+	var order: Variant = data.get("order", [])
+	if paid is Dictionary and order is Array:
+		for k: Variant in order:
+			var id := StringName(str(k))
+			if EconomyManager.item(id) != null and not id in items and items.size() < MAX_ITEMS:
+				items.append(id)
+				item_paid[id] = maxf(float((paid as Dictionary).get(str(k), 0.0)), 0.0)
+	casts_bought = maxi(int(data.get("casts_bought", 0)), 0)
+	bonus_casts = maxi(int(data.get("bonus_casts", 0)), 0)
+	miss_refunded = bool(data.get("miss_refunded", false))
 	var s: Variant = data.get("stats", {})
 	if s is Dictionary:
 		stats["catches"] = maxi(int(s.get("catches", 0)), 0)
@@ -305,8 +536,16 @@ func from_save(d: Variant) -> void:
 			var fish: FishData = EconomyManager.species[StringName(str(b["id"]))]
 			stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": fish.rarity,
 				"value": BigNumber.from_save(b.get("value", 0))}
-	_prepare_round(r)
-	open_round()
+	_prepare_round(clampi(int(data.get("round", 1)), 1, ROUNDS))
+	if bool(data.get("open", true)):
+		round_open = true
+		casts_left = maxi(int(data.get("casts", casts_for(current_round))), 0)
+		EventBus.casts_changed.emit(casts_left)
+		EventBus.round_started.emit(current_round)
+	else:
+		_new_visit()
+	_snapshot()
+	EventBus.shop_changed.emit()
 
 
 static func _string_keys(src: Dictionary) -> Dictionary:

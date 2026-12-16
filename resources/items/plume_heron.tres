@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"plume_heron"
+display_name = "Plume de héron"
+description = "Chaque prise Rare ou mieux rend un lancer."
+icon = &"sparkle"
+price = 14.0
+effect = &"rare_refund"
+amount = 1.0
+sort_order = 3

@@ -19,6 +19,8 @@ var can_catch: bool = false
 var _panel: PanelContainer
 var _status: Label
 var _catch_button: Button
+## Objet choisi dans le sélecteur « Objet » (index dans EconomyManager.items).
+var _item_index: int = 0
 ## Fonctions appelées à chaque rafraîchissement (valeurs affichées).
 var _refreshers: Array[Callable] = []
 
@@ -149,6 +151,16 @@ func _build_run(col: VBoxContainer) -> void:
 	for r: int in range(1, RunState.ROUNDS + 1):
 		_small(jump, RunState.round_label(r), func() -> void: _ask(&"goto", r), 60.0)
 	_small(_row(run), "Nouvelle run", func() -> void: _ask(&"new_run"))
+	if not EconomyManager.items.is_empty():
+		var item_name := func(i: int) -> String:
+			var it: ItemData = EconomyManager.items[i]
+			return it.display_name + ("  (possédé)" if RunState.has_item(it.id) else "")
+		_selector(run, "Objet", EconomyManager.items.size(),
+			func() -> int: return _item_index, item_name, func(i: int) -> void: _item_index = i)
+		_small(_row(run), "Donner / retirer l'objet", func() -> void:
+			var it: ItemData = EconomyManager.items[_item_index]
+			RunState.debug_toggle_item(it.id)
+			_save_done("%s %s" % [it.display_name, "donné" if RunState.has_item(it.id) else "retiré"]))
 
 	var fish := _section(col, "Prochaines prises")
 	var rarities: Array[StringName] = [&""]

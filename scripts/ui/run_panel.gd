@@ -1,11 +1,11 @@
 class_name RunPanel
 extends Control
 ## Panneaux de la run, par-dessus le jeu :
-## - bilan d'une manche gagnée (bonus des lancers, quota prélevé, manche suivante) ;
+## - bilan d'une manche gagnée (bonus des lancers, intérêts, quota prélevé), qui renvoie vers le marchand de l'étal ;
 ## - récapitulatif de fin de run, gagnée ou perdue (prises, or pêché, meilleure prise, durée).
 
-## « Manche suivante ».
-signal next_round_requested
+## « Aller au marchand » : le bilan se ferme, le joueur marche jusqu'à l'étal.
+signal continue_requested
 ## « Nouvelle run » après le récapitulatif.
 signal new_run_requested
 ## « Menu principal » après le récapitulatif.
@@ -49,11 +49,14 @@ func show_round(report: Dictionary) -> void:
 	_box.add_child(lines)
 	var bonus: BigNumber = report["bonus"]
 	var gold_before: BigNumber = report["gold_before"]
-	# Or en poche avant le bonus : ce qui a été pêché, plus le reste de la manche d'avant, moins les achats.
-	lines.add_child(_line(&"coin", "En poche", gold_before.minus(bonus).format(), UITheme.ink()))
+	var interest: BigNumber = report.get("interest", BigNumber.new())
+	# Or en poche avant bonus et intérêts : ce qui a été pêché, plus le reste de la manche d'avant, moins les achats.
+	lines.add_child(_line(&"coin", "En poche", gold_before.minus(bonus).minus(interest).format(), UITheme.ink()))
 	if int(report["casts_left"]) > 0:
 		lines.add_child(_line(&"rod", "Lancers non utilisés (%d)" % int(report["casts_left"]), "+%s" % bonus.format(),
 			UITheme.leaf().darkened(0.2)))
+	if not interest.is_zero():
+		lines.add_child(_line(&"bag", "Bas de laine (intérêts)", "+%s" % interest.format(), UITheme.leaf().darkened(0.2)))
 	lines.add_child(_line(&"target", "Quota", "−%s" % (report["quota"] as BigNumber).format(), UITheme.coral().darkened(0.2)))
 	lines.add_child(UITheme.divider())
 	lines.add_child(_line(&"coin", "Il te reste", (report["gold_after"] as BigNumber).format(), UITheme.gold_ink(), 24))
@@ -70,11 +73,15 @@ func show_round(report: Dictionary) -> void:
 	head.add_child(UITheme.make_label("Manche suivante : %s" % RunState.round_label(next), 20, 1.0, &"bold"))
 	if RunState.is_boss_round(next):
 		head.add_child(UITheme.pill("BOSS", UITheme.coral(), Color.WHITE, 12, &"eyebrow"))
-	col.add_child(UITheme.make_label("Quota %s  ·  %d lancers" % [RunState.quota.format(), RunState.casts_for(next)], 17, 0.6, &"bold"))
+	col.add_child(UITheme.make_label("Quota %s  ·  %d lancers" % [RunState.quota.format(), RunState.next_casts()], 17, 0.6, &"bold"))
+	var where := UITheme.make_label("Le marchand t'attend à l'étal du comptoir (E). La manche suivante se lance depuis son étal.",
+		16, 0.6, &"bold")
+	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(where)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	_box.add_child(buttons)
-	var go := UITheme.icon_button(&"play", "Manche suivante", 300.0, &"Primary", 22, 22)
+	var go := UITheme.icon_button(&"arrow_right", "Aller au marchand", 320.0, &"Primary", 22, 22)
 	go.pressed.connect(_on_next)
 	buttons.add_child(go)
 	_box.add_child(_enter_hint("continuer"))
@@ -147,7 +154,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_next() -> void:
 	close_panel()
 	AudioManager.play(&"clic", -4.0, 0.05, 1.1)
-	next_round_requested.emit()
+	continue_requested.emit()
 
 
 func _on_new_run() -> void:

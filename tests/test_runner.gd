@@ -41,6 +41,8 @@ func _run() -> void:
 	_test_run_rounds()
 	_test_run_save()
 	_test_mod_menu()
+	_test_shop()
+	_test_item_effects()
 	_test_run_cycle()
 	_test_fisher_animations()
 	_test_footsteps()
@@ -242,8 +244,8 @@ func _test_pond_life() -> void:
 
 ## Le matériel change d'allure aux paliers, sans casser la canne ni la ligne qui y est attachée.
 func _test_gear_looks() -> void:
-	_check(GearLook.tier(0) == 0 and GearLook.tier(9) == 0 and GearLook.tier(10) == 1 and GearLook.tier(25) == 2
-		and GearLook.tier(50) == 3 and GearLook.tier(100) == 4 and GearLook.tier(5000) == 4, "allures : une par palier")
+	_check(GearLook.tier(0) == 0 and GearLook.tier(1) == 0 and GearLook.tier(2) == 1 and GearLook.tier(4) == 2
+		and GearLook.tier(6) == 3 and GearLook.tier(8) == 4 and GearLook.tier(500) == 4, "allures : une tous les deux niveaux")
 	var f := Fisher.new()
 	add_child(f)
 	var tip: Marker3D = f.rod_tip
@@ -385,6 +387,7 @@ func _test_upgrade_formulas() -> void:
 
 func _test_catch_value() -> void:
 	GS.reset()
+	RS.clear()
 	var gardon: FishData = EM.species.get(&"gardon")
 	_check(gardon != null, "espèces chargées depuis resources/fish")
 	if gardon == null:
@@ -393,11 +396,11 @@ func _test_catch_value() -> void:
 	_check(_near(smallest.to_float(), 4.0), "plus petit gardon : 5 × 0,8 = 4")
 	var big: BigNumber = EM.catch_value(gardon, gardon.size_max_cm, true, 2.0)
 	_check(_near(big.to_float(), roundf(5.0 * 1.5 * 1.25 * 2.0)), "taille max, Parfait, combo ×2 (arrondi)")
-	GS.upgrades[&"canne"] = 10
+	GS.upgrades[&"canne"] = 4
 	var rod: BigNumber = EM.catch_value(gardon, gardon.size_min_cm, false, 1.0)
-	_check(_near(rod.to_float(), roundf(4.0 * (1.0 + 0.88))), "bonus de canne")
+	_check(_near(rod.to_float(), roundf(4.0 * (1.0 + 1.0))), "bonus de canne : +25 % par niveau")
 	var brochet: FishData = EM.species.get(&"brochet")
-	_check(_near(EM.catch_value(brochet, brochet.size_min_cm, false, 1.0).to_float(), roundf(5.0 * 10.0 * 0.8 * 1.88)),
+	_check(_near(EM.catch_value(brochet, brochet.size_min_cm, false, 1.0).to_float(), roundf(5.0 * 10.0 * 0.8 * 2.0)),
 		"multiplicateur de rareté (Rare ×10)")
 	GS.reset()
 
@@ -487,7 +490,8 @@ func _test_rarity_table() -> void:
 	_check(_near(lucky[&"rare"] / lucky[&"commun"], 2.0 * 10.0 / 60.0), "Chance +100 % : Rare et mieux ×2")
 	_check(_near(lucky[&"peu_commun"] / lucky[&"commun"], 25.0 / 60.0), "Chance sans effet sous Rare")
 	var u := EM.upgrade(&"chance") as UpgradeData
-	_check(u != null and _near(u.effect_at(10), 0.2) and _near(u.effect_at(150), 3.0), "Chance : sans palier, plafond +300 %")
+	_check(u != null and _near(u.effect_at(2), 0.3) and _near(u.effect_at(100), 3.0), "Chance : +15 % par niveau, plafond +300 %")
+	_check(u != null and _near(u.cost_at(2).to_float(), 30.0 * 1.5 * 1.5), "prix des améliorations : base × 1,5^niveau")
 	var zone: Dictionary = EM.zone_weights(&"etang", false)
 	var zsum: float = 0.0
 	for r: StringName in zone:
@@ -595,8 +599,8 @@ func _test_run_rounds() -> void:
 	GS.upgrades[&"canne"] = 4
 	RS.start_run(1234)
 	_check(RS.active and RS.run_seed == 1234 and RS.current_round == 1 and RS.round_open, "run lancée à la manche 1")
-	_check(GS.gold.is_zero() and GS.upgrades.is_empty(), "or et améliorations remis à zéro")
-	_check(RS.casts_left == 10 and RS.first_catch_pending(), "10 lancers, première prise garantie")
+	_check(GS.gold.is_zero() and GS.upgrades.is_empty() and RS.items.is_empty(), "or, améliorations et objets remis à zéro")
+	_check(RS.casts_left == 10 and RS.first_catch_pending() and not RS.shop_open(), "10 lancers, première prise garantie, marchand fermé")
 	var gardon: FishData = EM.species[&"gardon"]
 	EM.register_catch(gardon, 20.0, true, 1, BigNumber.of(7.0))
 	_check(int(RS.stats["catches"]) == 1 and int(RS.stats["perfects"]) == 1 and not RS.first_catch_pending(), "prise comptée dans la run")
@@ -608,31 +612,40 @@ func _test_run_rounds() -> void:
 	GS.gold = BigNumber.of(100.0)
 	var r: Dictionary = RS.end_round()
 	_check(bool(r["success"]) and not bool(r["last"]), "quota atteint")
-	_check((r["bonus"] as BigNumber).compare(BigNumber.of(9.0)) == 0, "bonus : 3 par lancer non utilisé")
+	_check((r["bonus"] as BigNumber).compare(BigNumber.of(9.0)) == 0 and (r["interest"] as BigNumber).is_zero(),
+		"bonus : 3 par lancer non utilisé ; pas d'intérêts sans Bas de laine")
 	_check(GS.gold.compare(BigNumber.of(49.0)) == 0, "100 + 9 − 60 = 49 en poche")
 	_check(RS.active and RS.current_round == 2 and not RS.round_open and not RS.can_cast(), "manche suivante prête, pas encore lancée")
+	_check(RS.shop_open() and RS.offers.size() == RS.OFFER_COUNT, "entre deux manches : le marchand est ouvert, trois objets")
 	_check(RS.end_round().is_empty(), "une manche ne se termine qu'une fois")
 	RS.open_round()
 	_check(RS.round_open and RS.casts_left == 8 and RS.quota.compare(BigNumber.of(125.0)) == 0, "manche boss : 8 lancers, quota 125")
+	_check(not RS.shop_open() and RS.offers.is_empty(), "le marchand ferme quand la manche commence")
 	for i in 8:
 		RS.use_cast()
 	_check(RS.round_spent() and not RS.can_cast() and not RS.use_cast(), "plus de lancers : la manche est finie")
-	GS.gold = BigNumber.of(300.0)
+	for rnd in [2, 3]:
+		GS.gold = BigNumber.of(10000.0)
+		r = RS.end_round()
+		_check(bool(r["success"]) and not bool(r["last"]) and RS.current_round == rnd + 1, "manche %d gagnée, la suivante attend" % rnd)
+		RS.open_round()
+	_check(RS.current_round == 4 and RS.casts_left == 8, "manche 2-B : la quatrième, en manche boss")
+	GS.gold = BigNumber.of(10000.0)
 	r = RS.end_round()
-	_check(bool(r["last"]) and RS.result == &"victoire" and not RS.active, "dernière manche gagnée : victoire")
-	_check(int(RS.summary()["rounds_won"]) == 2 and RS.to_save().is_empty(), "récapitulatif, run finie non sauvegardée")
+	_check(bool(r["last"]) and RS.result == &"victoire" and not RS.active, "quatrième manche gagnée : victoire")
+	_check(int(RS.summary()["rounds_won"]) == 4 and RS.to_save().is_empty(), "récapitulatif, run finie non sauvegardée")
 	# Défaite : pas assez d'or.
 	RS.start_run()
 	GS.gold = BigNumber.of(10.0)
 	r = RS.end_round()
 	_check(not bool(r["success"]) and RS.result == &"defaite" and not RS.active, "quota manqué : défaite")
 	_check(GS.gold.compare(BigNumber.of(40.0)) == 0, "l'or n'est pas prélevé en cas de défaite (10 + 30 de bonus)")
-	_check(RS.can_cast(), "hors run, la pêche reste libre")
+	_check(RS.can_cast() and not RS.shop_open(), "hors run, la pêche reste libre et le marchand fermé")
 	SM.new_game()
 	_check(not RS.active and RS.current_round == 0, "nouvelle partie : plus de run")
 
 
-## La sauvegarde garde le début de la manche en cours : or, améliorations et compteurs de ce moment-là.
+## La sauvegarde garde le début de la manche en cours, ou l'arrivée chez le marchand.
 func _test_run_save() -> void:
 	SM.new_game()
 	RS.start_run(77)
@@ -642,15 +655,29 @@ func _test_run_save() -> void:
 	var data: Dictionary = JSON.parse_string(JSON.stringify(SM.snapshot()))
 	_check(data.has("run") and int(data["run"]["round"]) == 1, "la run est dans la sauvegarde")
 	SM.apply(SM.parse(JSON.stringify(data)))
-	_check(RS.active and RS.run_seed == 77 and RS.current_round == 1 and RS.casts_left == 10, "reprise au début de la manche 1")
+	_check(RS.active and RS.run_seed == 77 and RS.current_round == 1 and RS.casts_left == 10 and RS.round_open,
+		"reprise au début de la manche 1")
 	_check(GS.gold.is_zero() and GS.upgrades.is_empty(), "or et améliorations du début de manche")
 	GS.gold = BigNumber.of(100.0)
 	RS.end_round()
 	var after: BigNumber = GS.gold
+	var offers: Array[StringName] = RS.offers.duplicate()
+	# Achat chez le marchand, puis on quitte : la reprise revient à l'arrivée chez le marchand.
+	RS.buy_cast()
 	data = JSON.parse_string(JSON.stringify(SM.snapshot()))
 	SM.apply(SM.parse(JSON.stringify(data)))
-	_check(RS.current_round == 2 and RS.round_open and GS.gold.compare(after) == 0, "entre deux manches : reprise à la suivante")
+	_check(RS.current_round == 2 and not RS.round_open and RS.shop_open(), "entre deux manches : reprise chez le marchand")
+	_check(GS.gold.compare(after) == 0 and RS.bonus_casts == 0, "achats non gardés : retour à l'arrivée chez le marchand")
+	_check(RS.offers == offers, "même offre après la reprise (tirée de la graine)")
 	_check(int(RS.stats["rounds_won"]) == 1, "manches gagnées conservées")
+	# Objet acheté, manche lancée, puis on quitte : l'objet est gardé.
+	GS.gold = BigNumber.of(1000.0)
+	var it: StringName = RS.offers[0]
+	RS.buy_item(it)
+	RS.open_round()
+	data = JSON.parse_string(JSON.stringify(SM.snapshot()))
+	SM.apply(SM.parse(JSON.stringify(data)))
+	_check(RS.round_open and RS.has_item(it) and RS.sell_value(it).compare(BigNumber.new()) > 0, "objet gardé avec son prix payé")
 	SM.new_game()
 
 
@@ -678,4 +705,94 @@ func _test_mod_menu() -> void:
 	RS.debug_goto(1)
 	_check(RS.active and RS.current_round == 1, "saut sans run : une run commence")
 	Cheats.reset()
+	SM.new_game()
+
+
+## Marchand : offre, achat, emplacements, vente à moitié prix, relance, lancers en plus.
+func _test_shop() -> void:
+	_check(EM.items.size() == 10, "dix objets chargés depuis resources/items")
+	SM.new_game()
+	RS.start_run(42)
+	_check(not RS.buy_cast() and not RS.reroll(), "rien à acheter pendant la manche")
+	GS.gold = BigNumber.of(500.0)
+	RS.end_round()
+	var gold: BigNumber = GS.gold
+	var first: Array[StringName] = RS.offers.duplicate()
+	var distinct: bool = first.size() == 3 and first[0] != first[1] and first[1] != first[2] and first[0] != first[2]
+	_check(distinct, "trois objets différents")
+	var id: StringName = first[0]
+	var price: BigNumber = RS.item_price(id)
+	_check(price.compare(BigNumber.of(EM.item(id).price)) == 0, "prix de base après la manche 1")
+	_check(RS.buy_item(id) and RS.has_item(id) and GS.gold.compare(gold.minus(price)) == 0, "objet acheté, or débité")
+	_check(not id in RS.offers and not RS.buy_item(id), "un objet acheté sort de l'offre")
+	_check(RS.sell_value(id).compare(BigNumber.of(floorf(price.to_float() * 0.5))) == 0, "vente : moitié du prix")
+	var before_sell: BigNumber = GS.gold
+	_check(RS.sell_item(id) and not RS.has_item(id) and GS.gold.compare(before_sell.plus(BigNumber.of(floorf(price.to_float() * 0.5)))) == 0,
+		"objet vendu")
+	_check(RS.reroll_cost().compare(BigNumber.of(5.0)) == 0, "relance : 5")
+	RS.reroll()
+	_check(RS.reroll_cost().compare(BigNumber.of(7.0)) == 0 and RS.offers.size() == 3, "relance : +2 à chaque fois, trois nouveaux objets")
+	_check(RS.cast_price().compare(BigNumber.of(8.0)) == 0, "lancer en plus : 8")
+	RS.buy_cast()
+	_check(RS.cast_price().compare(BigNumber.of(12.0)) == 0 and RS.next_casts() == 9, "lancer acheté : +50 % au suivant, 8 + 1 lancers")
+	RS.open_round()
+	_check(RS.casts_left == 9 and RS.bonus_casts == 0, "le lancer acheté sert à la manche suivante")
+	# Emplacements : cinq au plus.
+	for it: ItemData in EM.items:
+		if RS.items.size() < RS.MAX_ITEMS:
+			RS.debug_toggle_item(it.id)
+	GS.gold = BigNumber.of(10000.0)
+	RS.end_round()
+	_check(RS.items.size() == 5 and not RS.can_buy_item(RS.offers[0]), "cinq emplacements : plus d'achat")
+	_check(RS.item_price(RS.offers[0]).compare(BigNumber.of(roundf(EM.item(RS.offers[0]).price * 1.6))) == 0,
+		"prix des objets : suivent la hausse des quotas")
+	SM.new_game()
+
+
+## Effets des objets, un par un.
+func _test_item_effects() -> void:
+	SM.new_game()
+	RS.start_run(9)
+	var gardon: FishData = EM.species[&"gardon"]
+	var base: float = EM.catch_value(gardon, gardon.size_min_cm, false, 1.0).to_float()
+	RS.debug_toggle_item(&"ver_dore")
+	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0).to_float(), roundf(base * 1.5)), "Ver doré : Communs ×1,5")
+	RS.debug_toggle_item(&"ver_dore")
+	RS.debug_toggle_item(&"bouchon_fetiche")
+	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, true, 1.0).to_float(), roundf(base * 2.0)), "Bouchon fétiche : Parfait ×2")
+	RS.debug_toggle_item(&"bouchon_fetiche")
+	RS.debug_toggle_item(&"ecaille_doree")
+	var dore: float = EM.catch_value(gardon, gardon.size_min_cm, false, 1.0, [&"dore"]).to_float()
+	RS.debug_toggle_item(&"ecaille_doree")
+	_check(_near(dore, roundf(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0, [&"dore"]).to_float() * 2.0), 1.0),
+		"Écaille dorée : mutants ×2")
+	RS.debug_toggle_item(&"trefle")
+	_check(_near(EM.luck(false), 0.4), "Trèfle : +40 % de chance")
+	RS.debug_toggle_item(&"trefle")
+	RS.debug_toggle_item(&"plume_heron")
+	var left: int = RS.casts_left
+	EM.register_catch(EM.species[&"brochet"], 50.0, false, 0, BigNumber.of(10.0))
+	_check(RS.casts_left == left + 1, "Plume de héron : une prise Rare rend un lancer")
+	EM.register_catch(gardon, 20.0, false, 0, BigNumber.of(1.0))
+	_check(RS.casts_left == left + 1, "Plume de héron : rien pour un Commun")
+	RS.debug_toggle_item(&"gant")
+	left = RS.casts_left
+	_check(RS.on_catch_failed() and RS.casts_left == left + 1, "Gant de cuir : premier échec rendu")
+	_check(not RS.on_catch_failed() and RS.casts_left == left + 1, "Gant de cuir : une fois par manche")
+	RS.debug_toggle_item(&"montre")
+	_check(RS.next_casts() == 10 + 2, "Montre à gousset : +2 lancers")
+	RS.debug_toggle_item(&"bas_de_laine")
+	GS.gold = BigNumber.of(100.0)
+	var casts: int = RS.casts_left
+	var r: Dictionary = RS.end_round()
+	var after_bonus: float = 100.0 + 3.0 * casts
+	_check(_near((r["interest"] as BigNumber).to_float(), minf(floorf(after_bonus * 0.1), 12.0)), "Bas de laine : 10 %, au plus 20 % du quota")
+	RS.debug_toggle_item(&"hamecon_double")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var doubles: int = 0
+	for i in 10000:
+		if RS.roll_double(rng):
+			doubles += 1
+	_check(absf(doubles / 10000.0 - 0.2) < 0.02, "Hameçon double : une prise sur cinq")
 	SM.new_game()
