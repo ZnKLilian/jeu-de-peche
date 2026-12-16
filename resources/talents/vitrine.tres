@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"vitrine"
+branch = &"marchand"
+tier = 6
+display_name = "Vitrine garnie"
+effect_text = "%s objet proposé chez le marchand"
+icon = &"plus"
+effect = &"offer_count"
+amount = 1.0
+kind = 2
+max_level = 1
+cost = 10
+cost_step = 0

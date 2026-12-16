@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"bagou"
+branch = &"marchand"
+tier = 4
+display_name = "Bagou"
+effect_text = "Relances gratuites à chaque visite : %s"
+icon = &"copy"
+effect = &"free_rerolls"
+amount = 1.0
+kind = 2
+max_level = 2
+cost = 5
+cost_step = 2

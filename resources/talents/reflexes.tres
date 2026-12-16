@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"reflexes"
+branch = &"pecheur"
+tier = 2
+display_name = "Réflexes"
+effect_text = "%s de fenêtre de ferrage"
+icon = &"hook"
+effect = &"hook"
+amount = 0.08
+kind = 0
+max_level = 3
+cost = 3
+cost_step = 1

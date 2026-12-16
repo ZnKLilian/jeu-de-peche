@@ -121,7 +121,8 @@ func _refresh_continue() -> void:
 		if not info.is_empty():
 			var run: String = info.get("run", "")
 			_continue_info.text = "%s  ·  %d prises  ·  %s de jeu" % [
-				"Manche %s en cours" % run if run != "" else "Nouvelle run", int(info.get("catches", 0)),
+				"Manche %s en cours" % run if run != "" else "Au village  ·  %d perles" % int(info.get("pearls", 0)),
+				int(info.get("catches", 0)),
 				play_time_text(float(info.get("play_time", 0.0)))]
 		_continue_info.visible = _continue_info.text != ""
 

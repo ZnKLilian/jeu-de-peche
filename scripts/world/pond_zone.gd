@@ -48,6 +48,8 @@ var _signs: Array[Transform3D] = []    # panneaux des spots
 var _reed_spots: Array[Vector2] = []   # touffes de roseaux imposées
 ## Comptoir de vente de l'étang, à quelques pas du ponton.
 var stand: MarketStand
+## Arbre des talents du village, de l'autre côté de l'entrée du ponton.
+var talent_tree: TalentTree
 var grass: GrassField
 var life: PondLife
 var decor: PondDecor
@@ -62,6 +64,7 @@ var _bare: Array[Vector3] = []         # sol nu, sans herbe ni fleurs : x, z, ra
 var _path_image: Image                 # distance au sentier en mètres (plafonnée à 3)
 var _path_texture: ImageTexture
 var _stand_xform: Transform3D
+var _tree_xform: Transform3D
 
 
 func _ready() -> void:
@@ -263,6 +266,16 @@ func _compute_spots() -> void:
 		_insert(_obstacles, Vector2(t.origin.x, t.origin.z), 0.25)
 		_insert(_placed, Vector2(t.origin.x, t.origin.z), 0.6)
 	_bare.append(Vector3(spos.x, spos.y, 2.6))
+	# Arbre des talents : en face du comptoir, de l'autre côté de l'entrée du ponton, tourné vers le chemin.
+	var tpos: Vector2 = _dock_root + dir * 6.5 + sside * 5.0
+	var tface: Vector3 = Vector3(path.x - tpos.x, 0.0, path.y - tpos.y).normalized()
+	_tree_xform = Transform3D(Basis.looking_at(tface, Vector3.UP), Vector3(tpos.x, ground_height(tpos), tpos.y))
+	_insert(_placed, tpos, 4.5)
+	_insert(_obstacles, tpos, 0.75)
+	for local: Vector3 in [Vector3(-0.9, 0.0, -1.25), Vector3(0.95, 0.0, -1.15)]:
+		var wt: Vector3 = _tree_xform * local
+		_insert(_obstacles, Vector2(wt.x, wt.z), 0.35)
+	_bare.append(Vector3(tpos.x, tpos.y, 2.4))
 	# Cabane, presque en face du ponton : terrain aplani et vue dégagée jusqu'à l'eau.
 	var cdir: Vector2 = dir.rotated(CABIN_ANGLE)
 	var cshore: Vector2 = _shore_along(cdir)
@@ -295,6 +308,7 @@ func places() -> Array[Dictionary]:
 	for spot: FishingSpot in spots:
 		out.append(_place(spot.display_name, &"rod", spot.approach, spot.seat.origin + spot.facing() * 4.0))
 	out.append(_place(stand.display_name, &"bag", stand.approach, stand.global_position))
+	out.append(_place(talent_tree.display_name, &"tree", talent_tree.approach, talent_tree.global_position))
 	out.append(_place("Cabane du pêcheur", &"home", cabin_xform * Vector3(-0.9, 0.0, -5.2), cabin_xform.origin))
 	return out
 
@@ -365,6 +379,8 @@ func _compute_paths() -> void:
 	_stamp_path(walk_point(CABIN_ANGLE), Vector2(porch.x, porch.z))
 	var front: Vector3 = _stand_xform * Vector3(0.0, 0.0, -1.5)
 	_stamp_path(_dock_root + dir * 3.0, Vector2(front.x, front.z))
+	var tree_front: Vector3 = _tree_xform * Vector3(0.0, 0.0, -2.0)
+	_stamp_path(_dock_root + dir * 3.0, Vector2(tree_front.x, tree_front.z))
 	_path_texture = ImageTexture.create_from_image(_path_image)
 
 
@@ -641,6 +657,10 @@ func _build_stand() -> void:
 	stand.name = "Comptoir"
 	add_child(stand)
 	stand.global_transform = _stand_xform
+	talent_tree = TalentTree.new()
+	talent_tree.name = "ArbreDesTalents"
+	add_child(talent_tree)
+	talent_tree.global_transform = _tree_xform
 
 
 ## Poteau surmonté d'une planchette peinte d'un poisson ; la face peinte regarde vers -Z de `t`.

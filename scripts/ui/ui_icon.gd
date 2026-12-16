@@ -140,6 +140,19 @@ func _draw() -> void:
 			for y: float in [10.5, 13.5, 16.5]:
 				_line(Vector2(4.8, y - 0.6), Vector2(9.4, y + 0.2), 1.0, light)
 				_line(Vector2(14.6, y + 0.2), Vector2(19.2, y - 0.6), 1.0, Color(light, 0.8))
+		&"pearl":  # perle nacrée et son reflet
+			var nacre: Color = UITheme.pearl()
+			_circle(Vector2(12, 13), 8.6, nacre.darkened(0.3))
+			_circle(Vector2(12, 12), 8.6, nacre)
+			_circle(Vector2(13.4, 13.6), 5.0, Color(UITheme.pearl_ink(), 0.16))
+			_circle(Vector2(9.4, 9.0), 2.6, Color(1, 1, 1, 0.9))
+		&"tree":  # arbre au feuillage rond, tronc et une perle
+			_rect(Vector2(10.6, 13), Vector2(13.4, 21.5), dark, 0.8)
+			_circle(Vector2(12, 9.5), 6.8, c)
+			_circle(Vector2(7, 12), 4.6, c)
+			_circle(Vector2(17, 12), 4.6, c)
+			_circle(Vector2(15.4, 13.6), 1.7, UITheme.pearl())
+			_circle(Vector2(8.6, 8.6), 1.5, UITheme.pearl())
 		&"target":
 			_ring(Vector2(12, 12), 8.5, 2.2, c)
 			_ring(Vector2(12, 12), 4.5, 2.2, c)

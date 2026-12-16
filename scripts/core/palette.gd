@@ -20,6 +20,8 @@ extends Resource
 @export var foam: Color
 @export var flower_yellow: Color
 @export var flower_violet: Color
+## Nacre des perles (monnaie du village, fruits de l'arbre des talents).
+@export var pearl: Color
 @export var sun: Color
 @export var ambient: Color
 

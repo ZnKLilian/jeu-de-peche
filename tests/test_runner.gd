@@ -2,7 +2,7 @@ extends Node
 ## Tests headless :  godot --headless --path . res://tests/test_runner.tscn
 ## Grands nombres, formules (coûts, paliers, valeur), prises et achats, objectifs, aller-retour de sauvegarde,
 ## table des raretés (10 millions de tirages), mutations, Aquapédia, anciennes sauvegardes refusées,
-## run (manches, lancers, quota, victoire, défaite, sauvegarde au début de la manche).
+## run (manches, lancers, quota, victoire, défaite, sauvegarde au début de la manche), perles et talents du village.
 
 var _failures: int = 0
 var _checks: int = 0
@@ -44,6 +44,7 @@ func _run() -> void:
 	_test_shop()
 	_test_item_effects()
 	_test_run_cycle()
+	_test_talents()
 	_test_fisher_animations()
 	_test_footsteps()
 	_test_sounds()
@@ -88,6 +89,90 @@ func _test_fisher_animations() -> void:
 
 
 ## Course : le pied posé recule exactement à la vitesse du sol (il ne glisse pas) et il existe une phase de vol.
+## Arbre des talents : 3 branches × 8, déblocage en chaîne, achat en perles hors run, effets, perles de fin de run.
+func _test_talents() -> void:
+	SM.new_game()
+	_check(EM.talents.size() == 24, "24 talents")
+	for branch: StringName in EM.TALENT_BRANCHES:
+		var tiers: Array = []
+		for t: TalentData in EM.branch_talents(branch):
+			tiers.append(t.tier)
+		_check(tiers == [1, 2, 3, 4, 5, 6, 7, 8], "branche %s : rangs 1 à 8" % branch)
+	_check(EM.talent_unlocked(&"patience") and not EM.talent_unlocked(&"reflexes"), "seul le premier talent est ouvert")
+	_check(not EM.can_buy_talent(&"patience"), "sans perles, rien ne s'achète")
+	GS.pearls = 100
+	_check(EM.buy_talent(&"patience") and GS.pearls == 98 and EM.talent_level(&"patience") == 1, "Patience achetée pour 2 perles")
+	_check(EM.talent_cost(&"patience") == 3 and EM.talent_unlocked(&"reflexes"), "niveau suivant à 3 ; Réflexes débloqué")
+	_check(not EM.buy_talent(&"fil_tresse"), "Fil tressé attend Réflexes")
+	_check(_near(EM.wait_factor(), 0.95), "Patience 1 : attente −5 %")
+	EM.buy_talent(&"patience")
+	EM.buy_talent(&"patience")
+	_check(EM.talent_level(&"patience") == 3 and not EM.can_buy_talent(&"patience"), "Patience au maximum")
+	RS.start_run(77)
+	_check(not EM.can_buy_talent(&"reflexes"), "pas d'achat de talent pendant une run")
+	RS.clear()
+	# Effets sur la run.
+	GS.talents[&"bourse"] = 2
+	GS.talents[&"vitrine"] = 1
+	GS.talents[&"sacoche"] = 1
+	GS.talents[&"bagou"] = 1
+	GS.talents[&"depart_matinal"] = 1
+	RS.start_run(78)
+	_check(GS.gold.compare(BigNumber.of(20.0)) == 0, "Bourse de départ 2 : 20 pièces au départ")
+	_check(RS.casts_left == 11, "Départ matinal : 11 lancers")
+	_check(RS.offer_count() == 4 and RS.max_items() == 6, "Vitrine garnie et Grande sacoche : 4 objets, 6 emplacements")
+	GS.gold = BigNumber.of(1000.0)
+	RS.end_round()
+	_check(RS.offers.size() == 4 and RS.reroll_cost().is_zero(), "4 objets proposés, première relance gratuite")
+	RS.reroll()
+	_check(RS.reroll_cost().compare(BigNumber.of(5.0)) == 0, "puis 5 pièces")
+	RS.clear()
+	GS.talents.clear()
+	# Sang-froid : une fois par run.
+	GS.talents[&"sang_froid"] = 1
+	RS.start_run(79)
+	RS.use_cast()
+	_check(RS.on_catch_failed() and RS.casts_left == 10, "Sang-froid : le premier échec rend son lancer")
+	RS.use_cast()
+	_check(not RS.on_catch_failed() and RS.casts_left == 9, "une seule fois par run")
+	RS.clear()
+	GS.talents.clear()
+	# Perles de fin de run.
+	_check(RS.pearls_for(4, 2, true) == 18, "victoire en 4 manches : 1 + 3 + 1 + 3 + 10 = 18 perles")
+	_check(RS.pearls_for(0, 0, false) == 1 and RS.pearls_for(1, 0, false) == 1, "au moins une perle")
+	GS.talents[&"nacre"] = 1
+	_check(RS.pearls_for(4, 2, true) == 20, "Nacre : +1 perle par boss")
+	GS.talents[&"pluie_perles"] = 1
+	_check(RS.pearls_for(4, 2, true) == 24, "Pluie de perles : +20 %")
+	GS.talents.clear()
+	GS.pearls = 0
+	RS.start_run(80)
+	GS.gold = BigNumber.of(1000.0)
+	RS.end_round()
+	RS.open_round()
+	GS.gold = BigNumber.of(1000.0)
+	RS.end_round()
+	RS.open_round()
+	GS.gold = BigNumber.new()
+	RS.end_round()
+	_check(RS.result == &"defaite" and GS.pearls == 4 and int(RS.summary()["pearls"]) == 4, "perdue en 2-A après 1-A et 1-B : 4 perles")
+	# Sauvegarde : perles et talents gardés.
+	GS.talents[&"oeil"] = 2
+	var d: Dictionary = GS.to_dict()
+	GS.reset()
+	GS.from_dict(JSON.parse_string(JSON.stringify(d)))
+	_check(GS.pearls == 4 and EM.talent_level(&"oeil") == 2, "perles et talents sauvegardés")
+	# Écailles brillantes : les chances de mutation sont multipliées (0 = jamais).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var none: bool = true
+	for i in 2000:
+		none = none and Mutations.roll(rng, 1, [], 0.0).is_empty()
+	_check(none, "chances de mutation × 0 : aucune mutation")
+	RS.clear()
+	SM.new_game()
+
+
 func _test_run_cycle() -> void:
 	var f := Fisher.new()
 	add_child(f)

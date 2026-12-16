@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"serie"
+branch = &"pecheur"
+tier = 7
+display_name = "Série"
+effect_text = "%s de combo en plus à chaque prise"
+icon = &"flame"
+effect = &"combo"
+amount = 0.01
+kind = 0
+max_level = 2
+cost = 9
+cost_step = 2

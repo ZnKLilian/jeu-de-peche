@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"collectionneur"
+branch = &"fortune"
+tier = 6
+display_name = "Collectionneur"
+effect_text = "%s au bonus de l'Aquapédia"
+icon = &"book"
+effect = &"collection"
+amount = 0.5
+kind = 0
+max_level = 2
+cost = 8
+cost_step = 2

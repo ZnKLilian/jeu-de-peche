@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"patience"
+branch = &"pecheur"
+tier = 1
+display_name = "Patience"
+effect_text = "%s d'attente avant la touche"
+icon = &"bait"
+effect = &"wait"
+amount = 0.05
+kind = 1
+max_level = 3
+cost = 2
+cost_step = 1

@@ -1,5 +1,5 @@
 extends Node
-## État sérialisable de la partie : or, améliorations, records et statistiques.
+## État sérialisable de la partie : or, améliorations, perles, talents, records et statistiques.
 ## Aucune règle de jeu ici (voir EconomyManager) : seulement les données et leur (dé)sérialisation.
 
 ## Version du fichier. La 4 est la première du rogue-lite : les sauvegardes plus anciennes sont ignorées.
@@ -17,6 +17,10 @@ var records: Dictionary = {}
 var caught: Dictionary = {}
 ## Statistiques : prises, Parfaits, meilleur combo, installations, temps de jeu…
 var stats: Dictionary = {}
+## Perles : la monnaie du village, gagnée en fin de run et conservée.
+var pearls: int = 0
+## Niveaux des talents de l'arbre du village : identifiant → niveau.
+var talents: Dictionary = {}
 ## Avancement des trois objectifs : palier → index de l'objectif courant.
 var objective_index: Dictionary = {}
 
@@ -29,6 +33,8 @@ func reset() -> void:
 	gold = BigNumber.new()
 	gold_earned = BigNumber.new()
 	upgrades.clear()
+	pearls = 0
+	talents.clear()
 	records.clear()
 	caught.clear()
 	stats = {
@@ -57,6 +63,8 @@ func to_dict() -> Dictionary:
 		"gold": gold.to_save(),
 		"gold_earned": gold_earned.to_save(),
 		"upgrades": _string_keys(upgrades),
+		"pearls": pearls,
+		"talents": _string_keys(talents),
 		"records": _string_keys(records),
 		"caught": _string_keys(caught),
 		"stats": stats.duplicate(),
@@ -72,6 +80,9 @@ func from_dict(d: Dictionary) -> void:
 	gold_earned = BigNumber.from_save(d.get("gold_earned", 0))
 	for k: Variant in _dict(d, "upgrades"):
 		upgrades[StringName(str(k))] = maxi(int(d["upgrades"][k]), 0)
+	pearls = maxi(int(d.get("pearls", 0)), 0)
+	for k: Variant in _dict(d, "talents"):
+		talents[StringName(str(k))] = maxi(int(d["talents"][k]), 0)
 	for k: Variant in _dict(d, "records"):
 		records[StringName(str(k))] = float(d["records"][k])
 	for k: Variant in _dict(d, "caught"):

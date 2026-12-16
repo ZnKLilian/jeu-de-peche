@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"nacre"
+branch = &"fortune"
+tier = 7
+display_name = "Nacre"
+effect_text = "Perles en plus par boss vaincu : %s"
+icon = &"pearl"
+effect = &"boss_pearls"
+amount = 1.0
+kind = 2
+max_level = 2
+cost = 10
+cost_step = 2

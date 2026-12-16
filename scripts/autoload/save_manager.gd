@@ -67,7 +67,7 @@ func load_game() -> bool:
 	return false
 
 
-## Résumé de la sauvegarde sur le disque, sans la charger (manche en cours, prises, temps de jeu) ; vide sinon.
+## Résumé de la sauvegarde sur le disque, sans la charger (manche en cours, perles, prises, temps de jeu) ; vide sinon.
 func peek() -> Dictionary:
 	for path: String in [PATH, BACKUP_PATH]:
 		var data: Dictionary = parse(_read(_path(path)))
@@ -78,6 +78,7 @@ func peek() -> Dictionary:
 		return {
 			"run": RunState.round_label(int(run.get("round", 1))) if not run.is_empty() else "",
 			"catches": float(stats.get("catches", 0)),
+			"pearls": int(data.get("pearls", 0)),
 			"play_time": float(stats.get("play_time", 0)),
 		}
 	return {}

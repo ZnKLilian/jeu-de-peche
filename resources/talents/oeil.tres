@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"oeil"
+branch = &"fortune"
+tier = 1
+display_name = "Œil du connaisseur"
+effect_text = "%s de valeur des prises"
+icon = &"coin"
+effect = &"value"
+amount = 0.04
+kind = 0
+max_level = 3
+cost = 2
+cost_step = 1

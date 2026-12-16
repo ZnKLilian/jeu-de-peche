@@ -57,6 +57,15 @@ static func leaf() -> Color:
 	return Color("#5E9A4C")
 
 
+## Nacre des perles (palette) et sa version lisible sur le papier.
+static func pearl() -> Color:
+	return Palette.get_default().pearl
+
+
+static func pearl_ink() -> Color:
+	return Color("#6E6A9E")
+
+
 # --- Typographie -----------------------------------------------------------------
 
 ## « regular » (texte), « bold » (titres de cartes, valeurs), « black » (grands titres, montants).

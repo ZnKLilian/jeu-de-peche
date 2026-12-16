@@ -4,19 +4,36 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Cons
 
 ## Reprendre le travail
 
-1. **Où on en est** : étapes 1 (nettoyage), 2 (run minimale) et 3 (marchand de manche) de la refonte faites, voir « État actuel » ci-dessous. L'étape 3 n'a pas encore été essayée dans Godot.
-2. **Ce qu'il faut faire d'abord** : ouvrir le projet dans Godot (voir « Lancer »), lancer les tests sans affichage, puis jouer une run à la main (quatre manches, le marchand, une défaite, une reprise avec Continuer).
-3. **Étape suivante** : 4, le village et la méta-progression (voir [PLAN.md](PLAN.md), « Ordre des travaux »).
+1. **Où on en est** : étapes 1 (nettoyage), 2 (run minimale), 3 (marchand de manche) et 4a (village : perles et arbre des talents) de la refonte faites, voir « État actuel » ci-dessous. Les étapes 3 et 4a n'ont pas encore été essayées dans Godot.
+2. **Ce qu'il faut faire d'abord** : ouvrir le projet dans l'éditeur Godot (il enregistre les nouvelles classes `TalentData`, `TalentPanel`, `TalentTree` ; sans cela les tests sans affichage ne les connaissent pas), lancer les tests sans affichage, puis jouer à la main : village, arbre, départ du ponton, quatre manches, le marchand, une défaite, retour au village, achat d'un talent, reprise avec Continuer.
+3. **Étape suivante** : 4b, le reste du village (pêcheurs de départ, défis, musée de l'Aquapédia qui débloque du contenu ; voir [PLAN.md](PLAN.md), « Ordre des travaux »).
 4. **Décisions déjà prises** : dans [PROMPT.md](PROMPT.md), « Journal des modifications v3 → v4 » (validées, et choix par défaut à contester).
 5. **Version de Godot : 4.8 stable** (fixée dans `project.godot`). Ne pas ouvrir le projet avec une version plus ancienne : la 4.7 réécrit `config/features` et peut ne pas connaître certaines API.
 
-Plusieurs scripts récents n'ont pas encore leur fichier `.uid` (`run_state.gd`, `run_panel.gd`, `shop_panel.gd`, `item_data.gd`…) : Godot les crée à la première ouverture du projet (à commiter ensuite).
+Plusieurs scripts récents n'ont pas encore leur fichier `.uid` (`run_state.gd`, `run_panel.gd`, `shop_panel.gd`, `item_data.gd`, `talent_data.gd`, `talent_panel.gd`, `talent_tree.gd`…) : Godot les crée à la première ouverture du projet (à commiter ensuite).
 
 ## Changement de cap : rogue-lite (refonte en cours)
 
 Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (normale puis boss), un quota d'or à tenir avec un nombre de lancers limité, un marchand entre les manches, et une méta-progression (perles, arbre de talents, Aquapédia, pêcheurs de départ, défis) au village autour de la mare. Cahier des charges : [PROMPT.md](PROMPT.md) v4 ; inventaire de ce qui est gardé, transformé ou supprimé : [PLAN.md](PLAN.md).
 
-## État actuel : marchand de manche (étape 3 de la refonte)
+## État actuel : village, perles et arbre des talents (étape 4a de la refonte)
+
+**Le village** est l'étang hors run. Fichiers : `scripts/world/talent_tree.gd` (l'arbre en 3D), `scripts/ui/talent_panel.gd` (son panneau), `scripts/data/talent_data.gd` et `resources/talents/` (les 24 talents), règles dans `scripts/autoload/economy_manager.gd` (« Talents du village ») et `run_state.gd` (perles de fin de run).
+
+- **Nouvelle partie**, ou **Continuer** sans run en cours : on arrive **au village** (titre « Village »). En haut à gauche, les **perles** remplacent l'or.
+- **Partir en run** : au **bout du ponton**, **E** (« Partir en run · manche 1-A ») ; le pêcheur s'installe et la manche 1-A commence. Au village, les autres spots ne pêchent pas (l'invite renvoie au ponton) et l'étal est fermé.
+- **Arbre des talents** : un vieux chêne en face du comptoir, de l'autre côté de l'entrée du ponton (T : voyage rapide, « Arbre des talents »), puis **E**. Une perle pend sous ses feuilles pour chaque talent acheté. Pendant une run, il ne s'ouvre pas.
+- **Perles** de fin de run, gagnée ou perdue : 1 par manche normale réussie, 3 par manche boss réussie, +10 pour une victoire, au moins 1. Une victoire en 4 manches rapporte 18 perles. Elles s'affichent dans le récapitulatif, dont le bouton principal devient **« Retour au village »** (Entrée).
+- **Arbre** : 3 branches de 8 talents, chacun de 1 à 3 niveaux ; un talent s'ouvre quand le précédent de sa branche a au moins un niveau. Prix : de 2 perles (premiers talents) à 18 (Grande sacoche) ; 370 perles pour tout l'arbre.
+  - **Pêcheur** : Patience (−5 % d'attente /niv., 3), Réflexes (+8 % de fenêtre de ferrage, 3), Fil tressé (+8 % de zone verte, 3), Poignet solide (+8 % de remontée, 3), Lancer d'expert (+5 % de chance sur un lancer parfait, 2), Coup parfait (Parfait +0,05, 3), Série (combo +1 % par prise, 2), Sang-froid (une fois par run, le premier échec rend son lancer).
+  - **Fortune** : Œil du connaisseur (+4 % de valeur, 3), Bonne étoile (+5 % de chance, 3), Économe (+1 or par lancer non utilisé, 3), Écailles brillantes (+20 % de chances de mutation, 3), Reflets rares (+15 % de valeur des mutants, 2), Collectionneur (+50 % au bonus de l'Aquapédia, 2), Nacre (+1 perle par boss, 2), Pluie de perles (+20 % de perles, 2).
+  - **Marchand** : Bourse de départ (+10 or au départ, 3), Marchandage (−6 % sur les objets, 3), Matériel d'occasion (−6 % sur les améliorations, 3), Bagou (1 relance gratuite par visite, 2), Prix d'ami (−15 % sur les lancers en plus, 2), Vitrine garnie (+1 objet proposé), Départ matinal (+1 lancer par manche), Grande sacoche (+1 emplacement d'objet).
+- **Sauvegarde** : perles et talents dans le fichier (même version 4 ; une sauvegarde sans eux part de zéro perle). Le menu principal affiche « Au village · N perles » quand aucune run n'est en cours.
+- **Mod menu** : section « Perles et talents » (+10, +100, vider ; talents au max ou à zéro, sans remboursement).
+
+**Écrit sans être lancé** : toute l'étape 4a (village, arbre, perles, talents, panneau, tests). Rien n'a été vu dans Godot : la place de l'arbre (il peut gêner un buisson ou le sentier), la hauteur du panneau des talents en 1080p, le mod menu plus haut d'une section, l'équilibrage des prix.
+
+## Marchand de manche (étape 3 de la refonte)
 
 **Une run = quatre manches à l'étang**, en attendant les vraies zones (étape 5). Règles dans `scripts/autoload/run_state.gd`, bilans dans `scripts/ui/run_panel.gd`, marchand dans `scripts/ui/shop_panel.gd`.
 
@@ -27,7 +44,7 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 | 2-A | 10 | 154 |
 | 2-B (boss) | 8 | 319 |
 
-- **Nouvelle partie**, ou **Continuer** sans run en cours : une run commence. L'or, les améliorations et les objets repartent de zéro ; l'Aquapédia, les records et les statistiques sont gardés.
+- **Une run** part du bout du ponton (voir le village). L'or, les améliorations et les objets repartent de zéro (sauf l'or de départ du talent Bourse) ; l'Aquapédia, les records, les statistiques, les perles et les talents sont gardés.
 - **En haut à gauche** : or en poche, manche (pastille BOSS), quota (or / quota, jauge qui passe au vert une fois atteint), lancers restants. Entre deux manches : « Avant la manche 1-B », lancers de la prochaine manche et rappel « E : marchand à l'étal ».
 - **Un lancer** est compté quand la ligne part. Casse, fuite ou ferrage raté : le lancer est perdu. Sans lancer, le clic ne fait rien.
 - **Fin de manche** : toute seule un peu après le dernier lancer (ligne rentrée), ou plus tôt avec **Entrée**. Chaque lancer non utilisé rapporte 3 pièces, puis le quota est prélevé sur l'or en poche. Pas assez : la run est perdue.
@@ -39,7 +56,7 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
   - **Lancers en plus** pour la manche suivante : 8, +50 % à chaque achat de la run.
   - **Lancer la manche** (bouton ou Entrée) ; Échap referme sans lancer.
 - **Les 10 objets** (`resources/items/`) : Trèfle à quatre feuilles (+40 % de chance), Ver doré (Communs et Peu communs ×1,5), Plume de héron (une prise Rare ou mieux rend un lancer), Bouchon fétiche (Parfait ×2), Bas de laine (+10 % de l'or en fin de manche, au plus 20 % du quota), Écaille dorée (mutants ×2), Plomb lesté (combo +10 % par prise), Montre à gousset (+2 lancers par manche), Gant de cuir (le premier échec de la manche rend son lancer), Hameçon double (une prise sur cinq compte deux fois).
-- **Récapitulatif de fin de run** (gagnée ou perdue) : raison de la défaite, manches gagnées, prises, or pêché, Parfaits, durée, meilleure prise, graine. « Nouvelle run » (Entrée) ou « Menu principal ».
+- **Récapitulatif de fin de run** (gagnée ou perdue) : raison de la défaite, perles gagnées, manches gagnées, prises, or pêché, Parfaits, durée, meilleure prise, graine. « Retour au village » (Entrée) ou « Menu principal ».
 - **Combo** remis à zéro à chaque manche ; **première prise de la run** garantie.
 - **Sauvegarde** : le début de la manche en cours, ou l'arrivée chez le marchand (or, améliorations, objets, compteurs). Quitter chez le marchand puis Continuer revient à l'arrivée chez lui, avec la même offre. Une run finie n'est pas gardée.
 - **Matériel visible** : nouvelle allure tous les deux niveaux d'amélioration (2, 4, 6, 8).
@@ -231,7 +248,7 @@ Vérifié en captures (Godot 4.7.2, scénario `--auto`) : Basse, Moyenne et Haut
 & $godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Grands nombres, formules des améliorations, valeur des prises, prises et achats, run (quotas, lancers, bonus, victoire, défaite, reprise au début de la manche), mod menu (lancers, saut de manche), marchand (offre, achat, vente, relance, lancers en plus, reprise chez le marchand), effets des dix objets, objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, version inconnue, anciennes sauvegardes ignorées), table des raretés sur 10 millions de tirages, mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
+Grands nombres, formules des améliorations, valeur des prises, prises et achats, run (quotas, lancers, bonus, victoire, défaite, reprise au début de la manche), mod menu (lancers, saut de manche), marchand (offre, achat, vente, relance, lancers en plus, reprise chez le marchand), effets des dix objets, perles et talents (arbre, déblocage en chaîne, effets sur la run, perles de fin de run), objectifs, sauvegarde (aller-retour, fichier abîmé, export / import, version inconnue, anciennes sauvegardes ignorées), table des raretés sur 10 millions de tirages, mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
 
 ### Banc d'essai du pêcheur
 
@@ -247,7 +264,7 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 & $godot --path . -- --auto=1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir ou marchand (va à l'étal et ouvre le marchand entre deux manches), finmanche / suivante (referme le bilan ou le marchand et lance la manche suivante) / nouvellerun (run), relance / acheterobjet (premier objet de l'offre) / objet_<id> (donne ou retire un objet, ex. objet_trefle), or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : entrer, avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir ou marchand (va à l'étal et ouvre le marchand entre deux manches), finmanche / suivante (referme le bilan ou le marchand et lance la manche suivante) / village (referme le récapitulatif et revient au village), partir (part en run depuis le village, sans marcher jusqu'au ponton ; à mettre après « entrer » pour les anciens scénarios), arbre (va à l'arbre et ouvre ses talents, ou le referme), perles (+50), relance / acheterobjet (premier objet de l'offre) / objet_<id> (donne ou retire un objet, ex. objet_trefle), or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / heure_<h> (ex. heure_19.5, l'essai commence à 11 h) / cycle (laisse filer le temps) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 

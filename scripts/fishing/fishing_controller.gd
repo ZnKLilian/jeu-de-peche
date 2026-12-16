@@ -162,7 +162,7 @@ func is_busy() -> bool:
 
 
 func combo_multiplier() -> float:
-	return minf(COMBO_MAX, 1.0 + maxf(COMBO_STEP, RunState.effect(&"combo_step")) * combo)
+	return minf(COMBO_MAX, 1.0 + (maxf(COMBO_STEP, RunState.effect(&"combo_step")) + EconomyManager.talent(&"combo")) * combo)
 
 
 # --- Boucle -----------------------------------------------------------------
@@ -288,7 +288,8 @@ func _cast() -> void:
 	AudioManager.play(&"lancer")
 	power_changed.emit(-1.0)
 	if _lucky:
-		feedback.emit("Lancer parfait !  +10 % de chance", &"perfect", fisher.rod_tip.global_position)
+		feedback.emit("Lancer parfait !  +%d %% de chance" % roundi(EconomyManager.lucky_cast_bonus() * 100.0), &"perfect",
+			fisher.rod_tip.global_position)
 	_set_phase(Phase.CASTING)
 
 

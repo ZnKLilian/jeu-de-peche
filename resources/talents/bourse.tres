@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"bourse"
+branch = &"marchand"
+tier = 1
+display_name = "Bourse de départ"
+effect_text = "Or au début de la run : %s"
+icon = &"coin"
+effect = &"start_gold"
+amount = 10.0
+kind = 2
+max_level = 3
+cost = 2
+cost_step = 1

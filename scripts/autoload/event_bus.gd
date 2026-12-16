@@ -9,6 +9,10 @@ signal upgrade_bought(id: StringName, level: int, milestone: bool)
 signal objectives_changed
 ## Un objectif vient d'être rempli.
 signal objective_completed(text: String, reward: BigNumber)
+## Le nombre de perles a changé (valeur actuelle).
+signal pearls_changed(pearls: int)
+## Un talent de l'arbre du village vient d'être acheté (nouveau niveau).
+signal talent_bought(id: StringName, level: int)
 ## Le joueur s'est installé à un spot de pêche.
 signal spot_joined(spot_name: String)
 ## Une espèce passe un rang de collection (1 = Bronze … 4 = Diamant).

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"occasion"
+branch = &"marchand"
+tier = 3
+display_name = "Matériel d'occasion"
+effect_text = "%s sur le prix des améliorations"
+icon = &"arrow_up"
+effect = &"upgrade_discount"
+amount = 0.06
+kind = 1
+max_level = 3
+cost = 4
+cost_step = 1

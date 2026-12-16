@@ -9,6 +9,9 @@ extends Node
 ## objets à effet (OFFER_COUNT tirés au hasard, MAX_ITEMS emplacements), lancers en plus, relance.
 ## La manche suivante se lance depuis l'étal.
 ##
+## Fin de run, gagnée ou perdue : des perles pour le village (voir pearls_for). Les talents du village
+## agissent sur la run (or de départ, prix, emplacements, lancers…) via EconomyManager.talent().
+##
 ## Sauvegarde : l'état du début de la manche en cours, ou de l'arrivée chez le marchand (or, améliorations,
 ## objets, compteurs). Quitter puis « Continuer » reprend à ce moment-là. La collection, elle, est conservée.
 ##
@@ -25,6 +28,12 @@ const QUOTA_GROWTH: float = 1.6
 const BOSS_QUOTA: float = 1.3
 ## Or rapporté par chaque lancer non utilisé, en fin de manche.
 const CAST_BONUS: float = 3.0
+## Perles de fin de run : par manche normale gagnée, par manche boss gagnée, pour une victoire.
+## Une run rapporte toujours au moins MIN_PEARLS perle.
+const PEARLS_PER_ROUND: int = 1
+const PEARLS_PER_BOSS: int = 3
+const PEARLS_VICTORY: int = 10
+const MIN_PEARLS: int = 1
 
 ## Marchand : objets proposés, emplacements, relance (5, +2 par relance de la même visite),
 ## lancer en plus (8, +50 % par achat dans la run), intérêts du Bas de laine plafonnés à 20 % du quota.
@@ -63,6 +72,10 @@ var casts_bought: int = 0
 var bonus_casts: int = 0
 ## Gant de cuir : vrai une fois le lancer rendu dans la manche.
 var miss_refunded: bool = false
+## Talent Sang-froid : vrai une fois le lancer rendu dans la run.
+var run_miss_used: bool = false
+## Perles gagnées à la fin de cette run (0 tant qu'elle n'est pas finie).
+var pearls_won: int = 0
 
 ## Moment sauvegardé (début de manche ou arrivée chez le marchand).
 var _saved: Dictionary = {}
@@ -95,15 +108,18 @@ func clear() -> void:
 	casts_bought = 0
 	bonus_casts = 0
 	miss_refunded = false
+	run_miss_used = false
+	pearls_won = 0
 	_saved = {}
 
 
-## Nouvelle run : l'or, les améliorations et les objets repartent de zéro, la collection est gardée.
+## Nouvelle run : l'or, les améliorations et les objets repartent de zéro (l'or de départ vient du talent
+## Bourse de départ), la collection, les perles et les talents sont gardés.
 func start_run(wanted_seed: int = 0) -> void:
 	clear()
 	active = true
 	run_seed = wanted_seed if wanted_seed != 0 else randi_range(1, 999_999)
-	GameState.gold = BigNumber.new()
+	GameState.gold = BigNumber.of(EconomyManager.talent(&"start_gold"))
 	GameState.upgrades.clear()
 	GameState.add_stat("runs")
 	EventBus.gold_changed.emit(GameState.gold)
@@ -132,9 +148,31 @@ static func round_label(r: int) -> String:
 	return "%d-%s" % [ceili(r / 2.0), "B" if is_boss_round(r) else "A"]
 
 
-## Lancers de la manche `current_round` une fois lancée : de base, achetés, Montre à gousset.
+## Lancers de la manche `current_round` une fois lancée : de base, achetés, Montre à gousset, Départ matinal.
 func next_casts() -> int:
-	return casts_for(current_round) + bonus_casts + int(effect(&"extra_casts"))
+	return casts_for(current_round) + bonus_casts + int(effect(&"extra_casts")) + int(EconomyManager.talent(&"extra_casts"))
+
+
+## Or rapporté par chaque lancer non utilisé (talent Économe compris).
+static func cast_bonus() -> float:
+	return CAST_BONUS + EconomyManager.talent(&"cast_bonus")
+
+
+## Objets proposés à chaque visite et emplacements d'objet (talents Vitrine garnie et Grande sacoche).
+static func offer_count() -> int:
+	return OFFER_COUNT + int(EconomyManager.talent(&"offer_count"))
+
+
+static func max_items() -> int:
+	return MAX_ITEMS + int(EconomyManager.talent(&"item_slots"))
+
+
+## Perles d'une run : PEARLS_PER_ROUND par manche normale gagnée, PEARLS_PER_BOSS (+ Nacre) par manche boss
+## gagnée, PEARLS_VICTORY pour une victoire ; le tout × (1 + Pluie de perles), et au moins MIN_PEARLS.
+static func pearls_for(rounds_won: int, bosses_won: int, won: bool) -> int:
+	var boss: float = PEARLS_PER_BOSS + EconomyManager.talent(&"boss_pearls")
+	var base: float = PEARLS_PER_ROUND * maxi(rounds_won - bosses_won, 0) + boss * bosses_won + (PEARLS_VICTORY if won else 0)
+	return maxi(roundi(base * (1.0 + EconomyManager.talent(&"pearl_gain"))), MIN_PEARLS)
 
 
 ## Vrai si le joueur peut lancer : hors run, ou manche en cours avec au moins un lancer.
@@ -176,7 +214,7 @@ func end_round() -> Dictionary:
 	if not active or not round_open:
 		return {}
 	round_open = false
-	var bonus := BigNumber.of(CAST_BONUS * casts_left)
+	var bonus := BigNumber.of(cast_bonus() * casts_left)
 	var report: Dictionary = {
 		"round": current_round, "label": round_label(current_round), "quota": quota, "bonus": bonus,
 		"casts_left": casts_left, "boss": is_boss_round(current_round),
@@ -199,6 +237,8 @@ func end_round() -> Dictionary:
 	if success:
 		GameState.gold = GameState.gold.minus(quota)
 		stats["rounds_won"] = int(stats.get("rounds_won", 0)) + 1
+		if is_boss_round(current_round):
+			stats["bosses"] = int(stats.get("bosses", 0)) + 1
 	report["gold_after"] = GameState.gold
 	casts_left = 0
 	EventBus.gold_changed.emit(GameState.gold)
@@ -248,6 +288,7 @@ func summary() -> Dictionary:
 		"rounds_won": int(stats.get("rounds_won", 0)), "catches": int(stats.get("catches", 0)),
 		"perfects": int(stats.get("perfects", 0)), "earned": stats.get("earned", BigNumber.new()),
 		"time": float(stats.get("time", 0.0)), "best": stats.get("best", {}), "items": items.duplicate(),
+		"bosses": int(stats.get("bosses", 0)), "pearls": pearls_won,
 	}
 
 
@@ -257,10 +298,13 @@ func _prepare_round(r: int) -> void:
 	casts_left = casts_for(r)
 
 
+## Fin de la run : résultat, statistiques, et les perles sont versées.
 func _finish(how: StringName) -> void:
 	result = how
 	active = false
 	GameState.add_stat("victories" if how == &"victoire" else "defeats")
+	pearls_won = pearls_for(int(stats.get("rounds_won", 0)), int(stats.get("bosses", 0)), how == &"victoire")
+	EconomyManager.add_pearls(pearls_won)
 
 
 func _on_fish_caught(fish: FishData, value: BigNumber, perfect: bool) -> void:
@@ -279,7 +323,7 @@ func _on_fish_caught(fish: FishData, value: BigNumber, perfect: bool) -> void:
 
 
 static func _empty_stats() -> Dictionary:
-	return {"catches": 0, "perfects": 0, "earned": BigNumber.new(), "rounds_won": 0, "time": 0.0, "best": {}}
+	return {"catches": 0, "perfects": 0, "earned": BigNumber.new(), "rounds_won": 0, "bosses": 0, "time": 0.0, "best": {}}
 
 
 # --- Objets -----------------------------------------------------------------------
@@ -298,13 +342,22 @@ func has_item(id: StringName) -> bool:
 	return id in items
 
 
-## Casse, fuite ou ferrage raté : le Gant de cuir rend le lancer, une fois par manche. Vrai s'il l'a rendu.
+## Casse, fuite ou ferrage raté : le Gant de cuir rend le lancer, une fois par manche ; sinon le talent
+## Sang-froid, une fois par run. Vrai si le lancer a été rendu.
 func on_catch_failed() -> bool:
-	if not active or not round_open or miss_refunded or effect(&"miss_refund") <= 0.0:
+	if not active or not round_open:
 		return false
-	miss_refunded = true
-	_refund_cast(&"miss_refund")
-	return true
+	if not miss_refunded and effect(&"miss_refund") > 0.0:
+		miss_refunded = true
+		_refund_cast(&"miss_refund")
+		return true
+	if not run_miss_used and EconomyManager.talent(&"run_miss") > 0.0:
+		run_miss_used = true
+		casts_left += 1
+		EventBus.casts_changed.emit(casts_left)
+		EventBus.item_triggered.emit(&"sang_froid", "Sang-froid : +1 lancer")
+		return true
+	return false
 
 
 ## Hameçon double : vrai si cette prise compte deux fois.
@@ -330,12 +383,13 @@ func shop_open() -> bool:
 	return active and not round_open
 
 
-## Prix d'un objet à cette visite : prix de base, puis il suit la hausse des quotas.
+## Prix d'un objet à cette visite : prix de base, puis il suit la hausse des quotas (talent Marchandage déduit).
 func item_price(id: StringName) -> BigNumber:
 	var it: ItemData = EconomyManager.item(id)
 	if it == null:
 		return BigNumber.new()
-	return BigNumber.of(maxf(1.0, roundf(it.price * pow(QUOTA_GROWTH, maxi(current_round - 2, 0)))))
+	var off: float = 1.0 - EconomyManager.talent(&"item_discount")
+	return BigNumber.of(maxf(1.0, roundf(it.price * pow(QUOTA_GROWTH, maxi(current_round - 2, 0)) * off)))
 
 
 ## Ce que rend la vente d'un objet : la moitié du prix payé.
@@ -343,16 +397,26 @@ func sell_value(id: StringName) -> BigNumber:
 	return BigNumber.of(floorf(float(item_paid.get(id, 0.0)) * 0.5))
 
 
+## Relances gratuites de la visite (talent Bagou), puis 5, +2 par relance payante.
+func free_rerolls_left() -> int:
+	return maxi(int(EconomyManager.talent(&"free_rerolls")) - rerolls, 0)
+
+
 func reroll_cost() -> BigNumber:
-	return BigNumber.of(REROLL_BASE + REROLL_STEP * rerolls)
+	if free_rerolls_left() > 0:
+		return BigNumber.new()
+	var paid: int = rerolls - int(EconomyManager.talent(&"free_rerolls"))
+	return BigNumber.of(REROLL_BASE + REROLL_STEP * paid)
 
 
+## Prix du prochain lancer en plus (talent Prix d'ami déduit).
 func cast_price() -> BigNumber:
-	return BigNumber.of(roundf(CAST_PRICE * pow(CAST_GROWTH, casts_bought)))
+	var off: float = 1.0 - EconomyManager.talent(&"cast_discount")
+	return BigNumber.of(maxf(1.0, roundf(CAST_PRICE * pow(CAST_GROWTH, casts_bought) * off)))
 
 
 func can_buy_item(id: StringName) -> bool:
-	return shop_open() and id in offers and items.size() < MAX_ITEMS and GameState.gold.ge(item_price(id))
+	return shop_open() and id in offers and items.size() < max_items() and GameState.gold.ge(item_price(id))
 
 
 func buy_item(id: StringName) -> bool:
@@ -412,7 +476,7 @@ func _roll_offers() -> void:
 		if not it.id in items:
 			pool.append(it.id)
 	offers.clear()
-	while offers.size() < OFFER_COUNT and not pool.is_empty():
+	while offers.size() < offer_count() and not pool.is_empty():
 		offers.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 
 
@@ -442,6 +506,7 @@ func debug_goto(r: int) -> void:
 		start_run()
 	round_open = false
 	stats["rounds_won"] = clampi(r, 1, ROUNDS) - 1
+	stats["bosses"] = int(stats["rounds_won"]) / 2
 	_prepare_round(clampi(r, 1, ROUNDS))
 	open_round()
 
@@ -482,10 +547,12 @@ func _snapshot() -> void:
 		"items": paid,
 		"order": items.map(func(id: StringName) -> String: return String(id)),
 		"casts_bought": casts_bought, "bonus_casts": bonus_casts, "miss_refunded": miss_refunded,
+		"run_miss_used": run_miss_used,
 		"stats": {
 			"catches": int(stats.get("catches", 0)), "perfects": int(stats.get("perfects", 0)),
 			"earned": (stats.get("earned", BigNumber.new()) as BigNumber).to_save(),
-			"rounds_won": int(stats.get("rounds_won", 0)), "time": float(stats.get("time", 0.0)),
+			"rounds_won": int(stats.get("rounds_won", 0)), "bosses": int(stats.get("bosses", 0)),
+			"time": float(stats.get("time", 0.0)),
 			"best": {} if best.is_empty() else {"id": String(best["id"]), "value": (best["value"] as BigNumber).to_save()},
 		},
 	}
@@ -518,18 +585,20 @@ func from_save(d: Variant) -> void:
 	if paid is Dictionary and order is Array:
 		for k: Variant in order:
 			var id := StringName(str(k))
-			if EconomyManager.item(id) != null and not id in items and items.size() < MAX_ITEMS:
+			if EconomyManager.item(id) != null and not id in items and items.size() < max_items():
 				items.append(id)
 				item_paid[id] = maxf(float((paid as Dictionary).get(str(k), 0.0)), 0.0)
 	casts_bought = maxi(int(data.get("casts_bought", 0)), 0)
 	bonus_casts = maxi(int(data.get("bonus_casts", 0)), 0)
 	miss_refunded = bool(data.get("miss_refunded", false))
+	run_miss_used = bool(data.get("run_miss_used", false))
 	var s: Variant = data.get("stats", {})
 	if s is Dictionary:
 		stats["catches"] = maxi(int(s.get("catches", 0)), 0)
 		stats["perfects"] = maxi(int(s.get("perfects", 0)), 0)
 		stats["earned"] = BigNumber.from_save(s.get("earned", 0))
 		stats["rounds_won"] = maxi(int(s.get("rounds_won", 0)), 0)
+		stats["bosses"] = clampi(int(s.get("bosses", 0)), 0, int(stats["rounds_won"]))
 		stats["time"] = maxf(float(s.get("time", 0.0)), 0.0)
 		var b: Variant = s.get("best", {})
 		if b is Dictionary and EconomyManager.species.has(StringName(str(b.get("id", "")))):

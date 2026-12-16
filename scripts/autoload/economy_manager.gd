@@ -1,13 +1,18 @@
 extends Node
-## Règles de l'économie : valeur des prises, tirage, améliorations et objectifs.
+## Règles de l'économie : valeur des prises, tirage, améliorations, talents du village et objectifs.
 ## Chaque prise rapporte directement son or (plus de bourriche ni de vente).
 ## Les données vivent dans GameState ; les changements sont annoncés par EventBus.
 ##
 ## Valeur d'une prise (étape actuelle) :
-##   espèce × zone × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × Aquapédia × (1,25 si Parfait) × combo
+##   espèce × zone × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × Aquapédia × objets × talents
+##   × (1,25 si Parfait) × combo
 
 const UPGRADE_DIR: String = "res://resources/upgrades"
 const ITEM_DIR: String = "res://resources/items"
+const TALENT_DIR: String = "res://resources/talents"
+## Branches de l'arbre des talents, dans l'ordre d'affichage, et leur nom.
+const TALENT_BRANCHES: Array[StringName] = [&"pecheur", &"fortune", &"marchand"]
+const BRANCH_NAMES := {&"pecheur": "Pêcheur", &"fortune": "Fortune", &"marchand": "Marchand"}
 const FISH_DIR: String = "res://resources/fish"
 const ZONE_VALUE := {&"etang": 1.0}
 const PERFECT_BONUS: float = 1.25
@@ -29,6 +34,9 @@ var upgrades: Array[UpgradeData] = []
 ## Objets à effet du marchand, dans l'ordre d'affichage.
 var items: Array[ItemData] = []
 var _items_by_id: Dictionary = {}
+## Talents de l'arbre du village, par branche puis par rang.
+var talents: Array[TalentData] = []
+var _talents_by_id: Dictionary = {}
 ## Espèces connues : identifiant → FishData.
 var species: Dictionary = {}
 ## Vrai pendant une partie (le temps de jeu et les objectifs avancent).
@@ -48,6 +56,15 @@ func _ready() -> void:
 			items.append(it)
 			_items_by_id[it.id] = it
 	items.sort_custom(func(a: ItemData, b: ItemData) -> bool: return a.sort_order < b.sort_order)
+	for path: String in _list_resources(TALENT_DIR):
+		var t := load(path) as TalentData
+		if t != null:
+			talents.append(t)
+			_talents_by_id[t.id] = t
+	talents.sort_custom(func(a: TalentData, b: TalentData) -> bool:
+		if a.branch != b.branch:
+			return TALENT_BRANCHES.find(a.branch) < TALENT_BRANCHES.find(b.branch)
+		return a.tier < b.tier)
 	for path: String in _list_resources(FISH_DIR):
 		var f := load(path) as FishData
 		if f != null:
@@ -77,23 +94,24 @@ static func size_factor(fish: FishData, cm: float) -> float:
 
 
 func catch_value(fish: FishData, cm: float, perfect: bool, combo_multiplier: float, muts: Array = []) -> BigNumber:
-	var bonus: float = (1.0 + rod_value_bonus()) * collection_bonus() * combo_multiplier * item_value_multiplier(fish, muts)
+	var bonus: float = (1.0 + rod_value_bonus()) * collection_bonus() * combo_multiplier * item_value_multiplier(fish, muts) \
+		* (1.0 + talent(&"value"))
 	return _value_with(fish, cm, muts, bonus * (perfect_bonus() if perfect else 1.0))
 
 
-## Multiplicateur des objets de la run sur une prise (Communs, mutants).
+## Multiplicateur des objets de la run (et du talent Reflets rares) sur une prise (Communs, mutants).
 func item_value_multiplier(fish: FishData, muts: Array) -> float:
 	var m: float = 1.0
 	if Rarities.rank(fish.rarity) <= Rarities.rank(&"peu_commun"):
 		m *= maxf(RunState.effect(&"common_value"), 1.0)
 	if not muts.is_empty():
-		m *= maxf(RunState.effect(&"mutant_value"), 1.0)
+		m *= maxf(RunState.effect(&"mutant_value"), 1.0) * (1.0 + talent(&"mutant_value"))
 	return m
 
 
-## Bonus d'un ferrage Parfait : ×1,25, ou plus avec le Bouchon fétiche.
+## Bonus d'un ferrage Parfait : ×1,25, ou plus avec le Bouchon fétiche, puis le talent Coup parfait.
 func perfect_bonus() -> float:
-	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus"))
+	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus")) + talent(&"perfect")
 
 
 func item(id: StringName) -> ItemData:
@@ -145,9 +163,14 @@ func _note_catch(fish: FishData, cm: float) -> void:
 
 # --- Tirage des prises ------------------------------------------------------------
 
-## Chance totale du joueur : améliorations (+ lancer parfait).
+## Chance totale du joueur : améliorations, objets, talents (+ lancer parfait).
 func luck(lucky_cast: bool) -> float:
-	return effect(&"chance") + RunState.effect(&"luck") + (LUCKY_CAST_BONUS if lucky_cast else 0.0)
+	return effect(&"chance") + RunState.effect(&"luck") + talent(&"luck") + (lucky_cast_bonus() if lucky_cast else 0.0)
+
+
+## Chance en plus sur un lancer parfait (talent Lancer d'expert compris).
+func lucky_cast_bonus() -> float:
+	return LUCKY_CAST_BONUS + talent(&"lucky_cast")
 
 
 ## Espèces d'une zone, de la plus courante à la plus rare.
@@ -219,7 +242,7 @@ func species_chance(fish: FishData, affinity: Dictionary = {}, lucky_cast: bool 
 func roll_mutations(rng: RandomNumberGenerator) -> Array[StringName]:
 	if forced_mutation != &"":
 		return [forced_mutation]
-	return Mutations.roll(rng, 1)
+	return Mutations.roll(rng, 1, [], 1.0 + talent(&"mutation_chance"))
 
 
 # --- Aquapédia -------------------------------------------------------------------
@@ -245,13 +268,13 @@ func collection_points() -> int:
 	return pts
 
 
-## Multiplicateur de valeur apporté par l'Aquapédia.
+## Multiplicateur de valeur apporté par l'Aquapédia (renforcé par le talent Collectionneur).
 func collection_bonus() -> float:
-	var b: float = 1.0 + RANK_VALUE_BONUS * collection_points()
+	var b: float = RANK_VALUE_BONUS * collection_points()
 	for zone: StringName in ZONE_NAMES:
 		if page_complete(zone):
 			b += PAGE_VALUE_BONUS
-	return b
+	return 1.0 + b * (1.0 + talent(&"collection"))
 
 
 # --- Or ------------------------------------------------------------------------
@@ -283,10 +306,12 @@ func effect(id: StringName) -> float:
 	return 0.0 if u == null else u.effect_at(level(id))
 
 
-## Prix du prochain niveau.
+## Prix du prochain niveau (talent Matériel d'occasion déduit).
 func purchase_cost(id: StringName) -> BigNumber:
 	var u: UpgradeData = _by_id[id]
-	return u.cost_of(level(id), 1)
+	var cost: BigNumber = u.cost_of(level(id), 1)
+	var off: float = talent(&"upgrade_discount")
+	return cost if off <= 0.0 else cost.times(maxf(1.0 - off, 0.1))
 
 
 func can_buy(id: StringName) -> bool:
@@ -325,19 +350,102 @@ func rod_value_bonus() -> float:
 
 ## Multiplicateur de l'attente (l'attente réelle ne descend jamais sous MIN_WAIT).
 func wait_factor() -> float:
-	return maxf(1.0 - effect(&"appat"), 0.1)
+	return maxf(1.0 - effect(&"appat") - talent(&"wait"), 0.1)
 
 
 func line_bonus() -> float:
-	return effect(&"ligne")
+	return effect(&"ligne") + talent(&"line")
 
 
 func reel_bonus() -> float:
-	return effect(&"moulinet")
+	return effect(&"moulinet") + talent(&"reel")
 
 
 func hook_bonus() -> float:
-	return effect(&"hamecon")
+	return effect(&"hamecon") + talent(&"hook")
+
+
+# --- Talents du village (payés en perles, conservés d'une run à l'autre) ---------------
+
+func talent_data(id: StringName) -> TalentData:
+	return _talents_by_id.get(id)
+
+
+func talent_level(id: StringName) -> int:
+	return int(GameState.talents.get(id, 0))
+
+
+## Somme des effets des talents achetés pour un effet (0 si aucun).
+func talent(kind: StringName) -> float:
+	var total: float = 0.0
+	for t: TalentData in talents:
+		if t.effect == kind:
+			total += t.effect_at(talent_level(t.id))
+	return total
+
+
+## Talents d'une branche, du rang 1 au rang 8.
+func branch_talents(branch: StringName) -> Array[TalentData]:
+	var out: Array[TalentData] = []
+	for t: TalentData in talents:
+		if t.branch == branch:
+			out.append(t)
+	return out
+
+
+## Vrai si le talent peut être acheté : premier de sa branche, ou le précédent a au moins un niveau.
+func talent_unlocked(id: StringName) -> bool:
+	var t: TalentData = talent_data(id)
+	if t == null:
+		return false
+	for other: TalentData in talents:
+		if other.branch == t.branch and other.tier == t.tier - 1:
+			return talent_level(other.id) > 0
+	return true
+
+
+## Prix en perles du prochain niveau.
+func talent_cost(id: StringName) -> int:
+	var t: TalentData = talent_data(id)
+	return 0 if t == null else t.cost_at(talent_level(id))
+
+
+## Les talents s'achètent au village, hors run.
+func can_buy_talent(id: StringName) -> bool:
+	var t: TalentData = talent_data(id)
+	if t == null or RunState.active or t.is_maxed(talent_level(id)) or not talent_unlocked(id):
+		return false
+	return GameState.pearls >= talent_cost(id)
+
+
+func buy_talent(id: StringName) -> bool:
+	if not can_buy_talent(id):
+		return false
+	GameState.pearls -= talent_cost(id)
+	GameState.talents[id] = talent_level(id) + 1
+	GameState.add_stat("talents_bought")
+	EventBus.pearls_changed.emit(GameState.pearls)
+	EventBus.talent_bought.emit(id, int(GameState.talents[id]))
+	return true
+
+
+## Perles gagnées (ou retirées) hors fin de run : mod menu, et plus tard Aquapédia et défis.
+func add_pearls(n: int) -> void:
+	GameState.pearls = maxi(GameState.pearls + n, 0)
+	if n > 0:
+		GameState.add_stat("pearls_earned", n)
+	EventBus.pearls_changed.emit(GameState.pearls)
+
+
+## Mod menu : fixe le niveau d'un talent (sans perles ni ordre imposé).
+func debug_set_talent(id: StringName, lvl: int) -> void:
+	var t: TalentData = talent_data(id)
+	if t == null:
+		return
+	GameState.talents[id] = clampi(lvl, 0, t.max_level)
+	if GameState.talents[id] == 0:
+		GameState.talents.erase(id)
+	EventBus.talent_bought.emit(id, talent_level(id))
 
 
 # --- Objectifs ---------------------------------------------------------------

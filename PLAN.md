@@ -86,14 +86,18 @@ Le code actuel (étapes 1 à 5 de l'incrémental) reste la base : pêcheur, bouc
 
 **Tirage de rareté** : poids de base ; `chance = améliorations + objets + talents (+0,10 si lancer 90–100 %)` ; rangs Rare et au-dessus × (1 + chance), puis normalisation. Pas de pitié.
 
-**Perles** : `1 par manche gagnée + 3 par boss vaincu + 10 si victoire`.
+**Perles** : `(1 par manche normale gagnée + (3 + Nacre) par manche boss gagnée + 10 si victoire) × (1 + Pluie de perles)`, au moins 1.
+
+**Talents** : prix du niveau n (à partir de 0) = `prix + pas × n` perles ; effet = `montant × niveau`. 370 perles pour tout l'arbre, soit une vingtaine de victoires sur la run provisoire de 4 manches (18 perles), une dizaine sur la vraie run de 16 manches (42).
 
 ## 3. Ordre des travaux
 
 1. ✅ **Nettoyage** : suppressions de la section « Supprimé » ; le jeu se lance toujours, on pêche sans fin à l'étang.
 2. ✅ **Run minimale** : `run_state`, manches, lancers, quota, défaite / victoire sur 2 manches à l'étang, récapitulatif. (Écrite, pas encore essayée dans Godot.)
 3. ✅ **Marchand** : améliorations remises à zéro, lancers, relance, 10 premiers objets. (Écrit, pas encore essayé dans Godot ; run provisoire de 4 manches, étal atteint à pied.)
-4. **Village et méta** : lieux autour de la mare, perles, arbre de talents, Aquapédia conservée, 2 pêcheurs de départ, défis.
+4. **Village et méta**, en deux temps :
+   - ✅ **4a** : village autour de la mare (départ au bout du ponton), perles de fin de run, arbre de talents (3 branches × 8, déblocage en chaîne). (Écrit, pas encore essayé dans Godot.)
+   - **4b** : 2 pêcheurs de départ (cabane), défis (tableau), musée de l'Aquapédia qui débloque du contenu et donne quelques perles.
 5. **Zones et boss**, une par une (rivière d'abord).
 6. **Contenu et finitions**, puis équilibrage par `run_sim.gd`.
 

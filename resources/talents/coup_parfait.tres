@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"coup_parfait"
+branch = &"pecheur"
+tier = 6
+display_name = "Coup parfait"
+effect_text = "%s au bonus du ferrage Parfait"
+icon = &"star"
+effect = &"perfect"
+amount = 0.05
+kind = 0
+max_level = 3
+cost = 7
+cost_step = 1

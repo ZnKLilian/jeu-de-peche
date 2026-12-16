@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"poignet"
+branch = &"pecheur"
+tier = 4
+display_name = "Poignet solide"
+effect_text = "%s de vitesse de remontée"
+icon = &"reel"
+effect = &"reel"
+amount = 0.08
+kind = 0
+max_level = 3
+cost = 5
+cost_step = 1

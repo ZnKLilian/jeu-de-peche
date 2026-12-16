@@ -1,7 +1,7 @@
 class_name ModMenuPanel
 extends Control
-## Mod menu (option « Mod menu » cochée, touche F8 en jeu) : se donner de l'or et du matériel,
-## avancer dans la run, imposer les prises, débloquer l'Aquapédia, changer l'heure et la vitesse du jeu.
+## Mod menu (option « Mod menu » cochée, touche F8 en jeu) : se donner de l'or, du matériel, des perles
+## et des talents, avancer dans la run, imposer les prises, débloquer l'Aquapédia, changer l'heure et la vitesse du jeu.
 ## Ce qui touche aux autoloads se fait ici ; ce qui touche à la scène passe par `request` (main.gd).
 
 signal closed
@@ -65,7 +65,9 @@ func _ready() -> void:
 	box.add_child(columns)
 	_build_gold(_column(columns))
 	_build_run(_column(columns))
-	_build_world(_column(columns))
+	var third := _column(columns)
+	_build_world(third)
+	_build_meta(third)
 
 	_status = UITheme.make_label("", 16, 0.6, &"bold")
 	box.add_child(_status)
@@ -231,6 +233,39 @@ func _build_world(col: VBoxContainer) -> void:
 
 
 # --- Ouverture ---------------------------------------------------------------------------
+
+## Perles et talents du village : gardés après la partie, comme l'Aquapédia.
+func _build_meta(col: VBoxContainer) -> void:
+	var meta := _section(col, "Perles et talents")
+	_value_line(meta, func() -> String:
+		var owned: int = 0
+		for t: TalentData in EconomyManager.talents:
+			owned += EconomyManager.talent_level(t.id)
+		return "%d perles  ·  %d niveaux de talents" % [GameState.pearls, owned])
+	var row := _row(meta)
+	for n: int in [10, 100]:
+		_small(row, "+%d perles" % n, func() -> void:
+			EconomyManager.add_pearls(n)
+			_save_done("+%d perles" % n))
+	_small(row, "Vider", func() -> void:
+		EconomyManager.add_pearls(-GameState.pearls)
+		_save_done("Plus une perle"))
+	row = _row(meta)
+	_small(row, "Talents au max", func() -> void:
+		for t: TalentData in EconomyManager.talents:
+			EconomyManager.debug_set_talent(t.id, t.max_level)
+		_talents_changed("Tous les talents au max"))
+	_small(row, "Talents à zéro", func() -> void:
+		for t: TalentData in EconomyManager.talents:
+			EconomyManager.debug_set_talent(t.id, 0)
+		_talents_changed("Talents remis à zéro (sans remboursement)"))
+
+
+## Les talents agissent aussi sur la run en cours (lancers, emplacements, prix) : le HUD et le marchand suivent.
+func _talents_changed(text: String) -> void:
+	EventBus.shop_changed.emit()
+	_gear_changed(text)
+
 
 func open() -> void:
 	_status.text = "Ce que tu te donnes reste dans la sauvegarde."

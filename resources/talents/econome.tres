@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/talent_data.gd" id="1_tal"]
+
+[resource]
+script = ExtResource("1_tal")
+id = &"econome"
+branch = &"fortune"
+tier = 3
+display_name = "Économe"
+effect_text = "Or par lancer non utilisé : %s"
+icon = &"rod"
+effect = &"cast_bonus"
+amount = 1.0
+kind = 2
+max_level = 3
+cost = 4
+cost_step = 1

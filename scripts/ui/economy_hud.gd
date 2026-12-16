@@ -75,6 +75,10 @@ var _quota_bar: FillBar
 ## Entre deux manches : « Marchand à l'étal · E ».
 var _shop_hint: HBoxContainer
 var _casts_label: Label
+## Au village (hors run) : les perles remplacent l'or.
+var _coin_icon: UIIcon
+var _pearl_box: HBoxContainer
+var _pearl_label: Label
 var _casts_icon: UIIcon
 var _end_hint: HBoxContainer
 var _objectives: PanelContainer
@@ -120,6 +124,9 @@ func _ready() -> void:
 	EventBus.round_started.connect(func(_r: int) -> void: _refresh_run())
 	EventBus.round_ended.connect(func(_report: Dictionary) -> void: _refresh_run())
 	EventBus.shop_changed.connect(_refresh_run)
+	EventBus.pearls_changed.connect(func(_p: int) -> void:
+		_refresh_run()
+		_bump(_pearl_label))
 	EventBus.casts_changed.connect(func(_left: int) -> void:
 		_refresh_run()
 		_bump(_casts_label))
@@ -274,7 +281,11 @@ func _refresh_run() -> void:
 	if _run_box == null:
 		return
 	_run_box.visible = RunState.active
+	_coin_icon.visible = RunState.active
+	_gold_label.visible = RunState.active
+	_pearl_box.visible = not RunState.active
 	if not RunState.active:
+		_pearl_label.text = str(GameState.pearls)
 		_top.reset_size()
 		return
 	_round_label.text = "Manche %s" % RunState.round_label(RunState.current_round)
@@ -440,10 +451,20 @@ func _build_top() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_top.add_child(row)
-	row.add_child(UIIcon.make(&"coin", 38))
+	_coin_icon = UIIcon.make(&"coin", 38)
+	row.add_child(_coin_icon)
 	_gold_label = UITheme.make_label("0", 32, 1.0, &"black")
 	_gold_label.custom_minimum_size = Vector2(96.0, 0.0)
 	row.add_child(_gold_label)
+	_pearl_box = HBoxContainer.new()
+	_pearl_box.add_theme_constant_override("separation", 10)
+	_pearl_box.visible = false
+	row.add_child(_pearl_box)
+	_pearl_box.add_child(UIIcon.make(&"pearl", 36))
+	_pearl_label = UITheme.make_label("0", 32, 1.0, &"black")
+	_pearl_label.add_theme_color_override("font_color", UITheme.pearl_ink())
+	_pearl_label.custom_minimum_size = Vector2(60.0, 0.0)
+	_pearl_box.add_child(_pearl_label)
 	# Manche en cours : quota à atteindre avec l'or en poche, lancers restants.
 	_run_box = HBoxContainer.new()
 	_run_box.add_theme_constant_override("separation", 12)

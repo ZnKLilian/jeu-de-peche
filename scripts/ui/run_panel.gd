@@ -2,18 +2,19 @@ class_name RunPanel
 extends Control
 ## Panneaux de la run, par-dessus le jeu :
 ## - bilan d'une manche gagnée (bonus des lancers, intérêts, quota prélevé), qui renvoie vers le marchand de l'étal ;
-## - récapitulatif de fin de run, gagnée ou perdue (prises, or pêché, meilleure prise, durée).
+## - récapitulatif de fin de run, gagnée ou perdue (perles gagnées, prises, or pêché, meilleure prise, durée),
+##   qui ramène au village.
 
 ## « Aller au marchand » : le bilan se ferme, le joueur marche jusqu'à l'étal.
 signal continue_requested
-## « Nouvelle run » après le récapitulatif.
-signal new_run_requested
+## « Retour au village » après le récapitulatif.
+signal village_requested
 ## « Menu principal » après le récapitulatif.
 signal menu_requested
 
 var _panel: PanelContainer
 var _box: VBoxContainer
-## Action du bouton principal (Entrée) : &"next" ou &"new_run".
+## Action du bouton principal (Entrée) : &"next" ou &"village".
 var _primary: StringName = &""
 
 
@@ -91,7 +92,7 @@ func show_round(report: Dictionary) -> void:
 ## Récapitulatif de fin de run. `report` : bilan de la dernière manche (vide après un abandon).
 func show_end(summary: Dictionary, report: Dictionary) -> void:
 	_clear()
-	_primary = &"new_run"
+	_primary = &"village"
 	var won: bool = summary["result"] == &"victoire"
 	_box.add_child(UITheme.eyebrow("Run n° %d  ·  graine %d" % [int(GameState.stat("runs")), int(summary["seed"])]))
 	var title: Label = UITheme.title("Run gagnée !" if won else "Run perdue", 44)
@@ -105,6 +106,28 @@ func show_end(summary: Dictionary, report: Dictionary) -> void:
 		_box.add_child(why)
 	elif won:
 		_box.add_child(UITheme.make_label("Toutes les manches sont passées.", 19, 0.7, &"bold"))
+	# Perles gagnées : la récompense de la run, à dépenser à l'arbre des talents du village.
+	var gain := PanelContainer.new()
+	gain.add_theme_stylebox_override("panel", UITheme.card_box(14.0))
+	_box.add_child(gain)
+	var gain_row := HBoxContainer.new()
+	gain_row.add_theme_constant_override("separation", 12)
+	gain.add_child(gain_row)
+	gain_row.add_child(UIIcon.make(&"pearl", 40))
+	var gain_text := VBoxContainer.new()
+	gain_text.add_theme_constant_override("separation", -2)
+	gain_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gain_row.add_child(gain_text)
+	var won_pearls: int = int(summary.get("pearls", 0))
+	var gl := UITheme.make_label("+%d perle%s" % [won_pearls, "s" if won_pearls > 1 else ""], 28, 1.0, &"black")
+	gl.add_theme_color_override("font_color", UITheme.pearl_ink())
+	gain_text.add_child(gl)
+	var bosses: int = int(summary.get("bosses", 0))
+	var detail := UITheme.make_label("%d manche%s réussie%s dont %d boss  ·  en tout : %d perles, pour l'arbre des talents" % [
+		int(summary["rounds_won"]), "s" if int(summary["rounds_won"]) > 1 else "", "s" if int(summary["rounds_won"]) > 1 else "",
+		bosses, GameState.pearls], 15, 0.6, &"bold")
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gain_text.add_child(detail)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 14)
@@ -128,10 +151,10 @@ func show_end(summary: Dictionary, report: Dictionary) -> void:
 	var menu := UITheme.icon_button(&"home", "Menu principal", 240.0, &"Secondary", 22, 20)
 	menu.pressed.connect(_on_menu)
 	buttons.add_child(menu)
-	var again := UITheme.icon_button(&"play", "Nouvelle run", 260.0, &"Primary", 22, 22)
-	again.pressed.connect(_on_new_run)
-	buttons.add_child(again)
-	_box.add_child(_enter_hint("nouvelle run"))
+	var back := UITheme.icon_button(&"home", "Retour au village", 300.0, &"Primary", 22, 22)
+	back.pressed.connect(_on_village)
+	buttons.add_child(back)
+	_box.add_child(_enter_hint("retour au village"))
 	_open()
 
 
@@ -147,8 +170,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _primary == &"next":
 			_on_next()
-		elif _primary == &"new_run":
-			_on_new_run()
+		elif _primary == &"village":
+			_on_village()
 
 
 func _on_next() -> void:
@@ -157,10 +180,10 @@ func _on_next() -> void:
 	continue_requested.emit()
 
 
-func _on_new_run() -> void:
+func _on_village() -> void:
 	close_panel()
 	AudioManager.play(&"clic", -4.0, 0.05, 1.1)
-	new_run_requested.emit()
+	village_requested.emit()
 
 
 func _on_menu() -> void:
