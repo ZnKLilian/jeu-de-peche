@@ -117,6 +117,29 @@ extends Resource
 @export var skin: Color
 @export var cloth_dark: Color
 
+@export_group("Pêcheur")
+## Le pêcheur du joueur : vieux pêcheur de nuit, habits usés, couleurs éteintes.
+## Peau tannée par le vent.
+@export var fisher_skin: Color
+## Cheveux et barbe poivre et sel.
+@export var fisher_hair: Color
+## Veste de toile cirée.
+@export var fisher_coat: Color
+## Pull de laine.
+@export var fisher_sweater: Color
+## Pantalon de grosse toile.
+@export var fisher_trousers: Color
+## Bottes de caoutchouc.
+@export var fisher_boots: Color
+## Cuir (ceinture, mitaines, coudières, étui).
+@export var fisher_leather: Color
+## Écharpe de laine rouge passé.
+@export var fisher_scarf: Color
+## Feutre du chapeau.
+@export var fisher_hat: Color
+## Laiton terni (boucle, boutons, montre).
+@export var fisher_brass: Color
+
 static var _default: Palette
 
 

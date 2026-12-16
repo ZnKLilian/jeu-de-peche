@@ -285,3 +285,11 @@ Village et méta, choix par défaut (à contester si besoin) :
   - la vie reste (le joueur l'aime), mais en bêtes de nuit : corbeaux, chouettes, chauves-souris, canards noirs, feux follets ; le héron et les grenouilles restent ;
   - le comptoir garde sa place, son nom, son point de vente et les réactions du marchand (salut, vente), avec une allure de vieille baraque de pêcheur et un marchand inquiétant mais pas hostile ;
   - le personnage n'est pas refait tant que le joueur n'a pas dit ce qui ne va pas.
+- **Personnage refait** (demande : « que ça ne soit pas juste un rond sur lequel on a mis d'autres ronds », « le plus de petits détails possible, sans que ça fasse tache avec l'ambiance »). Choix par défaut, à contester :
+  - on garde le squelette, les proportions, les animations et les volumes de collision : seul l'habillage change (les animations validées ne bougent pas) ;
+  - un **vieux pêcheur de nuit** usé plutôt qu'un pêcheur du dimanche : couleurs éteintes (laine bleu-gris, ciré brun-olive, feutre brun), un seul rouge sombre (l'écharpe), détails d'usure (pièces, coutures, boue, trous du chapeau, cicatrice) ;
+  - quelques touches du folklore de l'étang sur lui : poisson d'os en talisman, hameçon d'os au chapeau, mouches en plumes de chouette et de corbeau ;
+  - **lanterne au dos de la ceinture** : la seule lumière qu'il emporte, faible, sans ombres, pour qu'on le voie dans le noir sans éclairer la scène ;
+  - **mitaines** : on garde des doigts nus (ils s'animent sur la canne) ;
+  - le style reste en facettes, comme tout le jeu, mais avec beaucoup plus de pièces (environ deux fois plus de triangles).
+- **Prochaine demande notée** : les jeux de lumière ne vont pas avec l'ambiance (« presque apaisants », sans vouloir du rouge partout), les lampes sont à reprendre, et les hameaux paraissent tout noirs (lumière et/ou couleurs à examiner). À faire après le personnage.
