@@ -5,6 +5,11 @@ description: Travail sur le code Godot 4.8 de ce jeu (GDScript, shaders, scènes
 
 # Godot 4.8 dans ce projet
 
+Les autres skills `godot-*` du dossier viennent de la communauté (voir `.claude/skills/THIRD_PARTY.md`) :
+écrites pour Godot 4.7.2, elles donnent les bonnes pratiques du moteur. En cas de désaccord, les règles de ce
+projet passent avant : modèles, sons et scènes générés par le code (pas de contenu posé à la main dans des
+`.tscn`, pas d'asset importé), API vérifiées dans la référence 4.8 ci-dessous.
+
 Rappels de CLAUDE.md : tout en français ; ne lancer Godot, les tests ou les captures que si on le demande ;
 captures toujours en qualité Basse (`qualite_0`).
 
