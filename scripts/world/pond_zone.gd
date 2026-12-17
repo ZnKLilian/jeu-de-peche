@@ -7,6 +7,8 @@ extends Node3D
 const WALK_RADIUS: float = 170.0       ## distance au centre de l'étang au-delà de laquelle on ne marche plus
 const DOCK_HALF_WIDTH: float = 0.95
 const PATH_SPAN: float = 160.0         ## côté de la carte du sentier, en mètres
+const THICKETS: int = 34               ## fourrés (buissons groupés) semés sur le sol nu
+const THICKETS_NEAR: int = 12         ## dont, d'abord, sur la rive côté caméra (restée sans arbres)
 const MAP_SPAN: float = 380.0          ## côté des cartes de hauteur et de teinte lues par l'herbe
 const GROUND_SHADER: Shader = preload("res://shaders/ground.gdshader")
 const CABIN_ANGLE: float = PI + 0.2    ## direction de la cabane par rapport au ponton
@@ -45,6 +47,8 @@ const VILLAGE_SITES := {
 var map_id: StringName = &"etang"
 ## Côté de la carte du sentier (m) : plus grand le long de la Rivière.
 var path_span: float = PATH_SPAN
+## Nombre de fourrés posés (buissons groupés sur le sol nu), pour les tests.
+var thickets: int = 0
 var fisher_transform: Transform3D
 ## Spots de pêche : bout du ponton, gros rocher plat, petit ponton de la roselière.
 var spots: Array[FishingSpot] = []
@@ -699,6 +703,9 @@ func _build_terrain() -> void:
 	mat.set_shader_parameter("sand_color", _pal.sand)
 	mat.set_shader_parameter("path_color", _pal.sand.lerp(_pal.wood, 0.42))
 	mat.set_shader_parameter("deep_color", _pal.water_deep)
+	mat.set_shader_parameter("grass_color", _pal.grass)
+	mat.set_shader_parameter("moss_color", _pal.ground_moss)
+	mat.set_shader_parameter("dry_color", _pal.ground_dry)
 	mat.set_shader_parameter("pond_center", pond_center)
 	mat.set_shader_parameter("pond_radii", _sand_radii())
 	mat.set_shader_parameter("path_map", _path_texture)
@@ -1192,6 +1199,7 @@ func _build_bushes() -> void:
 				Vector3(r, r * 0.8, r), 1, leaf, _rng, 0.12, 0.03, Basis.IDENTITY, shade_fn)
 		meshes.append(b.commit(LowPolyShapes.WIND))
 	var lists: Array = _empty_lists(meshes.size())
+	_build_thickets(lists)
 	var made: int = 0
 	for _attempt in 4000:
 		if made >= 260:
@@ -1206,6 +1214,47 @@ func _build_bushes() -> void:
 		(lists[_rng.randi() % 4] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), ground_point(p)))
 		made += 1
 	_instance_variants(meshes, lists)
+
+
+## Fourrés : des buissons serrés, de tailles très variées, posés là où le sol est resté nu (aucun décor
+## à 7 m à la ronde). Semés un par un, les buissons laissaient de grands aplats vides entre eux ; groupés,
+## ils dessinent des masses qui structurent la vue. La rive côté caméra (sans arbres, pour ne pas masquer
+## l'eau) en reçoit d'abord quelques-uns, plus bas que les autres.
+func _build_thickets(lists: Array) -> void:
+	thickets = 0
+	for _attempt in 600:
+		if thickets >= THICKETS_NEAR:
+			break
+		var c: Vector2 = _random_point(pond_radii.x + 32.0)
+		if _is_foreground(c) and pond_sdf(c) > 7.0:
+			_thicket(lists, c, 1.15, 2.5)
+	for _attempt in 1500:
+		if thickets >= THICKETS:
+			break
+		_thicket(lists, _random_point(WALK_RADIUS + 25.0), 1.35, 7.0)
+
+
+## Un fourré autour de `c` s'il n'y a aucun décor à `clear` mètres : 4 à 7 buissons, les plus gros
+## (`biggest`) au cœur. Les buissons eux-mêmes évitent seulement les obstacles (rochers, souches, lieux).
+func _thicket(lists: Array, c: Vector2, biggest: float, clear: float) -> void:
+	if pond_sdf(c) < 7.0 or _hits(_placed, c, clear) or _is_blocked(c, 3.0):
+		return
+	var n: int = _rng.randi_range(4, 7)
+	var put: int = 0
+	for k in n * 3:
+		if put >= n:
+			break
+		var p: Vector2 = c + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, 2.8)
+		var s: float = lerpf(biggest, 0.5, (p - c).length() / 2.8) * _rng.randf_range(0.85, 1.1)
+		if pond_sdf(p) < 3.0 or path_distance(p) < 1.8 + s or _hits(_obstacles, p, 0.6 * s):
+			continue
+		_insert(_obstacles, p, 0.8 * s)
+		(lists[_rng.randi() % lists.size()] as Array).append(
+			Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.8, 1.05), s)), ground_point(p)))
+		put += 1
+	if put >= 3:
+		_insert(_placed, c, 3.6)
+		thickets += 1
 
 
 func _build_reeds() -> void:

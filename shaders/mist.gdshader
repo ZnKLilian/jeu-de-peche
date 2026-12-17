@@ -8,6 +8,7 @@ uniform float density : hint_range(0.0, 1.0) = 0.35;
 uniform vec2 drift = vec2(0.018, 0.009);
 uniform float seed = 0.0;
 uniform float scale = 3.0;
+uniform float near_fade = 14.0;  // en deçà (mètres), la nappe s'efface : elle ne voile jamais le premier plan
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -39,5 +40,7 @@ void fragment() {
 	// Le bruit déforme son propre relief : des filets qui s'étirent au lieu de taches rondes.
 	float n = fbm(w + vec2(fbm(w * 0.8 - TIME * 0.012), fbm(w * 0.8 + 3.1)));
 	ALBEDO = mist_color.rgb;
-	ALPHA = smoothstep(0.38, 0.82, n) * edge * density;
+	// Vue de près, une nappe unie couvrait la moitié de l'eau d'un voile pâle pendant la pêche.
+	float near = smoothstep(near_fade * 0.35, near_fade, length(VERTEX));
+	ALPHA = smoothstep(0.38, 0.82, n) * edge * density * near;
 }

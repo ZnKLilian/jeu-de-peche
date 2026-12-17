@@ -4,7 +4,7 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Cons
 
 ## Reprendre le travail
 
-1. **Où on en est** : étapes 1 à 4 de la refonte faites, ambiance nocturne, zone 1 (l'Étang) avec son boss, la Vieille Mère, et **zone 2 (la Rivière)** : nouvelle carte atteinte en barque, 14 espèces, courant, folklore des lavandières de nuit et son boss, **le Passeur**. Tests sans affichage : 845 vérifications, aucun échec (Godot 4.8, dans le cloud). Captures Vulkan en qualité Basse (sans carte graphique réelle ni son).
+1. **Où on en est** : étapes 1 à 4 de la refonte faites, ambiance nocturne, zone 1 (l'Étang) avec son boss, la Vieille Mère, et **zone 2 (la Rivière)** : nouvelle carte atteinte en barque, 14 espèces, courant, folklore des lavandières de nuit et son boss, **le Passeur**. Tests sans affichage : 847 vérifications, aucun échec (Godot 4.8, dans le cloud). Captures Vulkan en qualité Basse (sans carte graphique réelle ni son).
 2. **Ce qu'il faut faire d'abord** : jouer en vrai (Vulkan, son) une run complète : étang (1-A, 1-B et la Vieille Mère), voyage en barque, Rivière (2-A, 2-B et le Passeur) ; vérifier le courant (dérive du bouchon, combat), les lavandières et les battoirs au son.
 3. **Étape en cours** : 5, les zones et les boss : zones 1 et 2 écrites ; la run fait encore 4 manches (deux zones) en attendant les zones 3 à 8 (voir [PLAN.md](PLAN.md), « Ordre des travaux »).
 4. **Décisions déjà prises** : dans [PROMPT.md](PROMPT.md), « Journal des modifications v3 → v4 » (validées, et choix par défaut à contester).
@@ -45,6 +45,15 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 - **Essais** : `--auto=…,manche_2,pecher1,offrande,bot,bossphase_2,bossphase_3,bossphase_4` (manche boss, offrande, phases ; 4 = presque sortie, pour voir la présentation). Le joueur automatique pose l'offrande tout seul en manche boss.
 - **Pas encore vérifié** : le son (glas, chuchotements, bourdon), le combat joué à la main (durée réelle, difficulté), les qualités Moyenne et Haute, une vraie carte graphique. Les captures ont sauté les phases avec `bossphase_n` : un combat entier n'a été joué que par les tests (environ 33 s pour un joueur parfait).
 
+## Lot 2 : terrain et décor (vérifié en tests et en captures Vulkan, qualité Basse)
+
+- **Sol** (`shaders/ground.gdshader`) : sur l'herbe, la teinte par facette est à moitié ramenée à l'herbe moyenne, et le shader peint par-dessus des **plaques de mousse et d'herbe sèche** (8 à 15 m), des **touffes** (1 à 2 m) et un **grain fin** ; les grands triangles du terrain ne se lisent presque plus. Deux couleurs de palette : `ground_moss`, `ground_dry`.
+- **Sentier** : bord mangé par l'herbe, **deux ornières** de charrette, **cailloux** épars, **flaques** rares et courtes qui prennent le reflet de la lune. Même shader à l'étang et à la Rivière.
+- **Brume de l'étang** (`mist.gdshader`, `folk_decor.gd`) : elle s'efface à moins de 14 m de la caméra et elle est un peu plus sombre. C'était elle, le voile pâle sur la moitié droite de l'eau pendant la pêche.
+- **Fourrés** (`PondZone._build_thickets`) : 34 groupes de 4 à 7 buissons serrés (gros au cœur, petits en bordure) posés sur le sol resté nu, dont 12 d'abord sur la rive côté caméra (restée sans arbres pour ne pas masquer l'eau ; ces fourrés-là restent bas). Les deux cartes en ont ; on peut toujours faire le tour de l'étang (test de marche).
+- **Vu en captures** (avant/après) : vue d'ensemble, rive sud, camp, rive, pêche à l'étang, vue d'ensemble et berge de la Rivière. **Pas vérifié** : les qualités Moyenne et Haute, une vraie carte graphique (coût du shader du sol, a priori faible : quelques bruits par pixel).
+- Vu en passant, non corrigé : dans les vues de debug, un faisceau rouge qui traque le pêcheur peut passer juste devant la caméra et teinter tout l'écran (le pêcheur est ailleurs que la caméra) ; en jeu la caméra suit le pêcheur.
+
 ## Lot lisibilité (après l'audit visuel, vérifié en tests et en captures Vulkan, qualité Basse)
 
 Audit de tout ce qui gênait la lecture de l'image, puis premier lot de corrections :
@@ -57,7 +66,7 @@ Audit de tout ce qui gênait la lecture de l'image, puis premier lot de correcti
 - **Carte « Village · entre deux runs »** : elle s'efface quand un panneau est ouvert (talents, défis, Aquapédia…) au lieu de dépasser derrière.
 - **Petites étiquettes** (Manche, perles, « finir la manche », touches de la carte du village, combo, jauge de tension) : plus grandes et plus contrastées ; petits titres en capitales plus lisibles partout (`UITheme.eyebrow`).
 - **Vu en captures** (avant/après, même scénario) : menu, hameau, ferme, cimetière, pêche et combat à l'étang, pont et lavoir, combat du Passeur. **Pas vérifié** : les qualités Moyenne et Haute (ombres réelles + nouveau matériau), une vraie carte graphique, la lanterne du Passeur vue de près (présentation).
-- **Restent de l'audit** (pas encore faits) : terrain trop plat et uniforme (grands triangles, sentier), brume pâle sur la droite de l'étang, abords de la carte vides ; panneau des talents dense (pastilles « Fermé »), silhouettes grises de l'Aquapédia ; pendant les phases 2 et 3 d'un boss l'écran reste très rouge (mise en scène voulue, à juger en jeu).
+- **Restent de l'audit** (pas encore faits) : panneau des talents dense (pastilles « Fermé »), silhouettes grises de l'Aquapédia ; pendant les phases 2 et 3 d'un boss l'écran reste très rouge (mise en scène voulue, à juger en jeu).
 
 ## Zone 2 : la Rivière (vérifiée en tests et en captures Vulkan, qualité Basse)
 

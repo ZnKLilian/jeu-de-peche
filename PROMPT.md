@@ -340,3 +340,9 @@ Village et méta, choix par défaut (à contester si besoin) :
   - **lanterne du Passeur** ambre et plus faible ;
   - **interface** : voile du menu plus opaque derrière le titre, nouveau slogan « L'étang, la rivière, des runs à quota… et ce qui regarde d'en haut. », étiquettes de 12-13 px passées à 14 px et plus contrastées, carte du village masquée quand un panneau est ouvert ;
   - l'invite « Tableau des défis » vue sur toutes les captures de plans n'est pas un bug : le pêcheur reste près du tableau pendant que la caméra de debug se déplace.
+- **Lot 2, terrain et décor** (demande : « enchaîne avec le lot terrain et décor »). Choix par défaut, à contester :
+  - **sol** : la variété vient du shader (plaques, touffes, grain, calés sur la position), plus des triangles : la teinte par facette n'est gardée qu'à moitié sur l'herbe ; roches, sommets et sable ne changent pas ;
+  - **sentier** : ornières et cailloux partout, flaques rares (deux bruits doivent coïncider) et sombres, qui brillent seulement sous la lune ; une première version en mettait trop, en longues traînées bleues ;
+  - **brume** : gardée (ambiance), mais effacée près de la caméra et un peu assombrie, car elle n'est pas éclairée et luisait comme un voile blanc au premier plan de la pêche ;
+  - **fourrés** plutôt que des arbres sur la rive côté caméra : elle reste sans arbres pour ne jamais masquer l'eau, mais n'est plus un aplat ; ailleurs, des fourrés seulement là où aucun décor n'est à 7 m ;
+  - le test de marche autour de l'étang garantit que les fourrés ne coupent pas le passage.

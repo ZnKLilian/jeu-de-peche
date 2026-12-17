@@ -176,6 +176,7 @@ func _test_catch_show() -> void:
 func _test_walkable_shore() -> void:
 	var zone := PondZone.new()
 	add_child(zone)
+	_check(zone.thickets >= 20, "étang : fourrés semés sur le sol nu (%d)" % zone.thickets)
 	const STEP: float = 0.25
 	var start: Vector3 = zone.spots[0].approach
 	var origin := Vector2(start.x, start.z)
@@ -522,6 +523,7 @@ func _test_river() -> void:
 	var zone := RiverZone.new()
 	add_child(zone)
 	_check(zone.map_id == &"riviere" and zone.spots.size() == 3, "rivière : trois spots")
+	_check(zone.thickets >= 12, "rivière : fourrés semés sur le sol nu (%d)" % zone.thickets)
 	for spot: FishingSpot in zone.spots:
 		var bob: Vector3 = spot.seat.origin + spot.facing() * (spot.cast_min + spot.cast_max) * 0.5
 		_check(spot.zone == &"riviere" and zone.pond_sdf(Vector2(bob.x, bob.z)) < -1.5,

@@ -9,6 +9,10 @@ extends Resource
 @export var water_shallow: Color
 @export var water_deep: Color
 @export var grass: Color
+## Plaques sombres du sol (mousse, herbe humide) et plaques sèches (herbe jaunie, terre), peintes par
+## le shader du sol pour casser les grands triangles du terrain.
+@export var ground_moss: Color
+@export var ground_dry: Color
 @export var sand: Color
 @export var wood: Color
 @export var rock: Color

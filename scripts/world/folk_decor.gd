@@ -703,8 +703,9 @@ func _build_mist() -> void:
 		plane.size = Vector2(size, size * _rng.randf_range(0.6, 1.0))
 		var mat := ShaderMaterial.new()
 		mat.shader = MIST_SHADER
-		mat.set_shader_parameter("mist_color", _pal.folk_mist)
-		mat.set_shader_parameter("density", _rng.randf_range(0.26, 0.4))
+		# Brume sans éclairage : un peu plus sombre que sa teinte pour ne pas luire comme un voile blanc.
+		mat.set_shader_parameter("mist_color", _pal.folk_mist.darkened(0.2))
+		mat.set_shader_parameter("density", _rng.randf_range(0.22, 0.34))
 		mat.set_shader_parameter("seed", _rng.randf_range(0.0, 50.0))
 		mat.set_shader_parameter("drift", Vector2(_rng.randf_range(-0.03, 0.03), _rng.randf_range(-0.03, 0.03)))
 		var mi := MeshInstance3D.new()
