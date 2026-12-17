@@ -340,7 +340,8 @@ func _build_challenges() -> void:
 
 func _build_workshop() -> void:
 	var items_open: int = MetaManager.unlocked_items().size()
-	var sub := UITheme.make_label("Les objets du marchand et les pêcheurs se débloquent en gagnant des runs, en réussissant des défis et en pêchant certaines espèces. Objets disponibles : %d / %d." % [
+	var sub := UITheme.make_label(("Les objets du marchand et les pêcheurs se débloquent en gagnant des runs, en réussissant des défis "
+		+ "et en pêchant certaines espèces. Objets disponibles : %d / %d.") % [
 		items_open, EconomyManager.items.size()], 16, 0.6, &"bold")
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.add_child(sub)

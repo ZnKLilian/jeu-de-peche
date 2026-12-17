@@ -152,7 +152,8 @@ static func _scales(out: Array[Dictionary], data: FishData, rng: RandomNumberGen
 ## Ciel étoilé : étoiles à quatre branches et poussière claire.
 static func _stars(out: Array[Dictionary], data: FishData, rng: RandomNumberGenerator, col: Color) -> void:
 	var k: float = _v_per_length(data)
-	for p: Vector3 in [Vector3(0.2, 1.6, 0.028), Vector3(0.36, 2.5, 0.042), Vector3(0.48, 0.9, 0.034), Vector3(0.6, 2.2, 0.036), Vector3(0.72, 1.2, 0.024), Vector3(0.27, 3.1, 0.02)]:
+	for p: Vector3 in [Vector3(0.2, 1.6, 0.028), Vector3(0.36, 2.5, 0.042), Vector3(0.48, 0.9, 0.034), Vector3(0.6, 2.2, 0.036),
+			Vector3(0.72, 1.2, 0.024), Vector3(0.27, 3.1, 0.02)]:
 		var at := Vector2(p.x, p.y)
 		var r: float = p.z
 		var thin: float = r * 0.2
@@ -198,7 +199,8 @@ static func _round(out: Array[Dictionary], data: FishData, at: Vector2, r: float
 
 
 ## Tache irrégulière mais toujours convexe.
-static func _blob(out: Array[Dictionary], data: FishData, rng: RandomNumberGenerator, at: Vector2, r: float, col: Color, layer: int = 0, sides: int = 7) -> void:
+static func _blob(out: Array[Dictionary], data: FishData, rng: RandomNumberGenerator, at: Vector2, r: float, col: Color,
+		layer: int = 0, sides: int = 7) -> void:
 	var k: float = _v_per_length(data)
 	var pts := PackedVector2Array()
 	for i in sides:

@@ -478,7 +478,8 @@ func _test_boss() -> void:
 	var half: float = RS.quota.to_float() * EM.BOSS_SHARE
 	var v_min: float = EM.boss_value(boss, boss.size_min_cm, false).to_float()
 	var v_max: float = EM.boss_value(boss, boss.size_max_cm, true).to_float()
-	_check(absf(v_min - half * 0.9) <= 1.0 and absf(v_max - half * 1.1 * 1.1) <= 1.0, "boss : vaut la moitié du quota (%.0f à %.0f pour %s)" % [v_min, v_max, RS.quota.format()])
+	_check(absf(v_min - half * 0.9) <= 1.0 and absf(v_max - half * 1.1 * 1.1) <= 1.0,
+		"boss : vaut la moitié du quota (%.0f à %.0f pour %s)" % [v_min, v_max, RS.quota.format()])
 	_check(v_max < RS.quota.to_float(), "boss : pas assez seule pour remplir le quota")
 	RS.clear()
 	GS.reset()

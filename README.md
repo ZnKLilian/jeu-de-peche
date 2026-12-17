@@ -423,6 +423,12 @@ Vérifié en captures (Godot 4.7.2, scénario `--auto`) : Basse, Moyenne et Haut
 
 Grands nombres, formules des améliorations, valeur des prises, prises et achats, run (quotas, lancers, bonus, victoire, défaite, reprise au début de la manche), mod menu (lancers, saut de manche), marchand (offre, achat, vente, relance, lancers en plus, reprise chez le marchand), effets des dix objets, méta (talents et leur coût total, conditions, déblocages, défis, pêcheurs de départ, perles de fin de run, sauvegarde de la méta), HUD et panneaux du village, lieux du village accessibles à pied, sauvegarde (aller-retour, fichier abîmé, export / import, version inconnue, anciennes sauvegardes ignorées), table des raretés sur 10 millions de tirages, mutations, Aquapédia. Environ 20 s. Les tests écrivent dans un dossier à part.
 
+### Outils pour Claude (cloud) : linter, référence 4.8, captures
+
+- **Environnement cloud « jeu-de-peche »** (personnel, lié au dépôt) : au démarrage d'une session, son script d'installation pose Godot 4.8 (`godot`, dans `/opt/godot`), Xvfb et Vulkan logiciel (captures), gdtoolkit et Pillow, génère la référence des classes de la 4.8 (`godot --doctool`, dans `/opt/godot/doc`) et importe le projet. Accès réseau : registres de paquets et téléchargements GitHub. Le script a été essayé à la main sur une machine ; pas encore au démarrage d'une session neuve.
+- **Linter** : `gdlint scripts tests` (gdtoolkit 4.8), réglé dans `gdlintrc` sur les conventions du projet (lignes de 160 caractères au plus, `L`, `H`, `W` pour les dimensions, alias en capitales des autoloads dans les tests ; ordre des déclarations et nombre de méthodes non vérifiés). Aucun problème aujourd'hui.
+- **Skill `godot-4-8`** (`.claude/skills/godot-4-8/`) : marche à suivre pour vérifier une API, tester et capturer. `scripts/api.py Camera3D frustum` affiche les signatures et valeurs par défaut exactes de la 4.8 (classes parentes comprises), `--find look_at` cherche un membre dans toutes les classes ; `scripts/capture.sh <dossier> "<actions>" "<instants>"` fait des captures Vulkan en qualité Basse et une planche contact.
+
 ### Banc d'essai du pêcheur
 
 ```powershell

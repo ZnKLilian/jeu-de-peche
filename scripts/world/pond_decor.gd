@@ -94,7 +94,8 @@ func _process(delta: float) -> void:
 		var flame: Node3D = _fire.get_child(k) as Node3D
 		flame.scale = Vector3(1.0, 1.0 + 0.16 * sin(_time * (6.0 + k * 1.7) + k * 2.0), 1.0)
 		flame.rotation.z = 0.07 * sin(_time * (4.1 + k) + k)
-	_fire_lamp.light_energy = float(_fire_lamp.get_meta(&"energy")) * _fire.scale.x * (1.0 - 0.7 * dread) * (1.0 if GameOptions.reduce_flashes else 1.0 + dance * 0.12)
+	var flare: float = 1.0 if GameOptions.reduce_flashes else 1.0 + dance * 0.12
+	_fire_lamp.light_energy = float(_fire_lamp.get_meta(&"energy")) * _fire.scale.x * (1.0 - 0.7 * dread) * flare
 
 
 func _lamp(at: Vector3, energy: float, reach: float, color: Color) -> OmniLight3D:
@@ -489,8 +490,10 @@ func _build_dock_gear() -> void:
 	_box(b, t, Vector3(0.0, 0.2, 0.0), Vector3(0.72, 0.42, 0.5), _pal.wood.lightened(0.15))
 	for y: float in [0.1, 0.3]:
 		_box(b, t, Vector3(0.0, y, -0.25), Vector3(0.76, 0.06, 0.05), _pal.wood.darkened(0.05), 0.01)
-	LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.13, 0.0), Vector2(0.18, 0.3), Vector2(0.15, 0.3), Vector2(0.13, 0.22), Vector2(0.0, 0.22)]), 9,
-		PackedColorArray([_pal.rock, _pal.rock.lightened(0.2), _pal.rock, _pal.rock, _pal.water_shallow]), t * Transform3D(Basis.IDENTITY, Vector3(0.1, 0.41, 0.0)), null, 0.0)
+	LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.13, 0.0), Vector2(0.18, 0.3), Vector2(0.15, 0.3),
+		Vector2(0.13, 0.22), Vector2(0.0, 0.22)]), 9,
+		PackedColorArray([_pal.rock, _pal.rock.lightened(0.2), _pal.rock, _pal.rock, _pal.water_shallow]),
+		t * Transform3D(Basis.IDENTITY, Vector3(0.1, 0.41, 0.0)), null, 0.0)
 	_zone.block(p, 0.55)
 	_zone.reserve(p, 1.0)
 	var post: Vector2 = _zone.dock_root() - dir * 9.0 + side * 1.22

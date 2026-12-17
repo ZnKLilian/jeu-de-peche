@@ -228,7 +228,8 @@ func _build_confirm() -> void:
 	head.add_child(titles)
 	titles.add_child(UITheme.eyebrow("Nouvelle partie", UITheme.deep(UITheme.coral(), 0.1)))
 	titles.add_child(UITheme.title("Repartir de zéro ?", 34))
-	var info := UITheme.make_label("Ta partie en cours sera remplacée : run en cours, perles, talents, déblocages, défis, Aquapédia et records repartent de zéro.", 20, 0.7)
+	var info := UITheme.make_label("Ta partie en cours sera remplacée : run en cours, perles, talents, déblocages, défis, "
+		+ "Aquapédia et records repartent de zéro.", 20, 0.7)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(560.0, 0.0)
 	box.add_child(info)

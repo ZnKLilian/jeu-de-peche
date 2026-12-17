@@ -17,3 +17,4 @@ Rogue-lite de pêche 3D en **Godot 4.8 stable** (GDScript typé, Forward+). Vér
 - Données en Resources `.tres` dans `resources/` ; aucune couleur codée en dur (palette et `UITheme`).
 - Sauvegarde versionnée (version 4, la première du rogue-lite) : `GameState.to_dict()` + `RunState.to_save()` via `SaveManager.snapshot()`.
 - Modèles, icônes et sons générés par le code : aucun asset externe sauf la police Nunito (OFL).
+- Outils (skill `godot-4-8`, `.claude/skills/godot-4-8/`) : vérifier une API dans la référence exacte de la 4.8 (`scripts/api.py <Classe> [filtre]`), linter `gdlint scripts tests` (réglages : `gdlintrc`), captures Vulkan en qualité Basse (`scripts/capture.sh`). Dans le cloud, l'environnement « jeu-de-peche » installe Godot 4.8 (`godot`), Xvfb, Vulkan logiciel, gdtoolkit et la référence (`/opt/godot/doc`) au démarrage.
