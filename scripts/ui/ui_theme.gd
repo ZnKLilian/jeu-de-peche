@@ -128,7 +128,7 @@ static func make_label(text: String, size: int, alpha: float = 1.0, weight: Stri
 ## Petit titre en capitales espacées, au-dessus d'un bloc (« OBJECTIFS », « PAR RARETÉ »…).
 static func eyebrow(text: String, color: Color = Color(0, 0, 0, 0), size: int = 14) -> Label:
 	var l := make_label(text.to_upper(), size, 1.0, &"eyebrow")
-	l.add_theme_color_override("font_color", color if color.a > 0.0 else ink(0.5))
+	l.add_theme_color_override("font_color", color if color.a > 0.0 else ink(0.64))  # lisible sur les fonds sombres
 	return l
 
 

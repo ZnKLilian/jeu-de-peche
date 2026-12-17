@@ -79,6 +79,7 @@ var _casts_icon: UIIcon
 var _end_hint: HBoxContainer
 ## Au village : rappel de ce qu'on y fait et du départ au grand ponton.
 var _village_card: PanelContainer
+var _covered: bool = false  ## un panneau (talents, défis, Aquapédia…) est ouvert : la carte du village s'efface
 var _shortcuts: HBoxContainer
 var _shop_chip: Button
 var _book_chip: Button
@@ -141,6 +142,14 @@ func set_mode(mode: String) -> void:
 	_refresh_shortcuts()
 	if on:
 		refresh()
+
+
+## Un panneau plein écran est ouvert : la carte du village ne doit pas dépasser derrière lui.
+func set_covered(on: bool) -> void:
+	if on == _covered:
+		return
+	_covered = on
+	_refresh_run()
 
 
 func refresh() -> void:
@@ -277,7 +286,7 @@ func _refresh_run() -> void:
 	_run_box.visible = RunState.active
 	_gold_box.visible = RunState.active
 	_pearl_box.visible = not RunState.active
-	_village_card.visible = _mode != "hidden" and not RunState.active
+	_village_card.visible = _mode != "hidden" and not RunState.active and not _covered
 	if not RunState.active:
 		_top.reset_size()
 		return
@@ -449,7 +458,7 @@ func _build_top() -> void:
 	_pearl_label.add_theme_color_override("font_color", UITheme.pearl_ink())
 	_pearl_label.custom_minimum_size = Vector2(56.0, 0.0)
 	_pearl_box.add_child(_pearl_label)
-	_pearl_box.add_child(UITheme.eyebrow("perles", UITheme.ink(0.5), 12))
+	_pearl_box.add_child(UITheme.eyebrow("perles", UITheme.ink(0.7), 14))
 	# Manche en cours : quota à atteindre avec l'or en poche, lancers restants.
 	_run_box = HBoxContainer.new()
 	_run_box.add_theme_constant_override("separation", 12)
@@ -468,7 +477,7 @@ func _build_top() -> void:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
 	quota.add_child(line)
-	_round_label = UITheme.eyebrow("Manche", UITheme.ink(0.5), 12)
+	_round_label = UITheme.eyebrow("Manche", UITheme.ink(0.7), 14)
 	line.add_child(_round_label)
 	_boss_pill = UITheme.pill("BOSS", UITheme.coral(), Color.WHITE, 11, &"eyebrow")
 	_boss_pill.visible = false
@@ -495,14 +504,14 @@ func _build_top() -> void:
 	_end_hint = HBoxContainer.new()
 	_end_hint.add_theme_constant_override("separation", 6)
 	casts.add_child(_end_hint)
-	_end_hint.add_child(UITheme.keycap("Entrée", 11))
-	_end_hint.add_child(UITheme.make_label("finir la manche", 13, 0.55))
+	_end_hint.add_child(UITheme.keycap("Entrée", 13))
+	_end_hint.add_child(UITheme.make_label("finir la manche", 14, 0.72))
 	_shop_hint = HBoxContainer.new()
 	_shop_hint.add_theme_constant_override("separation", 6)
 	_shop_hint.visible = false
 	casts.add_child(_shop_hint)
-	_shop_hint.add_child(UITheme.keycap("E", 11))
-	_shop_hint.add_child(UITheme.make_label("marchand à l'étal (T : voyager)", 13, 0.55))
+	_shop_hint.add_child(UITheme.keycap("E", 13))
+	_shop_hint.add_child(UITheme.make_label("marchand à l'étal (T : voyager)", 14, 0.72))
 
 
 func _build_village_card() -> void:
@@ -520,7 +529,7 @@ func _build_village_card() -> void:
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
 	head.add_child(UIIcon.make(&"home", 18, UITheme.ink(0.55)))
-	head.add_child(UITheme.eyebrow("Village  ·  entre deux runs"))
+	head.add_child(UITheme.eyebrow("Village  ·  entre deux runs", UITheme.ink(0.7)))
 	var text := UITheme.make_label("Talents, pêcheur, défis : prépare-toi, puis pars du grand ponton.", 17, 1.0, &"bold")
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size = Vector2(338.0, 0.0)
@@ -528,10 +537,10 @@ func _build_village_card() -> void:
 	var keys := HBoxContainer.new()
 	keys.add_theme_constant_override("separation", 6)
 	box.add_child(keys)
-	keys.add_child(UITheme.keycap("E", 11))
-	keys.add_child(UITheme.make_label("entrer  ·", 13, 0.55))
-	keys.add_child(UITheme.keycap("T", 11))
-	keys.add_child(UITheme.make_label("voyager jusqu'à un lieu", 13, 0.55))
+	keys.add_child(UITheme.keycap("E", 13))
+	keys.add_child(UITheme.make_label("entrer  ·", 14, 0.72))
+	keys.add_child(UITheme.keycap("T", 13))
+	keys.add_child(UITheme.make_label("voyager jusqu'à un lieu", 14, 0.72))
 
 
 ## Raccourcis en haut à droite : Aquapédia (C) et boutique (Tab), cliquables et rappelant leur touche.

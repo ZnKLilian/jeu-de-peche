@@ -122,7 +122,7 @@ func _build_lavoir() -> void:
 		PackedColorArray([_pal.folk_straw]), basket, _rng)
 	LowPolyShapes.blob(b, basket * Vector3(0.0, 0.32, 0.0), Vector3(0.34, 0.14, 0.32), 1, _linen(), _rng, 0.2)
 	_zone.block(Vector2(basket.origin.x, basket.origin.z), 0.4)
-	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MASONRY))
 	# Lanterne pendue à la panne faîtière.
 	var hook: Vector3 = t * Vector3(0.0, 3.15, 1.02)
 	var lb := LowPolyMesh.new()
@@ -245,7 +245,7 @@ func _build_mill() -> void:
 		_pal.hamlet_window.darkened(0.35))
 	# Coursier de bois qui amène l'eau sous la roue, et l'axe qui entre dans le mur.
 	_box(b, t, Vector3(-0.6, 3.5 - t.origin.y, (H - 2.3) * 0.5), Vector3(0.24, 0.24, H - 2.3), _pal.hamlet_timber)
-	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MASONRY))
 	for k in 6:
 		var w: Vector3 = t * Vector3(-2.6 + k * 1.04, 0.0, H)
 		_zone.block(Vector2(w.x, w.z), 2.4)
@@ -334,7 +334,7 @@ func _build_bridge() -> void:
 		var p: Vector3 = at.call(s, -0.2 + _rng.randf_range(-0.2, 0.15), _rng.randf_range(-1.6, 1.6))
 		LowPolyShapes.beveled_box(b, Transform3D(Basis(Vector3(_rng.randf(), _rng.randf(), _rng.randf()).normalized(), _rng.randf() * TAU), p),
 			Vector3(_rng.randf_range(0.6, 1.1), 0.4, 0.55), 0.04, stone.darkened(0.12), _rng, 0.05)
-	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MASONRY))
 	# La culée sud barre le passage : on en fait le tour par le chemin de halage.
 	for k in 7:
 		var p: Vector2 = sb + u * lerpf(-2.0, 1.0, k / 6.0)
@@ -409,7 +409,7 @@ func _build_ex_voto(wall: Vector3, facing: Vector3, basis: Basis) -> void:
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		candles.add_child(flame)
 		_flames.append(flame)
-	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MASONRY))
 	var lamp := OmniLight3D.new()
 	lamp.position = wall + face * Vector3(0.0, ground + 0.5, -0.7)
 	lamp.light_color = _pal.folk_flame

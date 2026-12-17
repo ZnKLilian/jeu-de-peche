@@ -6,6 +6,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, 
 
 uniform vec4 beam_color : source_color;
 uniform float strength = 0.3;
+instance uniform float gain = 1.0;  // propre à chaque faisceau : discret quand il balaie, plein quand il vise
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
 varying float along;      // 0 à l'œil, 1 au bout (sous le sol)
@@ -42,5 +43,5 @@ void fragment() {
 	// (Le cône descend sous le sol jusqu'à along = 1 ; la tache est vers 0,74.)
 	float fall = mix(1.0, 0.6, along) * smoothstep(0.0, 0.02, along) * (1.0 - smoothstep(0.74, 0.9, along));
 	ALBEDO = beam_color.rgb * (1.0 + 1.4 * hot);
-	ALPHA = clamp(strength * core * soft * dust * fall, 0.0, 1.0);
+	ALPHA = clamp(strength * gain * core * soft * dust * fall, 0.0, 1.0);
 }

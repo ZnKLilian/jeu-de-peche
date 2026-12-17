@@ -5,7 +5,7 @@ extends BossOrnament
 ## lanterne de passeur pendue à une tige de fer plantée dans son museau. En phase 3 du combat la lanterne
 ## vacille de plus en plus (`set_lit`) jusqu'à s'éteindre, et se rallume quand on le sort de l'eau.
 
-const LIGHT_ENERGY: float = 1.3
+const LIGHT_ENERGY: float = 0.9
 const SWING: float = 0.22          ## balancement de la lanterne (radians)
 
 var _glow: MeshInstance3D
@@ -70,10 +70,14 @@ func _build(fish: FishData, world_scale: float) -> void:
 	var gb := LowPolyMesh.new()
 	PondDecor.lantern(lb, gb, Vector3.ZERO, pal)
 	LowPolyShapes.make_instance(_pendulum, lb.commit(LowPolyShapes.MATTE), Transform3D.IDENTITY, false)
-	_glow = LowPolyShapes.make_instance(_pendulum, gb.commit(PondDecor.glow_material(pal)), Transform3D.IDENTITY, false)
+	# Verre ambre et lueur retenue : vue de près pendant le combat, la lanterne commune virait au blanc.
+	var glass: StandardMaterial3D = PondDecor.glow_material(pal).duplicate()
+	glass.emission = pal.lamp_light
+	glass.emission_energy_multiplier = 0.22
+	_glow = LowPolyShapes.make_instance(_pendulum, gb.commit(glass), Transform3D.IDENTITY, false)
 	_light = OmniLight3D.new()
 	_light.light_color = pal.lamp_light
-	_light.omni_range = 4.5
+	_light.omni_range = 3.5
 	_light.omni_attenuation = 1.4
 	_light.light_specular = 0.0
 	_light.shadow_enabled = false

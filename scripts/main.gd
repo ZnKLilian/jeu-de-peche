@@ -713,6 +713,7 @@ func _update_prompt() -> void:
 	_near_stand = _near_place.is_empty() and Vector2(p.x - a.x, p.z - a.z).length() < 1.9
 	_near_spot = null if _near_stand or not _near_place.is_empty() else zone.spot_near(p)
 	var text: String = ""
+	_econ.set_covered(_overlay_open())
 	if fisher.is_inspecting() or _overlay_open():
 		text = ""
 	elif not _near_place.is_empty():

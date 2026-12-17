@@ -163,11 +163,12 @@ void fragment() {
 	path *= smoothstep(0.1, 0.35, deep);
 	col = mix(col, glint_color.rgb, clamp(path, 0.0, 0.75));
 
-	// Reflet rouge des yeux de la silhouette : une traînée étroite qui tremble sous elle.
+	// Reflet rouge des yeux de la silhouette : une traînée étroite qui tremble sous elle (halo serré :
+	// le rouge ne doit pas noyer la moitié de l'étang pendant la pêche).
 	// Elle est basse sur l'horizon : son reflet est remonté vers le milieu de l'étang pour se voir depuis la rive.
 	vec3 low_eye = normalize(vec3(eye_dir.x, max(eye_dir.y, 0.05) * 1.8, eye_dir.z));
 	float to_eye = max(dot(reflect(view_world, n_world), low_eye), 0.0);
-	float eyes = (pow(to_eye, 40.0) * 0.55 + pow(to_eye, 260.0) * 0.9) * eye_glow * smoothstep(0.1, 0.35, deep);
+	float eyes = (pow(to_eye, 80.0) * 0.3 + pow(to_eye, 260.0) * 0.9) * eye_glow * smoothstep(0.1, 0.35, deep);
 	col = mix(col, eye_color.rgb, clamp(eyes, 0.0, 0.7));
 	path = max(path, eyes);
 

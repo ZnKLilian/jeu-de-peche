@@ -20,12 +20,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = UITheme.get_theme()
 
-	# Voile dégradé : la crème du thème à gauche, le diorama reste visible à droite.
+	# Voile dégradé : le fond du thème à gauche, le diorama reste visible à droite. Assez opaque derrière
+	# le titre pour que les rayons rouges du ciel ne passent pas à travers le texte.
 	_scrim = TextureRect.new()
 	var grad := Gradient.new()
-	grad.set_color(0, Color(UITheme.paper(), 0.92))
+	grad.set_color(0, Color(UITheme.paper(), 0.97))
 	grad.set_color(1, Color(UITheme.paper(), 0.0))
-	grad.add_point(0.45, Color(UITheme.paper(), 0.7))
+	grad.add_point(0.45, Color(UITheme.paper(), 0.86))
 	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC  # pas de cassure visible au milieu du voile
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
@@ -61,7 +62,7 @@ func _ready() -> void:
 	var title := UITheme.title("Jeu de pêche", 92)
 	title.add_theme_constant_override("line_spacing", -12)
 	_panel.add_child(title)
-	_panel.add_child(UITheme.make_label("Un étang, un village, et des runs à quota.", 24, 0.6, &"bold"))
+	_panel.add_child(UITheme.make_label("L'étang, la rivière, des runs à quota… et ce qui regarde d'en haut.", 24, 0.8, &"bold"))
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0.0, 22.0)
 	_panel.add_child(spacer)
@@ -70,7 +71,7 @@ func _ready() -> void:
 	_continue.custom_minimum_size.y = 72.0
 	_continue.pressed.connect(func() -> void: continue_requested.emit())
 	_panel.add_child(_continue)
-	_continue_info = UITheme.make_label("", 16, 0.55, &"bold")
+	_continue_info = UITheme.make_label("", 17, 0.75, &"bold")
 	_panel.add_child(_continue_info)
 	_new_game = UITheme.icon_button(&"plus", "Nouvelle partie", 420.0, &"Secondary", 22, 22)
 	_new_game.pressed.connect(_on_new_game)
@@ -93,10 +94,10 @@ func _ready() -> void:
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(foot)
 	foot.add_child(UITheme.keycap("Échap", 13))
-	foot.add_child(UITheme.make_label("pause en jeu", 15, 0.5))
-	var dot := UITheme.make_label("·", 15, 0.35)
+	foot.add_child(UITheme.make_label("pause en jeu", 16, 0.72))
+	var dot := UITheme.make_label("·", 16, 0.5)
 	foot.add_child(dot)
-	foot.add_child(UITheme.make_label("Sauvegarde automatique", 15, 0.5))
+	foot.add_child(UITheme.make_label("Sauvegarde automatique", 16, 0.72))
 
 	_options_center = CenterContainer.new()
 	_options_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

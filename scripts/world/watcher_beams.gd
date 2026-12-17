@@ -5,6 +5,8 @@ extends Node3D
 ## tournent ; quand elle se dresse, ils forcissent ; quand elle plisse les yeux, ils faiblissent.
 ## Pendant une touche, l'un d'eux vient se poser sur le bouchon ; quand la menace est forte, il
 ## cherche le pêcheur. Pendant le combat d'un boss (`focus`), les deux faisceaux se braquent sur lui et forcissent.
+## Un faisceau qui balaie au hasard reste discret (fin, sombre) ; il ne prend sa pleine force rouge que
+## lorsqu'il vise : le bouchon, le pêcheur traqué ou le boss. Le rouge garde ainsi son sens de menace.
 ## Ambiance seule : aucun chiffre de la partie n'en dépend.
 
 const ORIGIN_DISTANCE: float = 120.0  ## distance de l'œil à la caméra : devant les montagnes, toujours collé à l'œil peint
@@ -15,6 +17,8 @@ const GLIDE: float = 1.1              ## vitesse à laquelle la tache rejoint sa
 const SWEEP_SPEED: float = 2.6        ## vitesse du balayage (1 = la première version, très lente)
 const SNAP_TURN: float = 0.6          ## rad/s : au-delà, la silhouette se replace hors champ, les faisceaux s'éteignent le temps qu'elle arrive
 const LIGHT_ENERGY: float = 20.0
+const SWEEP_GAIN: float = 0.45        ## force d'un faisceau qui balaie sans viser (1 = quand il vise)
+const SWEEP_RADIUS: float = 0.7       ## largeur de la tache d'un faisceau qui balaie, rapportée à SPOT_RADIUS
 ## Yeux d'où partent les faisceaux, en (lacet, hauteur) par rapport au centre de la tête : les mêmes que `sky.gdshader`.
 const EYES: Array[Vector2] = [Vector2(-0.031, 0.004), Vector2(0.031, 0.004)]
 
@@ -24,6 +28,7 @@ var _fisher: Node3D
 var _beams: Array[MeshInstance3D] = []
 var _lights: Array[SpotLight3D] = []
 var _targets: Array[Vector3] = []
+var _aims: Array[float] = []          ## 0 = balaie, 1 = vise ; lissé pour que la montée en force se voie
 var _material: ShaderMaterial
 var _time: float = 0.0
 var _shown: float = 0.0
@@ -77,6 +82,7 @@ func setup(watcher: SkyWatcher, zone: PondZone, fisher: Node3D) -> void:
 		add_child(light)
 		_lights.append(light)
 		_targets.append(Vector3.ZERO)
+		_aims.append(0.0)
 	_last_dir = watcher.dir
 	_time = randf() * 100.0
 	for i in EYES.size():
@@ -129,8 +135,21 @@ func _process(delta: float) -> void:
 	for i in EYES.size():
 		var aim: Vector3 = _wanted_target(i)
 		_targets[i] = _targets[i].lerp(aim, 1.0 - exp(-GLIDE * delta))
+		_aims[i] = move_toward(_aims[i], aim_weight(i), delta * 1.5)
 		var origin: Vector3 = cam.global_position + sky_direction(dir, head + EYES[i]) * ORIGIN_DISTANCE
 		_place(i, origin, _targets[i], k)
+
+
+## Ce que vise le faisceau `i` : 0 quand il balaie au hasard, 1 quand il se pose sur le bouchon,
+## traque le pêcheur ou se braque sur un boss.
+func aim_weight(i: int) -> float:
+	var w: float = focus
+	if i == 0 and _watcher != null:
+		if _watcher.is_staring_at_bobber() and _watcher.bobber != null:
+			w = 1.0
+		elif _fisher != null:
+			w = maxf(w, smoothstep(0.55, 0.95, _watcher.presence))
+	return clampf(w, 0.0, 1.0)
 
 
 ## Cible au sol du faisceau `i` : son balayage, ou le bouchon pendant une touche, ou le pêcheur quand la menace monte.
@@ -156,7 +175,8 @@ func _wanted_target(i: int) -> Vector3:
 
 func _place(i: int, origin: Vector3, target: Vector3, k: float) -> void:
 	var beam: MeshInstance3D = _beams[i]
-	var radius: float = SPOT_RADIUS * lerpf(1.0, 0.5, focus)
+	var aimed: float = _aims[i]
+	var radius: float = SPOT_RADIUS * lerpf(SWEEP_RADIUS, 1.0, aimed) * lerpf(1.0, 0.5, focus)
 	var light: SpotLight3D = _lights[i]
 	var span: Vector3 = origin - target
 	var length: float = span.length()
@@ -169,9 +189,10 @@ func _place(i: int, origin: Vector3, target: Vector3, k: float) -> void:
 	var z: Vector3 = x.cross(y)
 	# Le cône est prolongé sous le sol : en lumière rasante, son bout dresserait sinon un disque au-dessus de la tache.
 	var end: Vector3 = origin - span * BURY
+	beam.set_instance_shader_parameter(&"gain", lerpf(SWEEP_GAIN, 1.0, aimed))
 	beam.global_transform = Transform3D(Basis(x * radius * BURY, y * length * BURY, z * radius * BURY), (origin + end) * 0.5)
 	light.global_position = origin
 	light.look_at(target, Vector3.UP)
 	light.spot_range = length * 1.15
 	light.spot_angle = rad_to_deg(atan(radius * 1.1 / length))
-	light.light_energy = LIGHT_ENERGY * k * (1.0 + 0.4 * focus)
+	light.light_energy = LIGHT_ENERGY * k * lerpf(SWEEP_GAIN, 1.0, aimed) * (1.0 + 0.4 * focus)

@@ -664,6 +664,8 @@ func _test_night() -> void:
 			var sw: Vector2 = WatcherBeams.sweep(i * 0.5, b)
 			ahead_ok = ahead_ok and sw.x > 20.0 and absf(sw.y) < sw.x * 1.2
 	_check(ahead_ok, "faisceaux : le balayage reste devant le joueur")
+	_check(WatcherBeams.SWEEP_GAIN < 0.6 and WatcherBeams.SWEEP_RADIUS < 1.0,
+		"faisceaux : discrets quand ils balaient, pleine force seulement quand ils visent")
 
 
 ## Joue un combat entier en accéléré (60 images par seconde). `policy` : 0 = joueur raisonnable
@@ -1388,6 +1390,10 @@ func _test_village_hud() -> void:
 	add_child(hud)
 	hud.set_mode("explore")
 	_check(hud._pearl_box.visible and not hud._gold_box.visible and hud._village_card.visible, "HUD au village : perles")
+	hud.set_covered(true)
+	_check(not hud._village_card.visible, "HUD au village : la carte s'efface sous un panneau ouvert")
+	hud.set_covered(false)
+	_check(hud._village_card.visible, "HUD au village : la carte revient quand le panneau se ferme")
 	RS.start_run(2)
 	_check(hud._gold_box.visible and hud._run_box.visible and not hud._village_card.visible, "HUD en run : or et quota")
 	RS.clear()

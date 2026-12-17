@@ -105,7 +105,7 @@ func _sub_yaw(site: Transform3D, at: Vector2, yaw: float) -> Transform3D:
 
 
 func _flush(shadows: bool = true) -> void:
-	LowPolyShapes.make_instance(self, _b.commit(LowPolyShapes.MATTE), Transform3D.IDENTITY, shadows)
+	LowPolyShapes.make_instance(self, _b.commit(LowPolyShapes.MASONRY), Transform3D.IDENTITY, shadows)
 	_b = LowPolyMesh.new()
 
 

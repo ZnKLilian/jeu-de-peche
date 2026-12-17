@@ -5,6 +5,10 @@ extends RefCounted
 
 const MATTE: Material = preload("res://materials/lowpoly_matte.tres")
 const WIND: Material = preload("res://materials/lowpoly_wind.tres")
+## Bâtiments (maisons, chapelle, lavoir, moulin, pont) : un peu de clair de lune traverse vers les faces
+## tournées à l'opposé de la lune. Sans cela, de nuit, les murs à l'ombre ne recevaient que l'ambiance
+## bleu sombre et les maisons devenaient des boîtes noires.
+const MASONRY: Material = preload("res://materials/lowpoly_masonry.tres")
 
 const ICO_FACES := [
 	Vector3i(0, 11, 5), Vector3i(0, 5, 1), Vector3i(0, 1, 7), Vector3i(0, 7, 10), Vector3i(0, 10, 11),
