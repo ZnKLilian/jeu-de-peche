@@ -14,7 +14,8 @@ extends Node3D
 ##   --auto=…,partir,village  départ d'une run au grand ponton ; retour au village après le récapitulatif.
 ##   --auto=…,talents,cabane,defis,atelier,ponton,perles  panneaux du village ; 50 perles de test.
 ##   --auto=…,menace_0.9,menace  impose la présence de la silhouette du ciel (0 à 1), puis la rend à la partie.
-##   --auto=…,manche_2,offrande,bossphase_3  manche boss, offrande, phase du combat du boss.
+##   --auto=…,pecher1,plonge_8,dplus,dissue_4,dremonte  descente au palier 8, un cran de plus, issue imposée, remontée.
+##   --auto=…,manche_2,pecher1,offrande,bot  manche boss : offrande, descente jusqu'au boss, remontée.
 ##   --auto=…,manche_3  manche 2-A : on débarque aussitôt à la Rivière (pecher1 à 3 y prennent ses spots).
 ##   Avec --auto ou --shots, la partie est sauvegardée à part (user://debug/) : la vraie sauvegarde est intacte.
 
@@ -34,7 +35,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player_controller
 const ENTER_DURATION: float = 2.3
 const SIT_DURATION: float = 1.35
 const STAND_DURATION: float = 1.6
-const FISHING_HINT := "Clic / Espace : lancer (maintenir), ferrer, tendre la ligne    %s / Échap : se lever    %s : masquer"
+const FISHING_HINT := "Clic / Espace : lancer (maintenir, relâcher)    %s / Échap : se lever    %s : masquer"
 const BOSS_HINT := "    %s : offrande (manche boss)"
 
 @onready var zone: PondZone = $PondZone
@@ -60,6 +61,7 @@ var _auto: Array = []  # [temps, action]
 var _time: float = 0.0
 var _hud: FishingHUD
 var _fishing: FishingController
+var _dive_ui: DescentUI
 var _spot: FishingSpot
 var _near_spot: FishingSpot
 var _fish_time: float = 0.0
@@ -83,11 +85,15 @@ const SKY_LIFT: float = 1.5
 var _cycle: NightCycle
 var _watcher: SkyWatcher
 var _beams: WatcherBeams
+var _air: Atmosphere
 var _debug_camera: Camera3D
 var _debug_follow: Node3D          # animal suivi par la caméra de contrôle
 var _debug_reach: float = 1.0
+var _debug_look := Vector2.INF      # regard imposé par les essais (lacet, hauteur)
 var _frames_from: int = -1
 var _frames_at: int = 0
+var _frame_log := PackedFloat32Array()    # durée de chaque image (ms) pendant une mesure
+var _frame_last: int = 0
 var _aquapedia: AquapediaPanel
 var _travel: TravelPanel
 var _run_panel: RunPanel
@@ -144,6 +150,10 @@ func _ready() -> void:
 	add_child(_cycle)
 	_watcher = SkyWatcher.new()
 	_watcher.name = "Silhouette"
+	_watcher.body = WatcherBody.new()
+	_watcher.body.name = "Guetteur"
+	_watcher.body.zone = zone
+	add_child(_watcher.body)
 	add_child(_watcher)
 	EventBus.upgrade_bought.connect(func(_id: StringName, _level: int, _milestone: bool) -> void: _refresh_gear())
 	EventBus.game_loaded.connect(_refresh_gear)
@@ -152,6 +162,12 @@ func _ready() -> void:
 	_parse_debug_args()
 	_cycle.setup(_cycle_rig(), zone)
 	_watcher.setup(_cycle_rig(), camera, _fishing, bobber)
+	_fishing.session.watcher = _watcher
+	_air = Atmosphere.new()
+	_air.name = "Atmosphere"
+	add_child(_air)
+	_air.setup(_cycle_rig(), _watcher)
+	_air.set_zone(zone)
 	_beams = WatcherBeams.new()
 	_beams.name = "Faisceaux"
 	add_child(_beams)
@@ -175,6 +191,8 @@ func _build_ui() -> void:
 	layer.name = "Interface"
 	add_child(layer)
 	layer.add_child(_dash.lines)  # tout au fond : l'interface reste lisible
+	_dive_ui = DescentUI.new()
+	layer.add_child(_dive_ui)  # sous le reste : l'or et la manche restent lisibles pendant la descente
 	_menu = MAIN_MENU_SCENE.instantiate() as MainMenu
 	_menu.new_game_requested.connect(_start_game.bind(false))
 	_menu.continue_requested.connect(_start_game.bind(true))
@@ -182,7 +200,6 @@ func _build_ui() -> void:
 	_hud = FishingHUD.new()
 	layer.add_child(_hud)
 	_econ = EconomyHUD.new()
-	_econ.shop_toggled.connect(_on_shop_toggled)
 	_econ.aquapedia_requested.connect(func() -> void:
 		if state in [State.EXPLORING, State.FISHING] and not _aquapedia.visible:
 			_open_aquapedia())
@@ -214,9 +231,7 @@ func _build_ui() -> void:
 	layer.add_child(_mod)
 	_hint = CONTROLS_HINT_SCENE.instantiate() as ControlsHint
 	layer.add_child(_hint)
-	_fps_label = UITheme.make_label("", 15, 0.85, &"bold")
-	_fps_label.add_theme_color_override("font_outline_color", UITheme.paper())
-	_fps_label.add_theme_constant_override("outline_size", 6)
+	_fps_label = UITheme.on_night(UITheme.make_label("", 18, 0.85))
 	_fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_fps_label.position += Vector2(14.0, -34.0)
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,7 +249,7 @@ func _build_ui() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_fade)
-	_voyage_label = UITheme.title("", 34)
+	_voyage_label = UITheme.title("", 44)
 	_voyage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_voyage_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_voyage_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -266,9 +281,12 @@ func _process(delta: float) -> void:
 		State.FISHING:
 			_fish_time += delta
 			camera.global_transform = _fishing_camera_transform(_spot, _fish_time, delta)
-			_track_bobber()
 		State.STANDING:
 			camera.global_transform = _cam_from.interpolate_with(_player.get_camera_transform(), smoothstep(0.0, 1.0, _cam_blend))
+	# Rien ne dépasse derrière un panneau ouvert.
+	var covered: bool = state == State.PAUSED or _overlay_open()
+	_econ.set_covered(covered)
+	_hud.visible = not covered
 	_update_fov(delta)
 	_cycle.running = not state in [State.MENU, State.PAUSED]
 	_watcher.in_game = state != State.MENU
@@ -286,7 +304,7 @@ func _process(delta: float) -> void:
 ## Le champ de vision choisi vaut pendant la balade ; menu et pêche gardent le cadrage pour lequel ils sont composés.
 func _update_fov(delta: float) -> void:
 	var walking: bool = state in [State.ENTERING, State.EXPLORING, State.STANDING, State.PAUSED, State.TRAVELLING]
-	var wanted: float = GameOptions.fov if walking else GameOptions.FOV_DEFAULT - _fishing.camera_zoom()
+	var wanted: float = GameOptions.fov if walking else GameOptions.FOV_DEFAULT
 	if walking and _player.first_person:
 		wanted = minf(wanted + GameOptions.FOV_FIRST_PERSON_EXTRA, 90.0)
 	if walking:
@@ -335,10 +353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		State.EXPLORING:
 			if event.is_action_pressed(&"pause"):
-				if _econ.is_shop_open():
-					_econ.set_shop_open(false)
-				else:
-					_pause_game()
+				_pause_game()
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed(&"interact") and not _near_place.is_empty():
 				fisher.cancel_inspect()
@@ -356,11 +371,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				fisher.start_inspect()
 				get_viewport().set_input_as_handled()
 		State.FISHING:
-			if event.is_action_pressed(&"pause") and _econ.is_shop_open():
-				_econ.set_shop_open(false)
-				get_viewport().set_input_as_handled()
-			elif event.is_action_pressed(&"offering"):
-				# Manche boss : l'offrande appelle le boss de la zone, qui mordra au prochain lancer.
+			if event.is_action_pressed(&"offering"):
+				# Manche boss : l'offrande appelle le boss de la zone, qui attend au fond dès le prochain lancer.
 				if not _fishing.call_boss() and RunState.is_boss_round(RunState.current_round) and RunState.round_open:
 					_fishing.feedback.emit("L'offrande est déjà faite" if RunState.boss_state != &"" else "Rentre d'abord ta ligne",
 						&"info", fisher.rod_tip.global_position)
@@ -457,7 +469,6 @@ func _begin_exploring() -> void:
 func _pause_game() -> void:
 	state = State.PAUSED
 	EconomyManager.playing = false  # ni temps de jeu ni durée de la run pendant la pause
-	_econ.set_shop_open(false)
 	_player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_hint.hide_hint()
@@ -487,7 +498,6 @@ func _leave_to_menu() -> void:
 	if state == State.FISHING:
 		_fishing.stop()
 		_hud.clear_fishing()
-	_econ.set_shop_open(false)
 	Cheats.set_speed(1.0)
 	state = State.LEAVING
 	SaveManager.save_game()
@@ -530,13 +540,19 @@ func _setup_fishing() -> void:
 	_fishing.bobber = bobber
 	_fishing.line = fishing_line
 	_fishing.zone = zone
-	_fishing.species = POND_FISH
 	_fishing.input_blocker = func() -> bool: return _econ.wants_mouse() or _overlay_open()
 	add_child(_fishing)
+	_fishing.side_of = _camera_side
+	var dive: DescentSession = _fishing.session
+	dive.ui = _dive_ui
+	dive.fisher = fisher
+	dive.main_camera = camera
+	dive.sun = _cycle_rig().sun
+	dive.hidden = [bobber, fishing_line]
+	_fishing.phase_changed.connect(func(p: int) -> void:
+		if p == FishingController.Phase.DESCENT:
+			_hint.hide_hint())
 	_fishing.power_changed.connect(_hud.set_power)
-	_fishing.fight_changed.connect(_hud.set_fight)
-	_fishing.fight_cue.connect(_hud.set_fight_cue)
-	_fishing.bite_window.connect(_hud.set_bite)
 	_fishing.caught.connect(_hud.show_catch)
 	_fishing.combo_changed.connect(_hud.set_combo)
 	_fishing.feedback.connect(func(text: String, kind: StringName, world: Vector3) -> void:
@@ -563,6 +579,7 @@ func _sit(spot: FishingSpot) -> void:
 	var seat_yaw: float = atan2(-f.x, -f.z)
 	var start_pos: Vector3 = fisher.global_position
 	var start_yaw: float = fisher.rotation.y
+	_fishing.session.prepare.call_deferred(zone)  # construit le dessous de la carte la première fois
 	_transition = create_tween().set_parallel(true)
 	_transition.tween_method(func(u: float) -> void:
 		fisher.global_position = start_pos.lerp(spot.seat.origin, u)
@@ -650,35 +667,27 @@ func _end_standing() -> void:
 	fisher.pose = 1.0
 	_player.set_first_person(_player.first_person)
 	_player.active = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _econ.is_shop_open() else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_econ.set_mode("explore")
 	if _home_after_stand:
 		_home_after_stand = false
 		_go_home()
 
 
-## Vue de pêche 3/4 : derrière l'épaule du pêcheur, côté terre, l'eau devant ; suit un peu le bouchon en combat.
+## Vue de pêche 3/4 : derrière l'épaule du pêcheur, côté terre, l'eau devant.
 func _fishing_camera_transform(spot: FishingSpot, t: float, delta: float) -> Transform3D:
 	var fp: Vector3 = spot.seat.origin
 	var f: Vector3 = spot.facing()
 	var right: Vector3 = f.cross(Vector3.UP).normalized()
 	var s: float = _camera_side(spot)
 	var from: Vector3 = fp + right * (s * 2.4 + sin(t * 0.1) * 0.12) - f * 4.0 + Vector3(0.0, 2.7 + sin(t * 0.07) * 0.05, 0.0)
-	# Prise mythique : la caméra tourne autour du pêcheur, dont elle montre le visage.
-	var orbit: float = _fishing.camera_orbit() * s
-	from = fp + (from - fp).rotated(Vector3.UP, orbit)
 	from.y = maxf(from.y, zone.floor_height(Vector2(from.x, from.z)) + 1.6)
 	# Le regard vise un peu au-dessus de l'eau : le tiers haut de l'image montre le ciel et ce qui s'y tient.
 	var look: Vector3 = fp + f * 7.5 - right * s * 0.3 + Vector3(0.0, SKY_LIFT, 0.0)
-	if _fishing.phase in [FishingController.Phase.FIGHT, FishingController.Phase.WAITING,
-			FishingController.Phase.TREMBLE, FishingController.Phase.BITE]:
-		# Suivi du bouchon de côté seulement : le regard garde sa hauteur, la silhouette reste entière dans le cadre.
-		look = look.lerp(Vector3(bobber.global_position.x, look.y, bobber.global_position.z), 0.3)
 	if _fish_look == Vector3.INF:
 		_fish_look = look
 	_fish_look = _fish_look.lerp(look, 1.0 - exp(-2.0 * delta))
-	var focus: Vector3 = _fish_look.lerp(fp + Vector3(0.0, 0.9, 0.0), smoothstep(0.0, 0.7, absf(orbit)))
-	return Transform3D(Basis.IDENTITY, from).looking_at(focus, Vector3.UP)
+	return Transform3D(Basis.IDENTITY, from).looking_at(_fish_look, Vector3.UP)
 
 
 ## Côté de la caméra (-1 = à gauche du pêcheur) : celui qui reste au-dessus de la terre, de préférence à gauche.
@@ -697,12 +706,6 @@ func _camera_side(spot: FishingSpot) -> float:
 	return side
 
 
-func _track_bobber() -> void:
-	var p: Vector3 = bobber.global_position + Vector3(0.0, 0.3, 0.0)
-	var on_screen: bool = bobber.visible and not camera.is_position_behind(p)
-	_hud.track_bobber(camera.unproject_position(p) if on_screen else Vector2(-1000.0, -1000.0), on_screen)
-
-
 # --- Comptoir, boutique et invites ------------------------------------------------
 
 ## Invite « E » : un lieu du village, le comptoir s'il est tout proche, sinon le spot de pêche le plus proche.
@@ -713,7 +716,6 @@ func _update_prompt() -> void:
 	_near_stand = _near_place.is_empty() and Vector2(p.x - a.x, p.z - a.z).length() < 1.9
 	_near_spot = null if _near_stand or not _near_place.is_empty() else zone.spot_near(p)
 	var text: String = ""
-	_econ.set_covered(_overlay_open())
 	if fisher.is_inspecting() or _overlay_open():
 		text = ""
 	elif not _near_place.is_empty():
@@ -757,7 +759,6 @@ func _visit_place(place: Dictionary) -> void:
 	if RunState.active:
 		AudioManager.play(&"clic", -8.0, 0.05, 0.7)
 		return
-	_econ.set_shop_open(false)
 	_hold_player()
 	_village.open(id)
 
@@ -850,7 +851,6 @@ func _end_round() -> void:
 		return
 	if state == State.FISHING:
 		_fishing.abandon_cast()  # fin forcée en plein lancer : rien ne reste à pêcher derrière le bilan
-	_econ.set_shop_open(false)
 	_hold_player()
 	if bool(report["success"]) and not bool(report["last"]):
 		AudioManager.play(&"objectif", -2.0, 0.0)
@@ -901,7 +901,6 @@ func _voyage(to: StringName, home: bool = false) -> void:
 		_transition = null
 	state = State.TRAVELLING
 	_player.active = false
-	_econ.set_shop_open(false)
 	_hint.hide_hint()
 	_hud.show_prompt("")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -977,6 +976,8 @@ func _use_map(id: StringName) -> void:
 	_camera_sides.clear()
 	_cycle.setup(_cycle_rig(), zone)
 	_beams.set_zone(zone)
+	_air.set_zone(zone)
+	_watcher.body.zone = zone
 	zone.watch(camera, fisher)
 
 
@@ -1001,7 +1002,6 @@ func _update_fps(delta: float) -> void:
 
 func _open_mod() -> void:
 	fisher.cancel_inspect()
-	_econ.set_shop_open(false)
 	_hold_player()
 	_mod.can_catch = state == State.FISHING and _fishing.is_settled()
 	_mod.open()
@@ -1037,7 +1037,6 @@ func _open_travel() -> void:
 	if state != State.EXPLORING or _overlay_open():
 		return
 	fisher.cancel_inspect()
-	_econ.set_shop_open(false)
 	_hold_player()
 	_travel.open(zone, fisher.global_position, fisher.rotation.y)
 
@@ -1085,13 +1084,12 @@ func _open_aquapedia() -> void:
 	if _overlay_open():
 		return
 	_hint.hide_hint()
-	_econ.set_shop_open(false)
 	if state == State.EXPLORING:
 		_player.active = false
 		_hud.show_prompt("")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if state == State.FISHING and _spot != null:
-		_aquapedia.open(_spot.zone, _spot.weights, _spot.display_name)
+		_aquapedia.open(_spot.zone)
 	else:
 		_aquapedia.open(zone.map_id)
 
@@ -1100,13 +1098,6 @@ func _on_aquapedia_closed() -> void:
 	if state == State.EXPLORING:
 		_player.active = true
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-
-## Boutique ouverte pendant la balade : la souris se libère, on peut toujours marcher au clavier.
-func _on_shop_toggled(open: bool) -> void:
-	_hud.right_inset = _econ.right_inset()
-	if state == State.EXPLORING:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 
 
 # --- Diorama : poissons et vues de débogage ---------------------------------
@@ -1133,8 +1124,7 @@ func _build_showcase() -> void:
 	add_child(_showcase)
 	var base: Vector3 = zone.bobber_position + Vector3(0.0, 1.0, 3.0)
 	for i in POND_FISH.size():
-		var mi := MeshInstance3D.new()
-		mi.mesh = FishMeshBuilder.build(POND_FISH[i], hash(POND_FISH[i].id))
+		var mi: MeshInstance3D = FishModel.instance(POND_FISH[i], [], 0.4)
 		mi.position = base + Vector3((i - 1) * 1.2, 0.0, 0.0)
 		mi.rotation.y = -0.35
 		_showcase.add_child(mi)
@@ -1195,9 +1185,19 @@ func _parse_debug_args() -> void:
 
 
 func _run_debug(delta: float) -> void:
+	if _debug_look != Vector2.INF:
+		_player.yaw = lerp_angle(_player.yaw, _debug_look.x, 0.25)
+		_player.pitch = _debug_look.y
 	if _shots.is_empty() and _auto.is_empty():
 		return
 	_time += delta
+	if _frames_from >= 0:
+		var now: int = Time.get_ticks_usec()
+		_frame_log.append((now - _frame_last) / 1000.0)
+		if now - _frame_last > 90000 and _frame_log.size() > 1:
+			print("Saccade : %.0f ms à %.1f s (%d compilations)" % [(now - _frame_last) / 1000.0, _time,
+				int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE))])
+		_frame_last = now
 	while not _auto.is_empty() and _time >= float(_auto[0][0]):
 		var action: String = _auto.pop_front()[1]
 		# forcer_<rang> et mutation_<id> : imposent le prochain tirage (débogage).
@@ -1237,8 +1237,7 @@ func _run_debug(delta: float) -> void:
 		if action.begins_with("objet_"):
 			RunState.debug_toggle_item(StringName(action.trim_prefix("objet_")))
 			continue
-		# manche_<n> : saute à la manche n (2 = 1-B, manche boss) ; offrande : appelle le boss ;
-		# bossphase_<n> : en plein combat du boss, saute au début de la phase n.
+		# manche_<n> : saute à la manche n (2 = 1-B, manche boss) ; offrande : appelle le boss.
 		if action.begins_with("manche_"):
 			RunState.debug_goto(int(action.trim_prefix("manche_")))
 			if state == State.EXPLORING and RunState.current_zone() != zone.map_id:
@@ -1247,16 +1246,87 @@ func _run_debug(delta: float) -> void:
 		if action == "offrande":
 			_fishing.call_boss()
 			continue
-		if action.begins_with("bossphase_"):
-			_fishing.debug_boss_phase(int(action.trim_prefix("bossphase_")))
-			continue
 		if action.begins_with("mutation_"):
 			EconomyManager.forced_mutation = StringName(action.trim_prefix("mutation_"))
+			continue
+		# touche_<lettre> : appuie vraiment sur une touche.
+		if action.begins_with("touche_"):
+			var tap := InputEventKey.new()
+			tap.physical_keycode = OS.find_keycode_from_string(action.trim_prefix("touche_").to_upper())
+			tap.pressed = true
+			Input.parse_input_event(tap)
+			var lift: InputEventKey = tap.duplicate()
+			lift.pressed = false
+			Input.parse_input_event.call_deferred(lift)
+			continue
+		# Descente : plonge_<n> (au palier n), dplus, dissue_<0-4> (issue imposée), dremonte.
+		if action.begins_with("yeux_"):  # yeux imposés : yeux_23s5 (chiffres, j, s, d, a)
+			_fishing.session.force_eyes = action.trim_prefix("yeux_")
+			continue
+		if action.begins_with("plonge_"):
+			_fishing.debug_dive(int(action.trim_prefix("plonge_")))
+			continue
+		if action in ["dplus", "dremonte"] or action.begins_with("dissue_"):
+			match action.get_slice("_", 0):
+				"dplus": _fishing.session.press()
+				"dremonte": _fishing.session.haul()
+				"dissue": _fishing.session.force_outcome = int(action.right(1))
+			continue
+		if action == "rafale":
+			_air.debug_gust()
+			continue
+		# regard_<lacet>_<hauteur> : regard du joueur imposé, en degrés (la souris n'y change rien).
+		if action.begins_with("regard_"):
+			_debug_look = Vector2(deg_to_rad(action.get_slice("_", 1).to_float()), deg_to_rad(action.get_slice("_", 2).to_float()))
+			continue
+		# voir_<lieu> : caméra devant un lieu du village (talents, musee, atelier, defis, depart).
+		if action.begins_with("voir_"):
+			if _debug_camera == null:
+				_debug_camera = Camera3D.new()
+				_debug_camera.far = camera.far
+				add_child(_debug_camera)
+			_debug_follow = null
+			var spot: Transform3D = zone.village_sites[StringName(action.trim_prefix("voir_"))]
+			var back: float = 13.0 if action == "voir_talents" else 7.5
+			_debug_camera.look_at_from_position(spot * Vector3(back * 0.35, 2.6, -back), spot * Vector3(0.0, back * 0.25, 0.0))
+			_debug_camera.fov = 62.0
+			_debug_camera.make_current()
+			continue
+		# cache_<nœud> : cache ou remontre un nœud du décor (Abords, Folklore, Herbe…) ; cout : affiche ce qui est dessiné.
+		if action.begins_with("cache_"):
+			var hidden: Node3D = find_child(action.trim_prefix("cache_"), true, false) as Node3D
+			if hidden != null:
+				hidden.visible = not hidden.visible
+			continue
+		if action == "cout":
+			var port: RID = get_viewport().get_viewport_rid()
+			RenderingServer.viewport_set_measure_render_time(port, true)   # les temps valent dès le relevé suivant
+			print("Coût : %d images/s, scripts %.1f ms, carte graphique %.1f ms, %d appels, %d milliers de triangles" % [
+				Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				RenderingServer.viewport_get_measured_render_time_gpu(port),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+			continue
+		# lieu_<id>[_<recul>] : caméra devant un lieu de l'étang (hameau, ferme, cimetiere, pecheurs, verger, moulin, ruines).
+		if action.begins_with("lieu_"):
+			if _debug_camera == null:
+				_debug_camera = Camera3D.new()
+				_debug_camera.far = camera.far
+				add_child(_debug_camera)
+			_debug_follow = null
+			var id := StringName(action.get_slice("_", 1))
+			var away: float = action.get_slice("_", 2).to_float() if action.count("_") > 1 else 17.0
+			var seen: Transform3D = zone.outer_sites[id] if zone.outer_sites.has(id) else zone.hamlet_sites[id]
+			var eye: Vector3 = seen * Vector3(away * 0.35, 0.0, -away)
+			eye.y = maxf(zone.ground_height(Vector2(eye.x, eye.z)), 0.0) + 1.0 + away * 0.13
+			_debug_camera.look_at_from_position(eye, seen * Vector3(0.0, 1.2 + away * 0.03, 2.0))
+			_debug_camera.fov = 65.0
+			_debug_camera.make_current()
 			continue
 		if action.begins_with("prises_"):
 			# Simule n prises (collection, or) sans animation.
 			for i in int(action.trim_prefix("prises_")):
-				var f: FishData = EconomyManager.draw_fish(&"etang", {}, false, _debug_rng)
+				var f: FishData = EconomyManager.debug_fish(&"etang", _debug_rng)
 				EconomyManager.register_catch(f, f.size_min_cm, false, 0, EconomyManager.catch_value(f, f.size_min_cm, false, 1.0))
 			continue
 		match action:
@@ -1268,11 +1338,20 @@ func _run_debug(delta: float) -> void:
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				_frames_from = Engine.get_frames_drawn()
 				_frames_at = Time.get_ticks_msec()
+				_frame_log.clear()
+				_frame_last = Time.get_ticks_usec()
 			"finmesure":
 				var ms: float = float(Time.get_ticks_msec() - _frames_at) / maxf(Engine.get_frames_drawn() - _frames_from, 1.0)
 				print("Mesure : %.2f ms par image, %d primitives, %d appels" % [ms,
 					Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+				var worst: PackedFloat32Array = _frame_log.duplicate()
+				worst.sort()
+				var last: int = worst.size() - 1
+				if last > 0:
+					print("Régularité : médiane %.1f ms, 95 %% sous %.1f, 99 %% sous %.1f, pire %.1f" % [worst[last / 2],
+						worst[int(last * 0.95)], worst[int(last * 0.99)], worst[last]])
+				_frames_from = -1
 			"plan_rive", "plan_cabane", "plan_comptoir", "plan_camp", "plan_prairie", "plan_eau", "plan_haut", "plan_soleil":
 				if _debug_camera == null:
 					_debug_camera = Camera3D.new()
@@ -1478,6 +1557,21 @@ func _run_debug(delta: float) -> void:
 			"options":
 				if _menu.visible:
 					_menu._open_options()
+				elif _pause.visible:
+					_pause._open_options()
+			"voyager":
+				_open_travel()
+			"essais":
+				_open_mod()
+			"abandon":
+				_pause_game()
+				_abandon_run()
+			"echap":
+				var esc := InputEventKey.new()
+				esc.physical_keycode = KEY_ESCAPE
+				esc.keycode = KEY_ESCAPE
+				esc.pressed = true
+				Input.parse_input_event(esc)
 			"menu":
 				_return_to_menu()
 			"pecher1", "pecher2", "pecher3":

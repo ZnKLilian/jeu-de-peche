@@ -1,17 +1,19 @@
 class_name UITheme
 extends RefCounted
-## Système visuel de l'interface : couleurs, typographie, panneaux, boutons à relief, touches dessinées.
-## Style « carnet de pêche nocturne » : panneaux couleur encre, texte couleur d'os, ombres presque noires,
-## corail pour l'action principale, or pour l'argent, eau pour les informations.
-## Tout est construit ici, à partir de la palette (`ui_paper`, `ui_ink`, `ui_shade`).
-## Les couleurs vives écrites sur les panneaux passent par `deep` : éclaircies pour rester lisibles sur le fond sombre.
+## Système visuel de l'interface : « le registre du passeur ».
+## De l'écriture couleur d'os posée sur la nuit, des filets d'encre un peu usés (WornBox), presque pas de boîtes.
+## Peu de couleurs, toutes éteintes et tirées de la palette : la peinture rouge pour l'action principale et le danger,
+## la cire de bougie pour l'or et ce qu'on choisit, le lichen pour ce qui est réussi, l'eau pour ce qui avance.
+## Deux polices libres (OFL) : IM Fell English pour les titres, Alegreya pour tout le reste.
+
+const TITLE_FONT: String = "res://assets/fonts/IMFellEnglish.ttf"
+const TEXT_FONT: String = "res://assets/fonts/Alegreya.ttf"
+## Plus petit texte de l'interface (px, en 1920 × 1080).
+const SMALLEST: int = 18
 
 static var _theme: Theme
 static var _fonts: Dictionary = {}
-
-const RADIUS: int = 18
-## Police embarquée, prioritaire si elle est présente (sinon polices du système).
-const BUNDLED_FONT: String = "res://assets/fonts/Nunito.ttf"
+static var _wash: ImageTexture
 
 
 # --- Couleurs -----------------------------------------------------------------
@@ -20,103 +22,83 @@ static func ink(alpha: float = 1.0) -> Color:
 	return Color(Palette.get_default().ui_ink, alpha)
 
 
+## Fond des feuillets.
 static func paper() -> Color:
 	return Palette.get_default().ui_paper
 
 
-## Panneau un peu plus clair : cartes posées sur un panneau.
-static func paper2() -> Color:
-	return paper().lerp(ink(), 0.05)
-
-
-## Creux : puits, pistes de jauges, fonds de segments (plus clairs que le panneau, pour qu'on les voie).
-static func paper3() -> Color:
-	return paper().lerp(ink(), 0.1)
-
-
-## Ombres portées et texte posé sur les boutons clairs (or) : presque noir.
+## Ombres et voiles : presque noir.
 static func shade(alpha: float = 1.0) -> Color:
 	return Color(Palette.get_default().ui_shade, alpha)
 
 
-## Couleur vive écrite sur un panneau (titres, montants, icônes) : éclaircie de `amount` pour ressortir sur l'encre.
-static func deep(c: Color, amount: float = 0.2) -> Color:
-	return c.lightened(amount * 0.8)
-
-
 static func line() -> Color:
-	return ink(0.11)
+	return ink(0.24)
 
 
-static func coral() -> Color:
-	return Palette.get_default().accent
+## Peinture rouge écrite (danger, manque, boss) ; `ember_fill` : la même, posée en aplat sous un texte clair.
+static func ember() -> Color:
+	return Palette.get_default().ui_ember
 
 
-static func teal() -> Color:
-	return Color("#3E8A9C")
+static func ember_fill() -> Color:
+	return Palette.get_default().ui_ember_fill
 
 
-static func gold() -> Color:
-	return Color("#E3B23C")
+static func wax() -> Color:
+	return Palette.get_default().ui_wax
 
 
-## Or lisible sur les panneaux (montants, récompenses).
-static func gold_ink() -> Color:
-	return gold().lightened(0.08)
+static func lichen() -> Color:
+	return Palette.get_default().ui_lichen
 
 
-static func leaf() -> Color:
-	return Color("#5E9A4C")
+static func water() -> Color:
+	return Palette.get_default().ui_water
 
 
-## Nacre des perles (monnaie du village) ; `pearl_ink` pour les montants écrits sur le papier.
 static func pearl() -> Color:
-	var pal: Palette = Palette.get_default()
-	return pal.panel.lerp(pal.flower_violet, 0.35).darkened(0.04)
+	return Palette.get_default().ui_pearl
 
 
-static func pearl_ink() -> Color:
-	return Palette.get_default().flower_violet.lightened(0.25)
+## Couleur de données (rareté, mutation, rang, pêcheur) ramenée au ton du registre : passée, mais encore lisible.
+static func muted(c: Color) -> Color:
+	var gray: float = c.get_luminance()
+	var soft: Color = c.lerp(Color(gray, gray, gray), 0.3).lerp(ink(), 0.22)
+	return Color(soft, 1.0)
+
+
+static func rarity(id: StringName) -> Color:
+	return muted(Rarities.color(id))
 
 
 # --- Typographie -----------------------------------------------------------------
 
-## « regular » (texte), « bold » (titres de cartes, valeurs), « black » (grands titres, montants).
+## « regular » (texte), « bold » (noms), « black » (montants), « eyebrow » (surtitres), « title » (IM Fell English).
 static func font(weight: StringName = &"regular") -> Font:
 	if _fonts.has(weight):
 		return _fonts[weight]
-	var w: int = {&"regular": 560, &"bold": 720, &"black": 860, &"eyebrow": 800}.get(weight, 560)
-	var f: Font
-	if ResourceLoader.exists(BUNDLED_FONT):
-		# Police variable : une seule variation par graisse (les variations imbriquées perdent l'axe « wght »).
-		var v := FontVariation.new()
-		v.base_font = load(BUNDLED_FONT)
-		v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
-		if weight == &"eyebrow":
-			v.spacing_glyph = 2
-		_fonts[weight] = v
-		return v
+	var ts: TextServer = TextServerManager.get_primary_interface()
+	var v := FontVariation.new()
+	if weight == &"title":
+		v.base_font = load(TITLE_FONT)
+		v.fallbacks = [load(TEXT_FONT)]  # flèches et signe moins
 	else:
-		var sf := SystemFont.new()
-		sf.font_names = PackedStringArray(["Nunito", "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI",
-			"Sans-Serif"])
-		sf.font_weight = w
-		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		sf.hinting = TextServer.HINTING_LIGHT
-		f = sf
-	if weight == &"eyebrow":
-		var e := FontVariation.new()
-		e.base_font = font(&"bold")
-		e.spacing_glyph = 2
-		f = e
-	_fonts[weight] = f
-	return f
+		var w: int = {&"regular": 440, &"bold": 620, &"black": 760, &"eyebrow": 500}.get(weight, 440)
+		v.base_font = load(TEXT_FONT)
+		v.variation_opentype = {ts.name_to_tag("wght"): w}
+		v.opentype_features = {ts.name_to_tag("lnum"): 1}  # chiffres de même hauteur : les montants se lisent d'un coup d'œil
+		v.spacing_space = 1
+		if weight == &"eyebrow":
+			v.spacing_glyph = 1
+	_fonts[weight] = v
+	return v
 
 
 static func make_label(text: String, size: int, alpha: float = 1.0, weight: StringName = &"regular") -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", maxi(size, SMALLEST))
 	if weight != &"regular":
 		l.add_theme_font_override("font", font(weight))
 	if alpha < 1.0:
@@ -125,156 +107,155 @@ static func make_label(text: String, size: int, alpha: float = 1.0, weight: Stri
 	return l
 
 
-## Petit titre en capitales espacées, au-dessus d'un bloc (« OBJECTIFS », « PAR RARETÉ »…).
-static func eyebrow(text: String, color: Color = Color(0, 0, 0, 0), size: int = 14) -> Label:
-	var l := make_label(text.to_upper(), size, 1.0, &"eyebrow")
-	l.add_theme_color_override("font_color", color if color.a > 0.0 else ink(0.64))  # lisible sur les fonds sombres
+## Même chose, dans une couleur.
+static func colored(text: String, size: int, color: Color, weight: StringName = &"regular") -> Label:
+	var l := make_label(text, size, 1.0, weight)
+	l.add_theme_color_override("font_color", color)
 	return l
 
 
-static func title(text: String, size: int = 40) -> Label:
-	return make_label(text, size, 1.0, &"black")
+## Surtitre discret, au-dessus d'un titre ou d'un bloc.
+static func eyebrow(text: String, color: Color = Color(0, 0, 0, 0), size: int = 19) -> Label:
+	return colored(text, size, color if color.a > 0.0 else ink(0.66), &"eyebrow")
+
+
+static func title(text: String, size: int = 46) -> Label:
+	return make_label(text, size, 1.0, title_weight(text))
+
+
+## Les chiffres d'IM Fell English se lisent mal (le 1 ressemble à un I) : un titre chiffré passe en Alegreya.
+static func title_weight(text: String) -> StringName:
+	for i in text.length():
+		if text[i] >= "0" and text[i] <= "9":
+			return &"bold"
+	return &"title"
+
+
+static func set_title(l: Label, text: String) -> void:
+	l.text = text
+	l.add_theme_font_override("font", font(title_weight(text)))
+
+
+## Texte écrit directement sur le jeu : ombre épaisse et douce pour rester lisible sur la brume ou une lanterne.
+static func on_night(l: Label) -> Label:
+	l.add_theme_color_override("font_shadow_color", shade(0.75))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("shadow_outline_size", 7)
+	return l
 
 
 # --- Boîtes ------------------------------------------------------------------
 
-static func box(bg: Color, radius: int, shadow_alpha: float, margin: float) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(radius)
-	sb.corner_detail = 8
-	sb.anti_aliasing_size = 0.8
-	sb.set_content_margin_all(margin)
-	if shadow_alpha > 0.0:
-		sb.shadow_color = shade(shadow_alpha)
-		sb.shadow_size = 16
-		sb.shadow_offset = Vector2(0.0, 6.0)
-	return sb
+## Feuillet : papier de nuit, grain, filets qui se croisent aux coins.
+static func page_box(margin_x: float = 46.0, margin_y: float = 34.0) -> WornBox:
+	var b := WornBox.make(Color(paper(), 0.975), ink(0.34), margin_x, margin_y)
+	b.grain = 0.045
+	b.shadow = 0.7
+	b.cross = 7.0
+	b.wobble = 1.3
+	return b
 
 
-## Panneau principal : papier, liseré discret, ombre douce.
-static func panel_box(margin: float = 28.0, radius: int = 26) -> StyleBoxFlat:
-	var sb := box(paper(), radius, 0.0, margin)
-	sb.set_border_width_all(2)
-	sb.border_color = paper().lerp(ink(), 0.12)
-	sb.shadow_color = shade(0.55)
-	sb.shadow_size = 26
-	sb.shadow_offset = Vector2(0.0, 10.0)
-	return sb
+## Lavis sombre sous un texte posé sur le jeu : pas de contour, les bords se perdent dans la nuit.
+static func wash_box(margin_x: float = 4.0, margin_y: float = 2.0) -> StyleBoxTexture:
+	var b := StyleBoxTexture.new()
+	b.texture = _wash_texture()
+	b.set_expand_margin_all(96.0)
+	b.modulate_color = shade(0.6)
+	b.content_margin_left = margin_x
+	b.content_margin_right = margin_x
+	b.content_margin_top = margin_y
+	b.content_margin_bottom = margin_y
+	return b
 
 
-## Pastille de HUD posée sur le décor : plus légère qu'un panneau.
-static func hud_box(margin: float = 14.0, radius: int = 22) -> StyleBoxFlat:
-	var sb := box(Color(paper(), 0.96), radius, 0.0, margin)
-	sb.set_border_width_all(2)
-	sb.border_color = ink(0.1)
-	sb.shadow_color = shade(0.45)
-	sb.shadow_size = 14
-	sb.shadow_offset = Vector2(0.0, 5.0)
-	return sb
+## Ligne de registre : un filet dessous, rien d'autre.
+static func entry_box(margin_y: float = 9.0) -> WornBox:
+	return WornBox.make(Color(0, 0, 0, 0), ink(0.16), 2.0, margin_y, WornBox.BOTTOM)
 
 
-## Carte posée dans un panneau.
-static func card_box(margin: float = 14.0, bg: Color = Color(0, 0, 0, 0)) -> StyleBoxFlat:
-	return box(bg if bg.a > 0.0 else paper2(), 16, 0.0, margin)
+## Cadre fin : une chose à prendre ou à choisir.
+static func frame_box(color: Color = Color(0, 0, 0, 0), margin: float = 18.0) -> WornBox:
+	var b := WornBox.make(ink(0.03), color if color.a > 0.0 else ink(0.24), margin, margin)
+	b.cross = 4.0
+	return b
 
 
-## Pastille (étiquette) aux bords entièrement arrondis.
-static func pill_box(bg: Color, h_margin: float = 12.0, v_margin: float = 4.0) -> StyleBoxFlat:
-	var sb := box(bg, 999, 0.0, v_margin)
-	sb.content_margin_left = h_margin
-	sb.content_margin_right = h_margin
-	return sb
-
-
-## Bouton à relief : une lèvre plus sombre en bas, qui disparaît quand on appuie (le bouton s'enfonce).
-static func lip_box(face: Color, lip: Color, pressed: bool, radius: int = RADIUS, depth: int = 5) -> StyleBoxFlat:
-	var sb := box(face, radius, 0.0, 12.0)
-	sb.content_margin_left = 22
-	sb.content_margin_right = 22
-	sb.border_color = lip
-	if pressed:
-		sb.border_width_bottom = 1
-		sb.expand_margin_top = -float(depth - 1)
-		sb.content_margin_top = 12.0 + depth - 1
-		sb.content_margin_bottom = 11.0
-	else:
-		sb.border_width_bottom = depth
-		sb.content_margin_bottom = 12.0 + depth
-	return sb
-
-
-static func pill(text: String, bg: Color, fg: Color, size: int = 15, weight: StringName = &"bold") -> PanelContainer:
+## Tampon à la peinture (« Boss », « Nouvelle espèce »).
+static func stamp(text: String, color: Color = Color(0, 0, 0, 0)) -> PanelContainer:
+	var col: Color = color if color.a > 0.0 else ember()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", pill_box(bg))
+	var b := WornBox.make(Color(col, 0.08), Color(col, 0.85), 10.0, 0.0)
+	b.width = 1.8
+	b.cross = 2.0
+	p.add_theme_stylebox_override("panel", b)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := make_label(text, size, 1.0, weight)
-	l.add_theme_color_override("font_color", fg)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.add_child(l)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.add_child(colored(text, 18, col, &"bold"))
 	return p
 
 
-## Pastille avec icône dessinée devant le texte.
-static func icon_pill(icon: StringName, text: String, bg: Color, fg: Color, size: int = 15) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", pill_box(bg, 10.0, 4.0))
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+## Icône suivie d'un texte, sans fond.
+static func mark(icon: StringName, text: String, color: Color, size: int = 19, weight: StringName = &"regular") -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	p.add_child(row)
-	row.add_child(UIIcon.make(icon, size + 3, fg))
-	var l := make_label(text, size, 1.0, &"bold")
-	l.add_theme_color_override("font_color", fg)
-	row.add_child(l)
-	return p
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UIIcon.make(icon, size, color))
+	row.add_child(colored(text, size, color, weight))
+	return row
 
 
 ## Touche de clavier dessinée (« E », « Tab », « Échap »…).
-static func keycap(text: String, size: int = 18) -> PanelContainer:
+static func keycap(text: String, size: int = 17) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := box(paper(), 8, 0.0, 3.0)
-	sb.content_margin_left = 9
-	sb.content_margin_right = 9
-	sb.content_margin_bottom = 6
-	sb.set_border_width_all(2)
-	sb.border_width_bottom = 4
-	sb.border_color = ink(0.75)
-	p.add_theme_stylebox_override("panel", sb)
+	var b := WornBox.make(shade(0.45), ink(0.62), 8.0, 0.0)
+	b.wobble = 0.5
+	p.add_theme_stylebox_override("panel", b)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.custom_minimum_size = Vector2(size * 1.7, 0.0)
-	var l := make_label(text, size, 1.0, &"black")
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.custom_minimum_size = Vector2(size * 1.65, 0.0)
+	var l := make_label(text, size, 1.0, &"bold")
+	l.add_theme_font_size_override("font_size", size)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(l)
 	return p
 
 
-## Séparateur horizontal fin.
-static func divider() -> ColorRect:
-	var r := ColorRect.new()
-	r.color = line()
-	r.custom_minimum_size = Vector2(0.0, 2.0)
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return r
+## Filet horizontal.
+static func divider() -> Control:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", WornBox.make(Color(0, 0, 0, 0), line(), 0.0, 0.0, WornBox.TOP))
+	p.custom_minimum_size = Vector2(0.0, 3.0)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+static func spacer(height: float) -> Control:
+	var s := Control.new()
+	s.custom_minimum_size = Vector2(0.0, height)
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return s
 
 
 # --- Boutons ---------------------------------------------------------------------
 
-## Bouton qui s'écrase puis rebondit quand on clique.
+## Le bouton cède un peu sous le doigt, sans rebondir.
 static func add_press_feedback(button: BaseButton) -> void:
 	button.resized.connect(func() -> void: button.pivot_offset = button.size * 0.5)
 	button.button_down.connect(func() -> void:
-		button.create_tween().tween_property(button, "scale", Vector2(0.97, 0.95), 0.07))
+		button.create_tween().tween_property(button, "scale", Vector2(0.985, 0.97), 0.06))
 	button.button_up.connect(func() -> void:
-		button.create_tween().tween_property(button, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+		button.create_tween().tween_property(button, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE))
 
 
-## Variantes : &"Secondary" (par défaut), &"Primary" (corail), &"Ghost" (discret), &"Gold".
+## Variantes : &"Secondary" (filet), &"Primary" (peinture rouge), &"Gold" (cire : ce qui s'achète),
+## &"Ghost" (sans cadre), &"Entry" (ligne de menu, en grand et alignée à gauche).
 static func make_button(text: String, min_width: float = 380.0, variant: StringName = &"Secondary") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.theme_type_variation = variant
-	b.custom_minimum_size = Vector2(min_width, 60.0)
+	b.custom_minimum_size = Vector2(min_width, 54.0)
 	b.focus_mode = Control.FOCUS_ALL
 	add_press_feedback(b)
 	return b
@@ -282,10 +263,10 @@ static func make_button(text: String, min_width: float = 380.0, variant: StringN
 
 ## Bouton avec icône dessinée (et texte facultatif). Le contenu suit l'état du bouton.
 static func icon_button(icon: StringName, text: String, min_width: float = 0.0, variant: StringName = &"Secondary",
-		icon_size: int = 24, font_size: int = 22) -> IconButton:
+		icon_size: int = 20, font_size: int = 22) -> IconButton:
 	var b := IconButton.new()
 	b.theme_type_variation = variant
-	b.custom_minimum_size = Vector2(min_width, 58.0)
+	b.custom_minimum_size = Vector2(min_width, 54.0)
 	b.focus_mode = Control.FOCUS_ALL
 	b.setup(icon, text, icon_size, font_size)
 	add_press_feedback(b)
@@ -299,160 +280,153 @@ static func get_theme() -> Theme:
 		return _theme
 	var t := Theme.new()
 	t.default_font = font(&"regular")
-	t.default_font_size = 24
-
-	t.set_stylebox("panel", "PanelContainer", panel_box())
+	t.default_font_size = 21
+	t.set_stylebox("panel", "PanelContainer", page_box())
 	t.set_color("font_color", "Label", ink())
 
-	# Boutons : secondaire (papier), principal (corail), discret, doré.
-	_button_styles(t, "Button", paper2(), paper().darkened(0.5), ink())
-	t.set_type_variation("Secondary", "Button")
-	_button_styles(t, "Secondary", paper2(), paper().darkened(0.5), ink())
-	# Même bouton, plus clair : pour ressortir sur une carte, qui a déjà la teinte du bouton secondaire.
-	t.set_type_variation("Light", "Button")
-	_button_styles(t, "Light", paper().lerp(ink(), 0.16), paper().darkened(0.5), ink())
-	t.set_type_variation("Primary", "Button")
-	_button_styles(t, "Primary", coral(), coral().darkened(0.25), Color.WHITE)
-	t.set_type_variation("Gold", "Button")
-	_button_styles(t, "Gold", gold(), gold().darkened(0.3), shade())
-	t.set_type_variation("Ghost", "Button")
-	var ghost := box(Color(0, 0, 0, 0), RADIUS, 0.0, 12.0)
-	ghost.content_margin_left = 18
-	ghost.content_margin_right = 18
-	var ghost_hover := box(ink(0.06), RADIUS, 0.0, 12.0)
-	ghost_hover.content_margin_left = 18
-	ghost_hover.content_margin_right = 18
-	for s: String in ["normal", "disabled"]:
-		t.set_stylebox(s, "Ghost", ghost)
-	for s: String in ["hover", "pressed", "hover_pressed"]:
-		t.set_stylebox(s, "Ghost", ghost_hover)
-	for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		t.set_color(c, "Ghost", ink(0.75))
-	t.set_color("font_disabled_color", "Ghost", ink(0.3))
-	# Segments (choix exclusifs : ×1, ×10…) : creux, le segment choisi ressort.
-	t.set_type_variation("Segment", "Button")
-	var seg := box(Color(0, 0, 0, 0), 12, 0.0, 8.0)
-	var seg_hover := box(ink(0.05), 12, 0.0, 8.0)
-	var seg_on := box(paper().lerp(ink(), 0.16), 12, 0.0, 8.0)
-	seg_on.shadow_color = shade(0.4)
-	seg_on.shadow_size = 6
-	seg_on.shadow_offset = Vector2(0.0, 2.0)
-	t.set_stylebox("normal", "Segment", seg)
-	t.set_stylebox("hover", "Segment", seg_hover)
-	t.set_stylebox("pressed", "Segment", seg_on)
-	t.set_stylebox("hover_pressed", "Segment", seg_on)
-	t.set_stylebox("disabled", "Segment", seg)
-	t.set_stylebox("focus", "Segment", StyleBoxEmpty.new())
-	for c: String in ["font_color", "font_hover_color", "font_focus_color"]:
-		t.set_color(c, "Segment", ink(0.55))
-	t.set_color("font_pressed_color", "Segment", ink())
-	t.set_color("font_hover_pressed_color", "Segment", ink())
-	t.set_font("font", "Segment", font(&"bold"))
-	t.set_font_size("font_size", "Segment", 18)
-	for v: String in ["Button", "Secondary", "Light", "Primary", "Gold"]:
-		t.set_font("font", v, font(&"bold"))
-	# Focus clavier : halo eau autour du bouton, distinct d'un état d'erreur.
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.set_corner_radius_all(RADIUS + 4)
-	focus.set_border_width_all(3)
-	focus.border_color = Color(teal(), 0.85)
-	focus.set_expand_margin_all(5.0)
-	for v: String in ["Button", "Secondary", "Light", "Primary", "Gold", "Ghost"]:
-		t.set_stylebox("focus", v, focus)
+	var none := Color(0, 0, 0, 0)
+	_button_styles(t, "Button", [ink(0.035), ink(0.11), ink(0.17)], [ink(0.38), ink(0.75), ink(0.75)], ink())
+	for v: String in ["Secondary", "Primary", "Gold", "Ghost", "Entry"]:
+		t.set_type_variation(v, "Button")
+	_button_styles(t, "Secondary", [ink(0.035), ink(0.11), ink(0.17)], [ink(0.38), ink(0.75), ink(0.75)], ink())
+	var red: Color = ember_fill()
+	_button_styles(t, "Primary", [red, red.lightened(0.09), red.darkened(0.15)], [Color(ember(), 0.7), ember(), ember()], ink())
+	_button_styles(t, "Gold", [Color(wax(), 0.09), Color(wax(), 0.22), Color(wax(), 0.3)], [Color(wax(), 0.65), wax(), wax()], wax())
+	_button_styles(t, "Ghost", [none, ink(0.07), ink(0.12)], [none, none, none], ink(0.8))
+	_entry_styles(t)
 
-	# Interrupteurs (options).
+	# Cases à cocher (options) : une croix à la peinture dans un carré.
 	for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		t.set_color(c, "CheckButton", ink())
-	for s: String in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+	for s: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		t.set_stylebox(s, "CheckButton", StyleBoxEmpty.new())
-	t.set_icon("checked", "CheckButton", _switch_texture(true))
-	t.set_icon("unchecked", "CheckButton", _switch_texture(false))
-	t.set_icon("checked_mirrored", "CheckButton", _switch_texture(true))
-	t.set_icon("unchecked_mirrored", "CheckButton", _switch_texture(false))
+	t.set_stylebox("focus", "CheckButton", _focus_box())
+	for s: String in ["checked", "checked_mirrored"]:
+		t.set_icon(s, "CheckButton", _check_texture(true))
+	for s: String in ["unchecked", "unchecked_mirrored"]:
+		t.set_icon(s, "CheckButton", _check_texture(false))
 
-	# Curseur (sensibilité).
-	var track := box(paper3(), 999, 0.0, 0.0)
-	track.content_margin_top = 4
-	track.content_margin_bottom = 4
-	t.set_stylebox("slider", "HSlider", track)
-	var fill := box(teal(), 999, 0.0, 0.0)
-	fill.content_margin_top = 4
-	fill.content_margin_bottom = 4
-	t.set_stylebox("grabber_area", "HSlider", fill)
-	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
-	var knob := _knob_texture()
-	t.set_icon("grabber", "HSlider", knob)
-	t.set_icon("grabber_highlight", "HSlider", knob)
-
-	# Barres de progression.
-	t.set_stylebox("background", "ProgressBar", box(paper3(), 999, 0.0, 0.0))
-	t.set_stylebox("fill", "ProgressBar", box(teal(), 999, 0.0, 0.0))
+	# Curseurs : un filet, un trait de cire, un petit losange à saisir.
+	t.set_stylebox("slider", "HSlider", _thin_box(ink(0.35), 1.0))
+	t.set_stylebox("grabber_area", "HSlider", _thin_box(Color(wax(), 0.85), 1.5))
+	t.set_stylebox("grabber_area_highlight", "HSlider", _thin_box(wax(), 1.5))
+	t.set_icon("grabber", "HSlider", _knob_texture(ink()))
+	t.set_icon("grabber_highlight", "HSlider", _knob_texture(wax()))
+	t.set_stylebox("focus", "HSlider", _focus_box())
 
 	# Barres de défilement fines.
-	var sb_track := StyleBoxEmpty.new()
-	sb_track.content_margin_left = 4
-	sb_track.content_margin_right = 4
-	t.set_stylebox("scroll", "VScrollBar", sb_track)
-	t.set_stylebox("grabber", "VScrollBar", box(ink(0.18), 999, 0.0, 4.0))
-	t.set_stylebox("grabber_highlight", "VScrollBar", box(ink(0.3), 999, 0.0, 4.0))
-	t.set_stylebox("grabber_pressed", "VScrollBar", box(ink(0.4), 999, 0.0, 4.0))
+	var track := StyleBoxEmpty.new()
+	track.content_margin_left = 3
+	track.content_margin_right = 3
+	t.set_stylebox("scroll", "VScrollBar", track)
+	t.set_stylebox("grabber", "VScrollBar", _thin_box(ink(0.3), 3.0))
+	t.set_stylebox("grabber_highlight", "VScrollBar", _thin_box(ink(0.55), 3.0))
+	t.set_stylebox("grabber_pressed", "VScrollBar", _thin_box(wax(), 3.0))
 
-	t.set_color("font_color", "TooltipLabel", paper())
-	t.set_stylebox("panel", "TooltipPanel", box(ink(0.94), 10, 0.0, 10.0))
-	t.set_font_size("font_size", "TooltipLabel", 18)
+	t.set_color("font_color", "TooltipLabel", ink())
+	t.set_stylebox("panel", "TooltipPanel", WornBox.make(paper(), ink(0.45), 14.0, 8.0))
+	t.set_font_size("font_size", "TooltipLabel", 19)
 	_theme = t
 	return t
 
 
-static func _button_styles(t: Theme, type: String, face: Color, lip: Color, text: Color) -> void:
-	t.set_stylebox("normal", type, lip_box(face, lip, false))
-	t.set_stylebox("hover", type, lip_box(face.lightened(0.06) if face.get_luminance() < 0.8 else face.darkened(0.03), lip, false))
-	t.set_stylebox("pressed", type, lip_box(face.darkened(0.04), lip, true))
-	t.set_stylebox("hover_pressed", type, lip_box(face.darkened(0.04), lip, true))
-	var dis := lip_box(paper3(), paper().darkened(0.45), false)
-	t.set_stylebox("disabled", type, dis)
+## `fills` et `lines` : repos, survol, appui.
+static func _button_styles(t: Theme, type: String, fills: Array, lines: Array, text: Color) -> void:
+	var states: Array = [["normal"], ["hover"], ["pressed", "hover_pressed"]]
+	for i in 3:
+		var b := WornBox.make(fills[i], lines[i], 20.0, 8.0)
+		b.cross = 3.0
+		for s: String in states[i]:
+			t.set_stylebox(s, type, b)
+	t.set_stylebox("disabled", type, WornBox.make(Color(0, 0, 0, 0), ink(0.14), 20.0, 8.0))
+	t.set_stylebox("focus", type, _focus_box())
 	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		t.set_color(c, type, text)
-	t.set_color("font_disabled_color", type, ink(0.35))
+	t.set_color("font_disabled_color", type, ink(0.42))
+	t.set_font("font", type, font(&"bold"))
 	t.set_font_size("font_size", type, 22)
+
+
+## Entrée de menu : le texte seul ; un trait rouge à gauche et la cire quand elle est choisie.
+static func _entry_styles(t: Theme) -> void:
+	var rest := WornBox.make(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 22.0, 2.0)
+	var on := WornBox.make(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 22.0, 2.0)
+	on.tick = ember()
+	for s: String in ["normal", "hover", "disabled", "pressed", "hover_pressed"]:
+		t.set_stylebox(s, "Entry", rest)
+	t.set_stylebox("focus", "Entry", on)
+	t.set_color("font_color", "Entry", ink(0.88))
+	t.set_color("font_hover_color", "Entry", ink())
+	for c: String in ["font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(c, "Entry", wax())
+	t.set_color("font_disabled_color", "Entry", ink(0.36))
+	t.set_font("font", "Entry", font(&"title"))
+	t.set_font_size("font_size", "Entry", 38)
+
+
+## Choix au clavier ou à la manette : quatre marques d'angle à la cire, distinctes du survol.
+static func _focus_box() -> WornBox:
+	var b := WornBox.new()
+	b.corners = wax()
+	return b
+
+
+static func focus_box() -> WornBox:
+	return _focus_box()
+
+
+static func _thin_box(color: Color, half: float) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = color
+	b.set_content_margin_all(half)
+	return b
 
 
 # --- Textures générées ---------------------------------------------------------
 
-## Interrupteur arrondi (anticrénelé) : 64 × 36 px.
-static func _switch_texture(on: bool) -> ImageTexture:
-	var w: int = 64
-	var h: int = 36
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var bg: Color = teal() if on else paper().lerp(ink(), 0.22)
-	var knob_x: float = w - h * 0.5 if on else h * 0.5
-	for y in h:
-		for x in w:
+## Tache sombre et ovale aux bords fondus, étirée sous les textes du jeu.
+static func _wash_texture() -> ImageTexture:
+	if _wash == null:
+		var s: int = 64
+		var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+		for y in s:
+			for x in s:
+				var p := Vector2(absf(x + 0.5 - s * 0.5), absf(y + 0.5 - s * 0.5))
+				var d: float = p.length() / (s * 0.5)
+				img.set_pixel(x, y, Color(1, 1, 1, pow(maxf(1.0 - d * d, 0.0), 2.0)))
+		_wash = ImageTexture.create_from_image(img)
+	return _wash
+
+
+## Case de 36 px : carré à l'encre, croix à la peinture si elle est cochée.
+static func _check_texture(on: bool) -> ImageTexture:
+	var s: int = 36
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
 			var p := Vector2(x + 0.5, y + 0.5)
-			var d_track: float = _sd_capsule(p, Vector2(h * 0.5, h * 0.5), Vector2(w - h * 0.5, h * 0.5), h * 0.5 - 1.0)
-			var d_knob: float = p.distance_to(Vector2(knob_x, h * 0.5)) - (h * 0.5 - 4.5)
-			var c := Color(bg, clampf(0.5 - d_track, 0.0, 1.0))
-			var k: float = clampf(0.5 - d_knob, 0.0, 1.0)
-			c = c.blend(Color(1, 1, 1, k))
+			var q: Vector2 = (p - Vector2.ONE * s * 0.5).abs()
+			var edge: float = absf(maxf(q.x, q.y) - 12.0)
+			var c := Color(ink(), 0.7 * clampf(1.4 - edge, 0.0, 1.0))
+			if maxf(q.x, q.y) < 12.0:
+				c = c.blend(Color(shade(), 0.35 * (1.0 - c.a)))
+			if on:
+				var d: float = minf(_sd_segment(p, Vector2(9.5, 10.5), Vector2(27.0, 26.0)), _sd_segment(p, Vector2(27.5, 8.5), Vector2(10.0, 27.5)))
+				c = c.blend(Color(ember(), clampf(2.6 - d, 0.0, 1.0)))
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
 
-static func _knob_texture() -> ImageTexture:
-	var s: int = 30
+static func _knob_texture(col: Color) -> ImageTexture:
+	var s: int = 24
 	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
 	for y in s:
 		for x in s:
-			var d: float = Vector2(x + 0.5, y + 0.5).distance_to(Vector2(s * 0.5, s * 0.5))
-			var outer := Color(teal(), clampf(s * 0.5 - 1.0 - d + 0.5, 0.0, 1.0))
-			var inner: float = clampf(s * 0.5 - 6.0 - d + 0.5, 0.0, 1.0)
-			img.set_pixel(x, y, outer.blend(Color(1, 1, 1, inner)))
+			var d: float = absf(x + 0.5 - s * 0.5) + absf(y + 0.5 - s * 0.5)
+			var c := Color(paper(), clampf(11.5 - d, 0.0, 1.0))
+			img.set_pixel(x, y, c.blend(Color(col, clampf(9.0 - d, 0.0, 1.0))))
 	return ImageTexture.create_from_image(img)
 
 
-static func _sd_capsule(p: Vector2, a: Vector2, b: Vector2, r: float) -> float:
-	var pa: Vector2 = p - a
-	var ba: Vector2 = b - a
-	var hh: float = clampf(pa.dot(ba) / ba.dot(ba), 0.0, 1.0)
-	return (pa - ba * hh).length() - r
+static func _sd_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	return p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))

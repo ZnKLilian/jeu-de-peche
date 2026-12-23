@@ -1,0 +1,150 @@
+[gd_resource type="Resource" script_class="DescentMap" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/descent_map.gd" id="1_map"]
+[ext_resource type="Script" path="res://scripts/data/descent_layer.gd" id="2_layer"]
+
+[sub_resource type="Resource" id="zone_0"]
+script = ExtResource("2_layer")
+display_name = "Le Courant"
+tint = Color(0.7059, 0.8235, 0.7843, 1)
+water = Color(0.0706, 0.2078, 0.1882, 1)
+light = 0.62
+abyss = Color(0.3725, 0.6824, 0.5804, 1)
+abyss_from = 1.0
+rays = 1.0
+wall = &"galets"
+width = 7.6
+glow = Color(1.0000, 1.0000, 1.0000, 1)
+glow_energy = 0.0
+beat = 0
+breathe = 0.0
+eye_min = 2
+eye_max = 2
+eye_special = 0.01
+species = Array[StringName]([&"spirlin", &"vandoise", &"chevesne", &"truite_fario", &"ombre"])
+
+[sub_resource type="Resource" id="zone_1"]
+script = ExtResource("2_layer")
+display_name = "Le Lavoir englouti"
+tint = Color(0.8471, 0.8706, 0.8235, 1)
+water = Color(0.0784, 0.1333, 0.1412, 1)
+light = 0.5
+abyss = Color(0.6157, 0.7216, 0.7059, 1)
+abyss_from = 0.2
+rays = 0.0
+wall = &"lavoir"
+width = 7.6
+glow = Color(0.9020, 0.9569, 0.9333, 1)
+glow_energy = 1.0
+beat = 1
+breathe = 0.0
+eye_min = 2
+eye_max = 3
+eye_special = 0.03
+species = Array[StringName]([&"hotu", &"chevesne", &"lotte", &"barbeau", &"anguille"])
+
+[sub_resource type="Resource" id="zone_2"]
+script = ExtResource("2_layer")
+display_name = "Les Roues"
+tint = Color(0.8510, 0.6980, 0.4784, 1)
+water = Color(0.0980, 0.0667, 0.0431, 1)
+light = 0.42
+abyss = Color(0.7059, 0.3843, 0.1647, 1)
+abyss_from = -0.7
+rays = 0.0
+wall = &"charpente"
+width = 8.0
+glow = Color(1.0000, 0.5412, 0.2275, 1)
+glow_energy = 1.8
+beat = 3
+breathe = 0.0
+eye_min = 1
+eye_max = 3
+eye_special = 0.06
+species = Array[StringName]([&"barbeau", &"truite_fario", &"aspe", &"ombre", &"saumon"])
+
+[sub_resource type="Resource" id="zone_3"]
+script = ExtResource("2_layer")
+display_name = "Le Pont rompu"
+tint = Color(0.7255, 0.7647, 0.8118, 1)
+water = Color(0.0471, 0.0784, 0.1255, 1)
+light = 0.38
+abyss = Color(0.2667, 0.4706, 0.6588, 1)
+abyss_from = -0.2
+rays = 0.0
+wall = &"pont"
+width = 8.6
+glow = Color(0.4353, 0.7686, 1.0000, 1)
+glow_energy = 1.6
+beat = 1
+breathe = 0.0
+eye_min = 1
+eye_max = 3
+eye_special = 0.1
+species = Array[StringName]([&"barbeau", &"lotte", &"aspe", &"anguille", &"lamproie"])
+
+[sub_resource type="Resource" id="zone_4"]
+script = ExtResource("2_layer")
+display_name = "Les Barques du Passeur"
+tint = Color(0.9490, 0.7098, 0.3961, 1)
+water = Color(0.0392, 0.0745, 0.0941, 1)
+light = 0.34
+abyss = Color(0.6588, 0.4627, 0.1804, 1)
+abyss_from = -0.3
+rays = 0.0
+wall = &"coques"
+width = 8.4
+glow = Color(1.0000, 0.7765, 0.4157, 1)
+glow_energy = 0.5
+beat = 3
+breathe = 0.0
+eye_min = 1
+eye_max = 4
+eye_special = 0.15
+species = Array[StringName]([&"anguille", &"aspe", &"saumon", &"truite_marbree"])
+
+[sub_resource type="Resource" id="zone_5"]
+script = ExtResource("2_layer")
+display_name = "Le Mur des noyés"
+tint = Color(0.9098, 0.7882, 0.6275, 1)
+water = Color(0.0824, 0.0471, 0.0314, 1)
+light = 0.3
+abyss = Color(0.5412, 0.2902, 0.1176, 1)
+abyss_from = -0.5
+rays = 0.0
+wall = &"exvoto"
+width = 7.0
+glow = Color(1.0000, 0.7059, 0.3529, 1)
+glow_energy = 1.9
+beat = 4
+breathe = 0.0
+eye_min = 1
+eye_max = 4
+eye_special = 0.2
+species = Array[StringName]([&"lamproie", &"saumon", &"truite_marbree", &"anguille_bleme"])
+
+[sub_resource type="Resource" id="zone_6"]
+script = ExtResource("2_layer")
+display_name = "L'Autre Rive"
+tint = Color(0.9137, 0.9333, 0.9412, 1)
+water = Color(0.1098, 0.1451, 0.1725, 1)
+light = 0.36
+abyss = Color(0.8627, 0.9098, 0.9412, 1)
+abyss_from = -1.0
+rays = 0.0
+wall = &"albatre"
+width = 6.8
+glow = Color(0.9098, 0.9569, 1.0000, 1)
+glow_energy = 1.5
+beat = 1
+breathe = 0.0
+eye_min = 2
+eye_max = 4
+eye_special = 0.25
+species = Array[StringName]([&"lamproie", &"truite_marbree", &"anguille_bleme"])
+
+[resource]
+script = ExtResource("1_map")
+zone = &"riviere"
+layers = Array[ExtResource("2_layer")]([SubResource("zone_0"), SubResource("zone_1"), SubResource("zone_2"), SubResource("zone_3"), SubResource("zone_4"), SubResource("zone_5"), SubResource("zone_6")])
+boss_lair = 9

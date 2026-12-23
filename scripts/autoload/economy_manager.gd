@@ -6,18 +6,15 @@ extends Node
 ##
 ## Valeur d'une prise :
 ##   espèce × zone × rareté × mutation × taille (0,8 à 1,5) × (1 + canne) × objets × (1 + talents)
-##   × (1,25 si Parfait) × combo
+##   × (1 + Coup parfait, après un lancer parfait) × combo
 
 const UPGRADE_DIR: String = "res://resources/upgrades"
 const ITEM_DIR: String = "res://resources/items"
 const FISH_DIR: String = "res://resources/fish"
+const DESCENT_DIR: String = "res://resources/descent"
 ## Valeur de base des prises selon la zone : la Rivière (manches 2-A et 2-B) suit la hausse des quotas.
 const ZONE_VALUE := {&"etang": 1.0, &"riviere": 1.8}
-const PERFECT_BONUS: float = 1.25
-## Plancher de l'attente, quelles que soient les améliorations (s).
-const MIN_WAIT: float = 0.5
-## Bonus du lancer parfait (de 90 à 100 % de la jauge, plus tôt avec le talent Poignet souple) sur la Chance.
-const LUCKY_CAST_BONUS: float = 0.10
+## Zone du lancer parfait : de 90 à 100 % de la jauge (plus tôt avec le talent Poignet souple).
 const PERFECT_CAST: float = 0.9
 ## Les remises du marchand (talent Marchandage) ne descendent jamais sous la moitié du prix.
 const MIN_PRICE_FACTOR: float = 0.5
@@ -37,6 +34,8 @@ var _items_by_id: Dictionary = {}
 var species: Dictionary = {}
 ## Boss de chaque zone (FishData avec `boss`), hors du tirage : zone → FishData.
 var bosses: Dictionary = {}
+## Le dessous de chaque carte : zones traversées par la ligne et leurs poissons : carte → DescentMap.
+var descents: Dictionary = {}
 ## Vrai pendant une partie (le temps de jeu avance).
 var playing: bool = false
 ## Débogage : rang ou mutation imposés au prochain tirage (&"" = tirage normal).
@@ -60,6 +59,10 @@ func _ready() -> void:
 			bosses[f.zone] = f
 		elif f != null:
 			species[f.id] = f
+	for path: String in _list_resources(DESCENT_DIR):
+		var m := load(path) as DescentMap
+		if m != null:
+			descents[m.zone] = m
 
 
 func _process(delta: float) -> void:
@@ -100,22 +103,27 @@ func item_value_multiplier(fish: FishData, muts: Array) -> float:
 	return m
 
 
-## Bonus d'un ferrage Parfait : ×1,25, ou plus avec le Bouchon fétiche.
+## Bonus de valeur d'une prise faite après un lancer parfait (talent Coup parfait).
 func perfect_bonus() -> float:
-	return maxf(PERFECT_BONUS, RunState.effect(&"perfect_bonus")) + MetaManager.talent(&"perfect")  # Coup parfait
+	return 1.0 + MetaManager.talent(&"perfect")
+
+
+## Palier de départ d'un lancer parfait (8 m, 16 m avec le Bouchon fétiche).
+func perfect_depth() -> int:
+	return maxi(DescentRules.PERFECT_LEVEL, int(RunState.effect(&"perfect_depth")))
 
 
 ## Part du quota de la manche que vaut le boss : il pèse lourd sans être obligatoire.
 const BOSS_SHARE: float = 0.5
 
 
-## Valeur du boss : la moitié du quota de la manche en cours, de 0,9 à 1,1 selon sa taille, +10 % au ferrage Parfait.
+## Valeur du boss : la moitié du quota de la manche en cours, de 0,9 à 1,1 selon sa taille.
 ## Ni combo, ni mutation, ni Hameçon double : elle reste lisible (« la moitié du quota »).
-func boss_value(fish: FishData, cm: float, perfect: bool) -> BigNumber:
+func boss_value(fish: FishData, cm: float) -> BigNumber:
 	var quota: float = RunState.quota.to_float() if RunState.active else 100.0
 	var span: float = maxf(fish.size_max_cm - fish.size_min_cm, 0.001)
 	var size: float = lerpf(0.9, 1.1, clampf((cm - fish.size_min_cm) / span, 0.0, 1.0))
-	return BigNumber.of(maxf(1.0, roundf(quota * BOSS_SHARE * size * (1.1 if perfect else 1.0))))
+	return BigNumber.of(maxf(1.0, roundf(quota * BOSS_SHARE * size)))
 
 
 ## Boss d'une zone (null s'il n'y en a pas).
@@ -184,9 +192,9 @@ func _note_catch(fish: FishData, cm: float) -> void:
 
 # --- Tirage des prises ------------------------------------------------------------
 
-## Chance totale du joueur : améliorations, objets, talents (+ lancer parfait).
-func luck(lucky_cast: bool) -> float:
-	return effect(&"chance") + RunState.effect(&"luck") + MetaManager.talent(&"luck") + (LUCKY_CAST_BONUS if lucky_cast else 0.0)
+## Chance du matériel, des objets et des talents : elle multiplie celle des yeux du Guetteur à la remontée (0,4 = +40 %).
+func luck() -> float:
+	return effect(&"chance") + RunState.effect(&"luck") + MetaManager.talent(&"luck")
 
 
 ## Début de la zone du lancer parfait sur la jauge (0,9 ; plus tôt avec le talent Poignet souple).
@@ -207,38 +215,27 @@ func zone_species(zone: StringName) -> Array[FishData]:
 	return out
 
 
-## Poids des rangs pour un tirage dans `zone` : un rang sans espèce dans la zone cède son poids au rang
-## inférieur le plus proche qui en a une.
-func zone_weights(zone: StringName, lucky_cast: bool) -> Dictionary:
-	return _to_present(zone, CatchTable.weights(luck(lucky_cast)))
+func descent(zone: StringName) -> DescentMap:
+	return descents.get(zone, descents[&"etang"])
 
 
-func _to_present(zone: StringName, w: Dictionary) -> Dictionary:
-	var present: Dictionary = {}
-	for f: FishData in zone_species(zone):
-		present[f.rarity] = true
-	var out: Dictionary = {}
-	for r: StringName in Rarities.ORDER:
-		out[r] = 0.0
-	for r: StringName in Rarities.ORDER:
-		var target: int = Rarities.rank(r)
-		while target > 0 and not present.has(Rarities.ORDER[target]):
-			target -= 1
-		out[Rarities.ORDER[target]] += w[r]
-	return out
-
-
-## Tire le prochain poisson d'un spot : rang (Chance), puis espèce de ce rang selon les affinités du spot.
-func draw_fish(zone: StringName, affinity: Dictionary, lucky_cast: bool, rng: RandomNumberGenerator) -> FishData:
-	var rarity: StringName = forced_rarity
-	if rarity == &"":
-		rarity = CatchTable.draw(zone_weights(zone, lucky_cast), rng.randf())
-	var pool: Array[FishData] = []
-	for f: FishData in zone_species(zone):
-		if f.rarity == rarity:
-			pool.append(f)
-	if pool.is_empty():
-		pool = zone_species(zone)
+## Le poisson accroché au palier `level` : parmi les espèces de la zone traversée, le rang tiré à la remontée est
+## ramené entre la plus commune et la plus rare d'entre elles, puis l'espèce est choisie selon les affinités du spot.
+func draw_fish(zone: StringName, level: int, rank: int, affinity: Dictionary, rng: RandomNumberGenerator) -> FishData:
+	var here: Array[FishData] = []
+	if forced_rarity != &"":
+		rank = Rarities.rank(forced_rarity)
+		here = zone_species(zone)
+	else:
+		for id: StringName in descent(zone).layer_at(level).species:
+			here.append(species[id])
+	var best: int = -1
+	for f: FishData in here:
+		var r: int = Rarities.rank(f.rarity)
+		# Le rang présent le plus proche ; à égale distance, le plus commun.
+		if best < 0 or absi(r - rank) < absi(best - rank) or (absi(r - rank) == absi(best - rank) and r < best):
+			best = r
+	var pool: Array[FishData] = here.filter(func(f: FishData) -> bool: return Rarities.rank(f.rarity) == best)
 	var total: float = 0.0
 	for f: FishData in pool:
 		total += float(affinity.get(f.id, 1.0))
@@ -247,23 +244,23 @@ func draw_fish(zone: StringName, affinity: Dictionary, lucky_cast: bool, rng: Ra
 		u -= float(affinity.get(f.id, 1.0))
 		if u < 0.0:
 			return f
-	return pool[pool.size() - 1]
+	return pool[-1]
 
 
-## Probabilité réelle d'une espèce à un tirage, pour l'Aquapédia.
-func species_chance(fish: FishData, affinity: Dictionary = {}, lucky_cast: bool = false) -> float:
-	var w: Dictionary = zone_weights(fish.zone, lucky_cast)
-	var total: float = 0.0
-	for f: FishData in zone_species(fish.zone):
-		if f.rarity == fish.rarity:
-			total += float(affinity.get(f.id, 1.0))
-	return float(w[fish.rarity]) * float(affinity.get(fish.id, 1.0)) / maxf(total, 1e-9)
+## Débogage : une prise au hasard, comme si l'on était descendu quelque part entre la surface et 72 m.
+func debug_fish(zone: StringName, rng: RandomNumberGenerator) -> FishData:
+	var level: int = rng.randi_range(1, 18)
+	var found: float = 1.0 + luck()
+	var map: DescentMap = descent(zone)
+	found *= EyeRules.luck(EyeRules.roll(level, EyeRules.Trail.new(map.layers.size()), map, descent_mods(), rng))
+	return draw_fish(zone, level, DescentRules.rank(found, rng), {}, rng)
 
 
-func roll_mutations(rng: RandomNumberGenerator) -> Array[StringName]:
+## `found` : chance de la remontée. Au plus une mutation.
+func roll_mutations(found: float, rng: RandomNumberGenerator) -> Array[StringName]:
 	if forced_mutation != &"":
 		return [forced_mutation]
-	return Mutations.roll(rng, 1, [], 1.0 + MetaManager.talent(&"mutation_chance"))
+	return Mutations.roll(rng, DescentRules.mutation_chance(found) * (1.0 + MetaManager.talent(&"mutation_chance")))
 
 
 # --- Aquapédia -------------------------------------------------------------------
@@ -370,21 +367,17 @@ func rod_value_bonus() -> float:
 	return effect(&"canne")
 
 
-## Multiplicateur de l'attente (l'attente réelle ne descend jamais sous MIN_WAIT).
-func wait_factor() -> float:
-	return maxf(1.0 - effect(&"appat") - MetaManager.talent(&"wait"), 0.1)  # talent Patience
-
-
-func line_bonus() -> float:
-	return effect(&"ligne") + MetaManager.talent(&"line")
-
-
-func reel_bonus() -> float:
-	return effect(&"moulinet") + MetaManager.talent(&"reel")
-
-
-func hook_bonus() -> float:
-	return effect(&"hamecon") + MetaManager.talent(&"hook")
+## Ce que le matériel (améliorations) et les talents changent aux chances de la descente.
+func descent_mods() -> DescentRules.Mods:
+	var m := DescentRules.Mods.new()
+	m.line = effect(&"ligne") + MetaManager.talent(&"line")
+	m.plunge = effect(&"hamecon") + MetaManager.talent(&"plunge")
+	m.steady = minf(effect(&"moulinet") + MetaManager.talent(&"steady"), 1.0)
+	m.clean = minf(effect(&"appat") + MetaManager.talent(&"clean"), 1.0)
+	m.tame = RunState.effect(&"eye_tame") > 0.0
+	m.twin = RunState.effect(&"eye_twin")
+	m.needle = int(RunState.effect(&"eye_blood"))
+	return m
 
 
 # --- Outils ------------------------------------------------------------------------

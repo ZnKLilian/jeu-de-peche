@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/decor_wind.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/decor_village.png" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/albedo_texture = ExtResource("2")
+shader_parameter/brightness = 1.15
+shader_parameter/backlight = Color(0.3, 0.3, 0.3, 1)
+shader_parameter/wind_strength = 0.07
+shader_parameter/wind_speed = 1.1
+shader_parameter/sway_height = 2.5

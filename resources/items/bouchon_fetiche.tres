@@ -6,9 +6,9 @@
 script = ExtResource("1_item")
 id = &"bouchon_fetiche"
 display_name = "Bouchon fétiche"
-description = "Un ferrage Parfait vaut ×2 au lieu de ×1,25."
+description = "Un lancer parfait part de 16 m au lieu de 8."
 icon = &"target"
 price = 11.0
-effect = &"perfect_bonus"
-amount = 2.0
+effect = &"perfect_depth"
+amount = 4.0
 sort_order = 4

@@ -1,24 +1,22 @@
 class_name IconButton
 extends Button
-## Bouton du thème avec une icône dessinée devant son texte. Icône et texte suivent l'état du bouton
-## (désactivé, appuyé), et le contenu descend avec la face quand le bouton s'enfonce.
+## Bouton du thème avec une icône dessinée devant son texte ; tous deux prennent la couleur de l'état du bouton.
 
 var icon_node: UIIcon
 var label: Label
 var _content: HBoxContainer
-var _center: CenterContainer
 
 
 func setup(icon_name: StringName, text_value: String, icon_size: int = 24, font_size: int = 22) -> void:
 	text = ""
-	_center = CenterContainer.new()
-	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_center)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
 	_content = HBoxContainer.new()
 	_content.add_theme_constant_override("separation", 10)
 	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_center.add_child(_content)
+	center.add_child(_content)
 	if icon_name != &"":
 		icon_node = UIIcon.make(icon_name, icon_size, Color.WHITE)
 		_content.add_child(icon_node)
@@ -52,16 +50,3 @@ func _sync() -> void:
 	if icon_node != null and icon_node.color != col:
 		icon_node.color = col
 		icon_node.queue_redraw()
-	# Le contenu suit la face du bouton (marges de la boîte de l'état courant).
-	var state: StringName = &"normal"
-	match get_draw_mode():
-		DRAW_DISABLED:
-			state = &"disabled"
-		DRAW_PRESSED, DRAW_HOVER_PRESSED:
-			state = &"pressed"
-		DRAW_HOVER:
-			state = &"hover"
-	var sb: StyleBox = get_theme_stylebox(state)
-	if sb != null:
-		_center.offset_top = sb.get_margin(SIDE_TOP) - 12.0
-		_center.offset_bottom = 12.0 - sb.get_margin(SIDE_BOTTOM)

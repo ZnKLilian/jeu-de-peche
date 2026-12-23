@@ -22,79 +22,50 @@ var _save_status: Label
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(1180.0, 0.0)
-	add_theme_stylebox_override("panel", UITheme.panel_box(30.0, 28))
+	custom_minimum_size = Vector2(1260.0, 0.0)
+	add_theme_stylebox_override("panel", UITheme.page_box())
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 14)
 	add_child(box)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 14)
-	box.add_child(head)
-	var tile := PanelContainer.new()
-	var tsb := UITheme.box(UITheme.paper().lerp(UITheme.ink(), 0.22), 16, 0.0, 0.0)
-	tsb.border_width_bottom = 4
-	tsb.border_color = UITheme.shade()
-	tile.add_theme_stylebox_override("panel", tsb)
-	tile.custom_minimum_size = Vector2(60.0, 60.0)
-	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var tc := CenterContainer.new()
-	tile.add_child(tc)
-	tc.add_child(UIIcon.make(&"gear", 30, Color.WHITE))
-	head.add_child(tile)
-	var titles := VBoxContainer.new()
-	titles.add_theme_constant_override("separation", 0)
-	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(titles)
-	titles.add_child(UITheme.eyebrow("Réglages enregistrés aussitôt"))
-	titles.add_child(UITheme.title("Options", 40))
-	var close := UITheme.icon_button(&"close", "", 52.0, &"Secondary", 20)
-	close.custom_minimum_size = Vector2(52.0, 52.0)
-	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close.pressed.connect(func() -> void: closed.emit())
-	head.add_child(close)
-
+	box.add_child(UITheme.title("Options", 50))
+	box.add_child(UITheme.divider())
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 26)
+	columns.add_theme_constant_override("separation", 56)
 	box.add_child(columns)
-	var left := _column(columns)
-	var right := _column(columns)
+	var left: VBoxContainer = Sheet.column(columns, 1.0, 8)
+	var right: VBoxContainer = Sheet.column(columns, 1.0, 8)
 
 	var display := _section(left, "Affichage")
 	_fullscreen = _check(display, "Plein écran", "")
 	_fullscreen.toggled.connect(func(on: bool) -> void:
 		GameOptions.fullscreen = on
 		_commit())
-	display.add_child(UITheme.divider())
 	var quality_text := func(v: float) -> String:
 		var i: int = roundi(v)
 		return GameOptions.QUALITY_NAMES[i] if i > 0 \
 			else "Auto · %s" % GameOptions.QUALITY_NAMES[GameOptions.detected_level()].to_lower()
-	_quality = _slider(display, "Qualité graphique", 0.0, 3.0, 1.0, quality_text, 150.0)
+	_quality = _slider(display, "Qualité graphique", 0.0, 3.0, 1.0, quality_text)
 	_quality.tooltip_text = "Basse : pour les petits ordinateurs (moins d'herbe, ni ombres ni occlusion, image moins fine).\n" \
 		+ "Moyenne : herbe allégée, ombres moins douces, sans occlusion. Haute : tout. Auto choisit selon la carte graphique."
 	_quality.value_changed.connect(func(v: float) -> void:
 		GameOptions.quality = roundi(v)
 		_commit())
-	display.add_child(UITheme.divider())
 	_brightness = _slider(display, "Luminosité", GameOptions.BRIGHTNESS_MIN, GameOptions.BRIGHTNESS_MAX, 0.05,
-		func(v: float) -> String: return "%d %%" % roundi(v * 100.0), 70.0)
+		func(v: float) -> String: return "%d %%" % roundi(v * 100.0))
 	_brightness.tooltip_text = "Éclaircit la nuit si ton écran est trop sombre. L'interface ne change pas."
 	_brightness.value_changed.connect(func(v: float) -> void:
 		GameOptions.brightness = v
 		_commit())
-	display.add_child(UITheme.divider())
 	_first_person = _check(display, "Vue à la 1re personne", "Par défaut ; la touche V bascule en jeu")
 	_first_person.toggled.connect(func(on: bool) -> void:
 		GameOptions.first_person = on
 		_commit())
-	display.add_child(UITheme.divider())
 	_fov = _slider(display, "Champ de vision", GameOptions.FOV_MIN, GameOptions.FOV_MAX, 1.0,
 		func(v: float) -> String: return "%d°" % roundi(v))
 	_fov.tooltip_text = "Pendant la balade, un peu plus large en 1re personne. La vue de pêche garde son cadrage."
 	_fov.value_changed.connect(func(v: float) -> void:
 		GameOptions.fov = v
 		_commit())
-	display.add_child(UITheme.divider())
 	_flashes = _check(display, "Réduire les flashs", "Pas de clignotement, halos et fondus plus doux")
 	_flashes.toggled.connect(func(on: bool) -> void:
 		GameOptions.reduce_flashes = on
@@ -107,7 +78,6 @@ func _ready() -> void:
 		GameOptions.volume_effects = v
 		_commit()
 		AudioManager.play(&"clic"))
-	sound.add_child(UITheme.divider())
 	_ambience = _slider(sound, "Ambiance", 0.0, 1.0, 0.05, percent)
 	_ambience.tooltip_text = "Vent, clapotis, oiseaux, grenouilles et grillons"
 	_ambience.value_changed.connect(func(v: float) -> void:
@@ -119,13 +89,11 @@ func _ready() -> void:
 	_invert.toggled.connect(func(on: bool) -> void:
 		GameOptions.invert_y = on
 		_commit())
-	controls.add_child(UITheme.divider())
 	_sensitivity = _slider(controls, "Sensibilité de la souris", 0.3, 2.5, 0.05,
 		func(v: float) -> String: return "×%s" % FishingHUD.fr(v, 2))
 	_sensitivity.value_changed.connect(func(v: float) -> void:
 		GameOptions.mouse_sensitivity = v
 		_commit())
-	controls.add_child(UITheme.divider())
 	_hints = _check(controls, "Rappel des touches", "En bas de l'écran ; la touche %s bascule en jeu" % InputSetup.key_label(KEY_H))
 	_hints.toggled.connect(func(on: bool) -> void:
 		GameOptions.show_hints = on
@@ -136,20 +104,19 @@ func _ready() -> void:
 	var save_row := HBoxContainer.new()
 	save_row.add_theme_constant_override("separation", 12)
 	save.add_child(save_row)
-	var export_b := UITheme.icon_button(&"copy", "Exporter", 0.0, &"Light", 20, 19)
-	export_b.custom_minimum_size.y = 54.0
+	var export_b := UITheme.make_button("Exporter", 0.0)
+	export_b.custom_minimum_size.y = 46.0
 	export_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	export_b.tooltip_text = "Copie la sauvegarde dans le presse-papiers"
 	export_b.pressed.connect(_export_save)
 	save_row.add_child(export_b)
-	var import_b := UITheme.icon_button(&"paste", "Importer", 0.0, &"Light", 20, 19)
-	import_b.custom_minimum_size.y = 54.0
+	var import_b := UITheme.make_button("Importer", 0.0)
+	import_b.custom_minimum_size.y = 46.0
 	import_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	import_b.tooltip_text = "Colle une sauvegarde depuis le presse-papiers"
 	import_b.pressed.connect(_import_save)
 	save_row.add_child(import_b)
-	_save_status = UITheme.make_label("Copier-coller : garde une copie de ta partie où tu veux.", 15, 0.55, &"bold")
-	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_save_status = Sheet.note("Copier-coller : garde une copie de ta partie où tu veux.", 18, 0.7)
 	save.add_child(_save_status)
 
 	var cheat := _section(right, "Essais")
@@ -157,7 +124,6 @@ func _ready() -> void:
 	_fps.toggled.connect(func(on: bool) -> void:
 		GameOptions.show_fps = on
 		_commit())
-	cheat.add_child(UITheme.divider())
 	_mod_menu = _check(cheat, "Mod menu", "Touche F8 en jeu : or, améliorations, poissons, manches")
 	_mod_menu.toggled.connect(func(on: bool) -> void:
 		GameOptions.mod_menu = on
@@ -165,31 +131,27 @@ func _ready() -> void:
 			Cheats.reset()
 		_commit())
 
-	var back := UITheme.icon_button(&"check", "Terminé", 260.0, &"Primary", 20, 21)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var foot := HBoxContainer.new()
+	box.add_child(foot)
+	foot.add_child(Sheet.key_hints([["Échap", "fermer  ·  les réglages sont enregistrés aussitôt"]]))
+	var back := UITheme.make_button("Terminé", 240.0, &"Primary")
 	back.pressed.connect(func() -> void: closed.emit())
-	box.add_child(back)
+	foot.add_child(back)
 	refresh()
 
 
-func _column(parent: Control) -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.size_flags_stretch_ratio = 1.0
-	parent.add_child(col)
-	return col
-
-
 func _section(parent: Control, title: String) -> VBoxContainer:
-	parent.add_child(UITheme.eyebrow(title))
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.card_box(16.0))
-	parent.add_child(card)
+	parent.add_child(UITheme.colored(title, 28, UITheme.wax(), &"title"))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	card.add_child(box)
+	parent.add_child(box)
+	parent.add_child(UITheme.spacer(6.0))
 	return box
+
+
+## Choix du clavier ou de la manette à l'ouverture.
+func focus_first() -> void:
+	_fullscreen.grab_focus()
 
 
 func refresh() -> void:
@@ -211,26 +173,24 @@ func refresh() -> void:
 
 
 ## Curseur avec son nom à gauche et sa valeur à droite (`format` : nombre vers texte).
-## `value_width` : largeur fixe du texte de la valeur, pour que le panneau ne change pas de taille.
-func _slider(parent: Control, text: String, from: float, to: float, step: float, format: Callable,
-		value_width: float = 52.0) -> HSlider:
+func _slider(parent: Control, text: String, from: float, to: float, step: float, format: Callable) -> HSlider:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	parent.add_child(row)
-	var name_l := UITheme.make_label(text, 21, 1.0, &"bold")
+	var name_l := UITheme.make_label(text, 22)
 	name_l.custom_minimum_size = Vector2(232.0, 0.0)  # les curseurs s'alignent entre eux
 	row.add_child(name_l)
 	var slider := HSlider.new()
 	slider.min_value = from
 	slider.max_value = to
 	slider.step = step
-	slider.custom_minimum_size = Vector2(200.0, 32.0)
+	slider.custom_minimum_size = Vector2(180.0, 32.0)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.accessibility_name = text
 	row.add_child(slider)
-	var value := UITheme.make_label("", 18, 0.6, &"bold")
-	value.custom_minimum_size = Vector2(value_width, 0.0)
+	var value := UITheme.make_label("", 20, 0.85, &"bold")
+	value.custom_minimum_size = Vector2(124.0, 0.0)  # tous les curseurs ont la même longueur
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
 	slider.value_changed.connect(func(v: float) -> void: value.text = format.call(v))
@@ -249,12 +209,12 @@ func _check(parent: Control, text: String, sub: String) -> CheckButton:
 	row.add_theme_constant_override("separation", 12)
 	parent.add_child(row)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
+	col.add_theme_constant_override("separation", -4)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
-	col.add_child(UITheme.make_label(text, 21, 1.0, &"bold"))
+	col.add_child(UITheme.make_label(text, 22))
 	if sub != "":
-		col.add_child(UITheme.make_label(sub, 15, 0.5))
+		col.add_child(UITheme.make_label(sub, 18, 0.66))
 	var c := CheckButton.new()
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.accessibility_name = text

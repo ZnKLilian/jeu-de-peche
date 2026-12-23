@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"aiguille"
+display_name = "Aiguille rouillée"
+description = "L'œil de sang vient plus souvent et vaut ×15, mais il ferme les deux yeux les plus faibles."
+icon = &"needle"
+price = 12.0
+effect = &"eye_blood"
+amount = 15.0
+sort_order = 13

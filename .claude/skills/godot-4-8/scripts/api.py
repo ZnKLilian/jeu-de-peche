@@ -5,25 +5,29 @@
   python3 api.py OmniLight3D range      # seulement ce qui contient « range », classes parentes comprises
   python3 api.py --find look_at         # toutes les classes qui ont un membre contenant « look_at »
 
-La référence est cherchée dans $GODOT_DOC, puis /opt/godot/doc ; si elle manque, elle est générée
-avec `godot --headless --doctool`. Elle donne les signatures et les valeurs par défaut, pas les textes.
+La référence est cherchée dans $GODOT_DOC, puis /opt/godot/doc (cloud) ou ~/.local/tools/godot-4.8/doc (Windows) ;
+si elle manque, elle est générée avec `godot --headless --doctool`. Elle donne les signatures et les valeurs par défaut, pas les textes.
 """
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-DOC_DIRS = [os.environ.get("GODOT_DOC", ""), "/opt/godot/doc"]
+DEFAULT_DOC = os.path.expanduser("~/.local/tools/godot-4.8/doc") if os.name == "nt" else "/opt/godot/doc"
+DOC_DIRS = [os.environ.get("GODOT_DOC", ""), DEFAULT_DOC]
 
 
 def doc_root() -> str:
     for d in DOC_DIRS:
         if d and os.path.isdir(os.path.join(d, "doc", "classes")):
             return d
-    target = DOC_DIRS[0] or "/opt/godot/doc"
+    target = DOC_DIRS[0] or DEFAULT_DOC
     os.makedirs(target, exist_ok=True)
-    godot = os.environ.get("GODOT", "godot")
+    godot = os.environ.get("GODOT") or shutil.which("godot")
+    if not godot:
+        sys.exit("Godot 4.8 introuvable : ajouter `godot` au PATH ou définir $GODOT.")
     subprocess.run([godot, "--headless", "--doctool", "."], cwd=target, check=False,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return target
@@ -78,7 +82,9 @@ def show(files: dict, name: str, needle: str) -> None:
 
 
 def main() -> None:
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # sortie coupée par head : pas de trace
+    sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(signal, "SIGPIPE"):  # absent sous Windows
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # sortie coupée par head : pas de trace
     args = sys.argv[1:]
     if not args:
         print(__doc__)

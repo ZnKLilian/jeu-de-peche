@@ -1,7 +1,7 @@
 class_name UIIcon
 extends Control
-## Icônes dessinées en formes pleines, dans le style mat et arrondi du jeu (grille de 24 × 24).
-## Aucune image externe : chaque icône est tracée ici et prend la couleur demandée.
+## Icônes à l'encre, comme de petites gravures sur bois : une seule couleur, les détails taillés en creux
+## (grille de 24 × 24). Aucune image externe : chaque icône est tracée ici et prend la couleur demandée.
 
 var icon: StringName = &"coin"
 var color: Color = Color.WHITE
@@ -22,7 +22,7 @@ static func make(name: StringName, px: int = 24, col: Color = Color.WHITE) -> UI
 
 ## Icône du symbole d'un rang de rareté (cercle, triangle, losange, étoile, couronne…).
 static func rarity(id: StringName, px: int = 20, col: Color = Color(0, 0, 0, 0)) -> UIIcon:
-	return make(StringName("r_" + String(id)), px, col if col.a > 0.0 else Rarities.color(id))
+	return make(StringName("r_" + String(id)), px, col if col.a > 0.0 else UITheme.rarity(id))
 
 
 func set_icon(name: StringName, col: Color) -> void:
@@ -82,14 +82,12 @@ func _draw() -> void:
 	_o = (size - Vector2(24.0, 24.0) * _k) * 0.5
 	var c: Color = color
 	var dark: Color = c.darkened(0.28)
-	var light: Color = c.lightened(0.45)
+	var light: Color = UITheme.paper()  # le creux de la gravure
 	match icon:
 		&"coin":
-			var g := UITheme.gold()
-			_circle(Vector2(12, 13.2), 10.0, g.darkened(0.3))
-			_circle(Vector2(12, 12), 10.0, g)
-			_ring(Vector2(12, 12), 6.6, 1.6, Color(g.darkened(0.3), 0.55))
-			_ring(Vector2(12, 12), 8.2, 1.4, Color(1, 1, 1, 0.65), -2.7, -1.7)
+			_circle(Vector2(12, 12), 9.6, c)
+			_ring(Vector2(12, 12), 7.2, 1.2, light)
+			_line(Vector2(12, 8.4), Vector2(12, 15.6), 1.8, light)
 		&"creel":
 			_ring(Vector2(12, 9.5), 5.5, 2.0, dark, PI, TAU)
 			_poly([Vector2(4, 10), Vector2(20, 10), Vector2(18, 21), Vector2(6, 21)], c)
@@ -134,12 +132,31 @@ func _draw() -> void:
 			for d: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 				_circle(Vector2(12, 11) + d * 3.3, 3.7, c)
 			_circle(Vector2(12, 11), 1.6, light)
+		&"eye":
+			var lid: Array = []
+			for i in 24:
+				var t: float = TAU * float(i) / 24.0
+				lid.append(Vector2(12.0 + cos(t) * 10.0, 12.0 + sin(t) * 6.4 * (1.0 - 0.35 * absf(cos(t)))))
+			_poly(lid, c)
+			_circle(Vector2(12, 12), 4.0, light)
+			_circle(Vector2(12, 12), 2.1, dark)
+		&"mirror":  # face-à-main terni
+			_line(Vector2(12, 15), Vector2(12, 22), 2.6, dark)
+			_circle(Vector2(12, 9), 7.2, c)
+			_circle(Vector2(12, 9), 5.2, light)
+			_line(Vector2(9.2, 10.6), Vector2(13.4, 6.0), 1.5, c)
+			_line(Vector2(11.6, 12.0), Vector2(14.6, 8.6), 1.1, c)
+		&"needle":
+			_line(Vector2(5, 20), Vector2(17.5, 6.5), 2.0, c)
+			_ring(Vector2(18.6, 5.3), 2.0, 1.5, c)
+			_ring(Vector2(12.5, 5.5), 6.2, 1.1, dark, -0.1, PI * 0.75)
+			_circle(Vector2(6.4, 21.2), 1.3, dark)
 		&"book":
 			_poly([Vector2(2.5, 6), Vector2(11.4, 7.6), Vector2(11.4, 20.5), Vector2(2.5, 18.8)], c)
 			_poly([Vector2(21.5, 6), Vector2(12.6, 7.6), Vector2(12.6, 20.5), Vector2(21.5, 18.8)], c.darkened(0.12))
 			for y: float in [10.5, 13.5, 16.5]:
 				_line(Vector2(4.8, y - 0.6), Vector2(9.4, y + 0.2), 1.0, light)
-				_line(Vector2(14.6, y + 0.2), Vector2(19.2, y - 0.6), 1.0, Color(light, 0.8))
+				_line(Vector2(14.6, y + 0.2), Vector2(19.2, y - 0.6), 1.0, light)
 		&"target":
 			_ring(Vector2(12, 12), 8.5, 2.2, c)
 			_ring(Vector2(12, 12), 4.5, 2.2, c)
@@ -237,8 +254,8 @@ func _draw() -> void:
 			if icon == &"sparkle":
 				_star(Vector2(19, 5), 3.6, 1.1, 4, Color(c, 0.75))
 		&"medal":
-			_poly([Vector2(7, 2.5), Vector2(11.5, 2.5), Vector2(13.5, 9), Vector2(10, 10)], UITheme.coral())
-			_poly([Vector2(17, 2.5), Vector2(12.5, 2.5), Vector2(10.5, 9), Vector2(14, 10)], UITheme.teal())
+			_poly([Vector2(7, 2.5), Vector2(11.5, 2.5), Vector2(13.5, 9), Vector2(10, 10)], dark)
+			_poly([Vector2(17, 2.5), Vector2(12.5, 2.5), Vector2(10.5, 9), Vector2(14, 10)], dark)
 			_circle(Vector2(12, 15), 6.5, dark)
 			_circle(Vector2(12, 14.4), 6.2, c)
 			_star(Vector2(12, 14.6), 3.4, 1.5, 5, light)
@@ -300,10 +317,9 @@ func _draw() -> void:
 			_line(Vector2(12, 12), Vector2(12, 6.5), 2.0, light)
 			_line(Vector2(12, 12), Vector2(15.5, 14), 2.0, light)
 		&"pearl":  # perle nacrée et son reflet
-			_circle(Vector2(12, 13), 8.6, dark)
-			_circle(Vector2(12, 12.2), 8.4, c)
-			_circle(Vector2(9.4, 9.2), 2.6, Color(1, 1, 1, 0.75))
-			_ring(Vector2(12, 12.2), 6.0, 1.2, Color(light, 0.6), 0.3, 1.6)
+			_circle(Vector2(12, 12), 8.8, dark)
+			_circle(Vector2(11.4, 11.4), 7.8, c)
+			_ring(Vector2(12, 12), 5.6, 1.5, light, PI * 0.95, PI * 1.5)
 		&"tree":  # arbre des talents : tronc et trois touffes
 			_rect(Vector2(10.5, 13), Vector2(13.5, 21.5), dark, 1.0)
 			_line(Vector2(12, 15), Vector2(7, 11), 1.8, dark)
@@ -329,7 +345,7 @@ func _draw() -> void:
 			_rect(Vector2(3.5, 16.2), Vector2(20.5, 18.6), dark, 1.2)
 			_circle(Vector2(12, 20.2), 1.9, dark)
 			_ring(Vector2(12, 4.6), 1.6, 1.4, dark)
-			_line(Vector2(8.6, 9), Vector2(7.6, 14), 1.2, Color(light, 0.7))
+			_line(Vector2(8.6, 9), Vector2(7.6, 14), 1.2, light)
 		&"flag":  # départ de la run
 			_line(Vector2(5.5, 3), Vector2(5.5, 22), 2.0, dark)
 			_poly([Vector2(6, 3.5), Vector2(19.5, 6.5), Vector2(6, 12.5)], c)

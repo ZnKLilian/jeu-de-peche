@@ -25,8 +25,7 @@ var _was_above: bool = false
 
 
 func _ready() -> void:
-	mesh_instance = MeshInstance3D.new()
-	mesh_instance.mesh = FishMeshBuilder.build(data, hash(data.id))
+	mesh_instance = FishModel.instance(data)
 	add_child(mesh_instance)
 	_next_jump = jump_offset
 

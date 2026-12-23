@@ -13,8 +13,16 @@ const FAR_SHARE: float = 0.3       ## part des touffes gardée dans les carrés 
 var walker: Vector3 = Vector3(0.0, -100.0, 0.0)
 var material: ShaderMaterial
 
-var _near: MultiMesh
-var _far: MultiMesh
+## Touffes de plus en plus clairsemées : le shader fait rétrécir chaque touffe jusqu'à disparaître à une distance qui
+## dépend de son rang. Un carré lointain ne dessine donc que les touffes qui y sont encore visibles.
+const LEVELS: int = 14
+const REACH_NEAR: float = 15.0     ## distance où disparaît la dernière touffe (mêmes valeurs que dans le shader)
+const REACH_FAR: float = 58.0      ## et la première
+const STEP: float = 1.5            ## déplacement de la caméra qui refait le choix
+
+var _levels: Array[MultiMesh] = []
+var _share: float = 1.0
+var _last := Vector2.INF
 var _chunks: Array[MultiMeshInstance3D] = []
 var _center := Vector2i(1 << 20, 0)
 ## Rayon (en carrés) de l'herbe visible et des carrés denses, selon la qualité graphique.
@@ -35,7 +43,7 @@ func setup(rng: RandomNumberGenerator, height_map: Texture2D, tint_map: Texture2
 	_build_multimeshes(rng)
 	for i in (RADIUS * 2 + 1) * (RADIUS * 2 + 1):
 		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = _far
+		mmi.multimesh = _levels[0]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.custom_aabb = AABB(Vector3(-0.8, -4.0, -0.8) - Vector3(CHUNK, 0.0, CHUNK) * 0.5,
 			Vector3(CHUNK + 1.6, 34.0, CHUNK + 1.6))
@@ -51,9 +59,8 @@ func _apply_quality() -> void:
 	var share: float = {GameOptions.LOW: 0.3, GameOptions.MEDIUM: 0.6, GameOptions.HIGH: 1.0}[lvl]
 	_radius = {GameOptions.LOW: 3, GameOptions.MEDIUM: 5, GameOptions.HIGH: RADIUS}[lvl]
 	_near_radius = {GameOptions.LOW: 1, GameOptions.MEDIUM: 2, GameOptions.HIGH: 3}[lvl]
-	# Les touffes sont mélangées : n'afficher que les premières éclaircit l'herbe partout pareil.
-	for mm: MultiMesh in [_near, _far]:
-		mm.visible_instance_count = maxi(int(mm.instance_count * share), 1)
+	_share = share
+	_last = Vector2.INF
 	_center = Vector2i(1 << 20, 0)  # replace les carrés à la prochaine image
 
 
@@ -63,21 +70,31 @@ func _process(_delta: float) -> void:
 		return
 	material.set_shader_parameter("walker", walker)
 	var at: Vector3 = camera.global_position
-	var center := Vector2i(roundi(at.x / CHUNK), roundi(at.z / CHUNK))
-	if center == _center:
+	var here := Vector2(at.x, at.z)
+	if here.distance_to(_last) < STEP:
 		return
+	_last = here
+	var center := Vector2i(roundi(at.x / CHUNK), roundi(at.z / CHUNK))
+	var moved: bool = center != _center
 	_center = center
 	var i: int = 0
 	for dz in range(-RADIUS, RADIUS + 1):
 		for dx in range(-RADIUS, RADIUS + 1):
 			var cell: Vector2i = center + Vector2i(dx, dz)
 			var mmi: MultiMeshInstance3D = _chunks[i]
-			# Un quart de tour différent par carré : le motif ne se répète pas.
-			var turn: int = posmod(hash(cell), 4)
-			mmi.transform = Transform3D(Basis(Vector3.UP, turn * PI * 0.5), Vector3(cell.x * CHUNK, 0.0, cell.y * CHUNK))
-			mmi.multimesh = _near if maxi(absi(dx), absi(dz)) <= _near_radius else _far
-			mmi.visible = dx * dx + dz * dz <= (_radius + 1) * (_radius + 1)
 			i += 1
+			if moved:
+				# Un quart de tour différent par carré : le motif ne se répète pas.
+				var turn: int = posmod(hash(cell), 4)
+				mmi.transform = Transform3D(Basis(Vector3.UP, turn * PI * 0.5), Vector3(cell.x * CHUNK, 0.0, cell.y * CHUNK))
+			var most: float = _share if maxi(absi(dx), absi(dz)) <= _near_radius else _share * FAR_SHARE
+			# Du point du carré le plus proche : plus loin que `reach(rang)`, une touffe n'a plus de taille.
+			var gap: Vector2 = ((here - Vector2(cell) * CHUNK).abs() - Vector2.ONE * CHUNK * 0.5).max(Vector2.ZERO)
+			var left: float = clampf((REACH_FAR - gap.length() + STEP + 0.5) / (REACH_FAR - REACH_NEAR), 0.0, 1.0)
+			var level: int = ceili(minf(most, left * left) * LEVELS)
+			mmi.visible = level > 0 and dx * dx + dz * dz <= (_radius + 1) * (_radius + 1)
+			if level > 0:
+				mmi.multimesh = _levels[level - 1]
 
 
 func _build_multimeshes(rng: RandomNumberGenerator) -> void:
@@ -92,15 +109,15 @@ func _build_multimeshes(rng: RandomNumberGenerator) -> void:
 		spots[i] = spots[j]
 		spots[j] = tmp
 	var tuft: ArrayMesh = _tuft(rng)
-	_near = _new_multimesh(tuft, spots.size())
-	_far = _new_multimesh(tuft, int(spots.size() * FAR_SHARE))
+	for k in LEVELS:
+		_levels.append(_new_multimesh(tuft, ceili(spots.size() * float(k + 1) / LEVELS)))
 	for i in spots.size():
 		var rank: float = float(i) / float(spots.size())
 		var s: float = rng.randf_range(0.75, 1.25)
 		var xform := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)),
 			Vector3(spots[i].x, 0.0, spots[i].y))
 		var custom := Color(rank, rng.randf(), rng.randf(), 0.0)
-		for mm: MultiMesh in [_near, _far]:
+		for mm: MultiMesh in _levels:
 			if i < mm.instance_count:
 				mm.set_instance_transform(i, xform)
 				mm.set_instance_custom_data(i, custom)

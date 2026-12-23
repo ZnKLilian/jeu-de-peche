@@ -6,7 +6,7 @@
 script = ExtResource("1_upg")
 id = &"hamecon"
 display_name = "Hameçon"
-effect_text = "%s de fenêtre de ferrage"
+effect_text = "%s de plongées ×2"
 icon = "↯"
 base_cost = 15.0
 cost_growth = 1.5

@@ -85,6 +85,8 @@ extends Resource
 @export var folk_dead_fish: Color
 ## Brume au ras de l'eau.
 @export var folk_mist: Color
+## Brume de toute la scène (Atmosphere).
+@export var air_mist: Color
 
 @export_group("Hameau abandonné")
 ## Hameau, ferme et cimetière loin du sentier (HamletDecor).
@@ -126,10 +128,33 @@ extends Resource
 @export var bat_wing: Color
 
 @export_group("Interface")
-## Panneaux couleur encre, texte couleur d'os, ombres presque noires.
+## « Le registre du passeur » : feuillets couleur de nuit, écriture couleur d'os, ombres presque noires.
 @export var ui_paper: Color
 @export var ui_ink: Color
 @export var ui_shade: Color
+## Peinture rouge passée, écrite puis en aplat : le seul accent (action principale, danger, boss).
+@export var ui_ember: Color
+@export var ui_ember_fill: Color
+## Cire de bougie : l'or, ce qui s'achète, ce qui est choisi.
+@export var ui_wax: Color
+## Lichen : ce qui est réussi ; eau : ce qui avance ou informe ; perle : la monnaie du village.
+@export var ui_lichen: Color
+@export var ui_water: Color
+@export var ui_pearl: Color
+
+@export_group("Sous l'eau")
+## Descente : surface vue d'en dessous, rais de lune, poussières en suspension.
+@export var deep_surface: Color
+@export var deep_ray: Color
+@export var deep_speck: Color
+## Lueurs qui balisent les zones : froide, d'ossuaire, de braise, de l'autre rive.
+@export var deep_glow_cold: Color
+@export var deep_glow_bone: Color
+@export var deep_glow_ember: Color
+@export var deep_glow_pale: Color
+## Lanterne au bout de la ligne ; eau pendant la frénésie.
+@export var deep_lantern: Color
+@export var deep_frenzy: Color
 
 @export_group("Personnages")
 @export var skin: Color

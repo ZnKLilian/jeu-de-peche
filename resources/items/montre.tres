@@ -6,10 +6,10 @@
 script = ExtResource("1_item")
 id = &"montre"
 display_name = "Montre à gousset"
-description = "+2 lancers à chaque manche."
+description = "+1 lancer à chaque manche."
 icon = &"clock"
 price = 13.0
 effect = &"extra_casts"
-amount = 2.0
+amount = 1.0
 unlock = "victoires:1"
 sort_order = 8

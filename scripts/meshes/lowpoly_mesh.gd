@@ -56,3 +56,32 @@ func commit(material: Material) -> ArrayMesh:
 	if mesh.get_surface_count() > 0:
 		mesh.surface_set_material(0, material)
 	return mesh
+
+
+## Même maillage, mais lisse : les normales sont fondues entre faces voisines, sauf aux arêtes de plus de
+## `crease_deg` degrés, qui restent franches.
+func commit_smooth(material: Material, crease_deg: float = 48.0) -> ArrayMesh:
+	var arrays: Array = _st.commit_to_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var flat: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var around: Dictionary = {}
+	for i in verts.size():
+		var key := Vector3i((verts[i] * 20000.0).round())
+		if not around.has(key):
+			around[key] = []
+		(around[key] as Array).append(i)
+	var limit: float = cos(deg_to_rad(crease_deg))
+	var soft: PackedVector3Array = flat.duplicate()
+	for near: Array in around.values():
+		for i: int in near:
+			var n := Vector3.ZERO
+			for j: int in near:
+				if flat[i].dot(flat[j]) >= limit:
+					n += flat[j]
+			soft[i] = n.normalized()
+	arrays[Mesh.ARRAY_NORMAL] = soft
+	var mesh := ArrayMesh.new()
+	if not verts.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, material)
+	return mesh

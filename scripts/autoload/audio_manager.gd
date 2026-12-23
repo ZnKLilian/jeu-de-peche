@@ -15,6 +15,8 @@ var water_near: float = 1.0
 var night: float = 0.0
 ## Vent de la course ninja (0 à 1).
 var rush: float = 0.0
+## Force du vent (0 à 1), réglée par Atmosphere : le souffle enfle avec les rafales qu'on voit passer.
+var gust: float = 0.2
 ## Présence de la silhouette du ciel (0 à 1), réglée par `SkyWatcher` : bourdon grave, souffle,
 ## et les grillons qui se taisent quand elle approche.
 var dread: float = 0.0
@@ -34,6 +36,7 @@ var _far: AudioStreamPlayer
 
 func _ready() -> void:
 	_rng.randomize()
+	_open_cache()
 	for bus: StringName in [&"Effets", &"Ambiance"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
@@ -43,36 +46,91 @@ func _ready() -> void:
 		p.bus = &"Effets"
 		add_child(p)
 		_players.append(p)
-	_streams[&"pas_bois"] = _step(0.16, 0.10, 135.0, 0.5, 0.16)
-	_streams[&"pas_herbe"] = _step(0.15, 0.30, 70.0, 0.12, 0.34)
-	_streams[&"pas_sable"] = _step(0.17, 0.16, 60.0, 0.1, 0.5)
-	_streams[&"ralenti"] = _whoosh(1.4, 0.6, 0.015, 0.09)
+	_streams[&"pas_bois"] = _kept(&"pas_bois", func() -> AudioStreamWAV: return _step(0.16, 0.10, 135.0, 0.5, 0.16))
+	_streams[&"pas_herbe"] = _kept(&"pas_herbe", func() -> AudioStreamWAV: return _step(0.15, 0.30, 70.0, 0.12, 0.34))
+	_streams[&"pas_sable"] = _kept(&"pas_sable", func() -> AudioStreamWAV: return _step(0.17, 0.16, 60.0, 0.1, 0.5))
+	_streams[&"ralenti"] = _kept(&"ralenti", func() -> AudioStreamWAV: return _whoosh(1.4, 0.6, 0.015, 0.09))
 	_build_ambience()
-	_streams[&"ruee"] = _whoosh(0.8, 0.38, 0.03, 0.3)  # assez bas pour ne jamais saturer (bruit tiré au hasard)
-	_streams[&"lancer"] = _whoosh(0.3, 0.25, 0.05, 0.3)
-	_streams[&"ferrage"] = _whoosh(0.2, 0.35, 0.12, 0.35)
-	_streams[&"plouf"] = _plouf()
-	_streams[&"tic"] = _tic()
-	_streams[&"touche"] = _nibble()
-	_streams[&"bloup"] = _bloup()
-	_streams[&"clic"] = _click()
-	_streams[&"eclabousse"] = _splash()
-	_streams[&"prise"] = _chime([523.25, 659.25, 783.99, 1046.5], 0.075, 1.0, 0.2)
-	_streams[&"prise_rare"] = _chime([523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98], 0.07, 1.5, 0.2)
-	_streams[&"prise_epique"] = _chime([392.0, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53], 0.075, 2.0, 0.22)
-	_streams[&"prise_legendaire"] = _chime([261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51,
-		1567.98, 2093.0], 0.09, 2.8, 0.24)
-	_streams[&"collection"] = _chime([783.99, 1046.5, 1318.51, 1567.98], 0.055, 0.9, 0.13)
-	_streams[&"parfait"] = _chime([1046.5, 1567.98], 0.06, 0.45, 0.18)
-	_streams[&"record"] = _chime([783.99, 1046.5, 1318.51], 0.09, 0.8, 0.16)
-	_streams[&"rate"] = _chime([392.0, 329.63], 0.16, 0.6, 0.16)
-	_streams[&"casse"] = _snap()
-	_streams[&"clac"] = _clack()
-	_streams[&"caisse"] = _chime([1567.98, 2093.0, 1760.0, 2349.32, 2637.02, 3135.96], 0.045, 0.7, 0.12)
-	_streams[&"achat"] = _chime([659.25, 987.77, 1318.51], 0.05, 0.4, 0.15)
-	_streams[&"objectif"] = _chime([523.25, 659.25, 783.99, 1046.5, 1318.51], 0.06, 1.0, 0.15)
+	_streams[&"ruee"] = _kept(&"ruee", func() -> AudioStreamWAV: return _whoosh(0.8, 0.38, 0.03, 0.3))  # assez bas pour ne jamais saturer
+	_streams[&"lancer"] = _kept(&"lancer", func() -> AudioStreamWAV: return _whoosh(0.3, 0.25, 0.05, 0.3))
+	_streams[&"ferrage"] = _kept(&"ferrage", func() -> AudioStreamWAV: return _whoosh(0.2, 0.35, 0.12, 0.35))
+	_streams[&"plouf"] = _kept(&"plouf", func() -> AudioStreamWAV: return _plouf())
+	_streams[&"tic"] = _kept(&"tic", func() -> AudioStreamWAV: return _tic())
+	_streams[&"touche"] = _kept(&"touche", func() -> AudioStreamWAV: return _nibble())
+	_streams[&"bloup"] = _kept(&"bloup", func() -> AudioStreamWAV: return _bloup())
+	_streams[&"clic"] = _kept(&"clic", func() -> AudioStreamWAV: return _click())
+	_streams[&"eclabousse"] = _kept(&"eclabousse", func() -> AudioStreamWAV: return _splash())
+	_streams[&"prise"] = _kept(&"prise", func() -> AudioStreamWAV: return _chime([523.25, 659.25, 783.99, 1046.5], 0.075, 1.0, 0.2))
+	_streams[&"prise_rare"] = _kept(&"prise_rare", func() -> AudioStreamWAV:
+		return _chime([523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98], 0.07, 1.5, 0.2))
+	_streams[&"prise_epique"] = _kept(&"prise_epique", func() -> AudioStreamWAV:
+		return _chime([392.0, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53], 0.075, 2.0, 0.22))
+	_streams[&"prise_legendaire"] = _kept(&"prise_legendaire", func() -> AudioStreamWAV:
+		return _chime([261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51,
+		1567.98, 2093.0], 0.09, 2.8, 0.24))
+	_streams[&"collection"] = _kept(&"collection", func() -> AudioStreamWAV: return _chime([783.99, 1046.5, 1318.51, 1567.98], 0.055, 0.9, 0.13))
+	_streams[&"parfait"] = _kept(&"parfait", func() -> AudioStreamWAV: return _chime([1046.5, 1567.98], 0.06, 0.45, 0.18))
+	_streams[&"record"] = _kept(&"record", func() -> AudioStreamWAV: return _chime([783.99, 1046.5, 1318.51], 0.09, 0.8, 0.16))
+	_streams[&"rate"] = _kept(&"rate", func() -> AudioStreamWAV: return _chime([392.0, 329.63], 0.16, 0.6, 0.16))
+	_streams[&"casse"] = _kept(&"casse", func() -> AudioStreamWAV: return _snap())
+	_streams[&"clac"] = _kept(&"clac", func() -> AudioStreamWAV: return _clack())
+	_streams[&"caisse"] = _kept(&"caisse", func() -> AudioStreamWAV: return _chime([1567.98, 2093.0, 1760.0, 2349.32, 2637.02, 3135.96], 0.045, 0.7, 0.12))
+	_streams[&"achat"] = _kept(&"achat", func() -> AudioStreamWAV: return _chime([659.25, 987.77, 1318.51], 0.05, 0.4, 0.15))
+	_streams[&"objectif"] = _kept(&"objectif", func() -> AudioStreamWAV: return _chime([523.25, 659.25, 783.99, 1046.5, 1318.51], 0.06, 1.0, 0.15))
 	# Cloche du grand ponton (départ d'une run) : trois coups graves qui résonnent.
-	_streams[&"cloche"] = _chime([392.0, 392.0, 392.0, 587.33], 0.42, 2.6, 0.2)
+	_streams[&"cloche"] = _kept(&"cloche", func() -> AudioStreamWAV: return _chime([392.0, 392.0, 392.0, 587.33], 0.42, 2.6, 0.2))
+	_close_cache()
+
+
+# --- Sons gardés d'un lancement à l'autre ---------------------------------------------
+
+## Les sons sont calculés une seule fois, au premier lancement (3 à 4 s), puis relus dans ce fichier. Il est refait
+## dès que ce script ou la version du jeu change ; l'effacer est sans risque.
+const CACHE: String = "user://sons.cache"
+
+var _cache: Dictionary = {}
+var _cache_grew: bool = false
+
+
+func _cache_key() -> String:
+	return "%s %s %d" % [FileAccess.get_md5((get_script() as Script).resource_path),
+		ProjectSettings.get_setting("application/config/version", ""), RATE]
+
+
+func _open_cache() -> void:
+	var file := FileAccess.open(CACHE, FileAccess.READ)
+	if file == null:
+		return
+	var kept: Variant = file.get_var()
+	if kept is Dictionary and (kept as Dictionary).get("cle", "") == _cache_key():
+		_cache = kept
+
+
+func _close_cache() -> void:
+	if _cache_grew:
+		_cache["cle"] = _cache_key()
+		var file := FileAccess.open(CACHE, FileAccess.WRITE)
+		if file != null:
+			file.store_var(_cache)
+	_cache.clear()
+
+
+func _kept(sound: StringName, build: Callable) -> AudioStreamWAV:
+	var id: String = sound
+	var saved: Variant = _cache.get(id)
+	if saved is Array and (saved as Array).size() == 2:
+		var wav := AudioStreamWAV.new()
+		wav.format = AudioStreamWAV.FORMAT_16_BITS
+		wav.mix_rate = RATE
+		wav.data = saved[0]
+		if int(saved[1]) > 0:
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			wav.loop_end = int(saved[1])
+		return wav
+	var made: AudioStreamWAV = build.call()
+	_cache[id] = [made.data, made.loop_end if made.loop_mode != AudioStreamWAV.LOOP_DISABLED else 0]
+	_cache_grew = true
+	return made
 
 
 ## Joue un son ; `pitch_jitter` varie légèrement la hauteur pour éviter la répétition mécanique.
@@ -96,13 +154,13 @@ func play(sound: StringName, volume_db: float = 0.0, pitch_jitter: float = 0.04,
 
 ## Vent dans les feuilles et clapotis en boucle, chants d'oiseaux de temps en temps.
 func _build_ambience() -> void:
-	_wind = _loop_player(_wind_loop())
-	_water = _loop_player(_lap_loop())
-	_crickets = _loop_player(_cricket_loop())
-	_drone = _loop_player(_drone_loop())
+	_wind = _loop_player(_kept(&"vent", _wind_loop))
+	_water = _loop_player(_kept(&"clapotis", _lap_loop))
+	_crickets = _loop_player(_kept(&"grillons", _cricket_loop))
+	_drone = _loop_player(_kept(&"bourdon", _drone_loop))
 	_breath = AudioStreamPlayer.new()
 	_breath.bus = &"Ambiance"
-	_breath.stream = _breath_sound()
+	_breath.stream = _kept(&"souffle", _breath_sound)
 	add_child(_breath)
 	_bird = AudioStreamPlayer.new()
 	_bird.bus = &"Ambiance"
@@ -110,24 +168,24 @@ func _build_ambience() -> void:
 	_critter = AudioStreamPlayer.new()
 	_critter.bus = &"Ambiance"
 	add_child(_critter)
-	_streams[&"coa"] = _croak()
+	_streams[&"coa"] = _kept(&"coa", func() -> AudioStreamWAV: return _croak())
 	_far = AudioStreamPlayer.new()
 	_far.bus = &"Ambiance"
 	add_child(_far)
 	# Folklore de l'étang (zone 1) : joués par FolkDecor, la plupart dans l'espace (AudioStreamPlayer3D).
-	_streams[&"carillon_os"] = _bone_chimes()
-	_streams[&"chuchotement"] = _whisper()
-	_streams[&"craquement"] = _twig_snap()
-	_streams[&"glas"] = _toll()
-	_streams[&"corbeau"] = _caw()
-	_streams[&"fredonnement"] = _hum()
-	_streams[&"grincement"] = _creak()
-	_streams[&"hululement"] = _hoot()
-	_streams[&"chauve_souris"] = _bat_chirp()
+	_streams[&"carillon_os"] = _kept(&"carillon_os", func() -> AudioStreamWAV: return _bone_chimes())
+	_streams[&"chuchotement"] = _kept(&"chuchotement", func() -> AudioStreamWAV: return _whisper())
+	_streams[&"craquement"] = _kept(&"craquement", func() -> AudioStreamWAV: return _twig_snap())
+	_streams[&"glas"] = _kept(&"glas", func() -> AudioStreamWAV: return _toll())
+	_streams[&"corbeau"] = _kept(&"corbeau", func() -> AudioStreamWAV: return _caw())
+	_streams[&"fredonnement"] = _kept(&"fredonnement", func() -> AudioStreamWAV: return _hum())
+	_streams[&"grincement"] = _kept(&"grincement", func() -> AudioStreamWAV: return _creak())
+	_streams[&"hululement"] = _kept(&"hululement", func() -> AudioStreamWAV: return _hoot())
+	_streams[&"chauve_souris"] = _kept(&"chauve_souris", func() -> AudioStreamWAV: return _bat_chirp())
 	# Rivière (zone 2) : battoir des lavandières sur la pierre du lavoir, joué par RiverFolk.
-	_streams[&"battoir"] = _battoir()
+	_streams[&"battoir"] = _kept(&"battoir", func() -> AudioStreamWAV: return _battoir())
 	for k in 5:
-		_songs.append(_birdsong(k))
+		_songs.append(_kept(StringName("chant_%d" % k), _birdsong.bind(k)))
 
 
 ## Bruit d'animal, sur le volume « Ambiance ». Un seul à la fois : le suivant attend la fin du précédent.
@@ -167,8 +225,8 @@ func _loop_player(stream: AudioStreamWAV) -> AudioStreamPlayer:
 
 func _process(delta: float) -> void:
 	var real: float = delta / maxf(Engine.time_scale, 0.05)
-	_wind.volume_db = move_toward(_wind.volume_db, lerpf(-17.0, -6.0, rush), real * 25.0)
-	_wind.pitch_scale = 1.0 + 0.6 * rush
+	_wind.volume_db = move_toward(_wind.volume_db, lerpf(lerpf(-22.0, -9.5, gust), -6.0, rush), real * 25.0)
+	_wind.pitch_scale = 0.86 + 0.34 * gust + 0.6 * rush
 	_water.volume_db = move_toward(_water.volume_db, lerpf(-44.0, -13.0, clampf(water_near, 0.0, 1.0)), real * 25.0)
 	var hush: float = 1.0 - smoothstep(0.35, 0.8, dread)  # la nature se tait quand elle approche
 	_crickets.volume_db = move_toward(_crickets.volume_db,

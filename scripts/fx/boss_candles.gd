@@ -1,19 +1,23 @@
 class_name BossCandles
 extends BossOrnament
-## Bougies et ex-voto plantés dans le dos de la Vieille Mère. Elles restent allumées sous l'eau ;
+## Flammes des bougies plantées dans le dos de la Vieille Mère (la cire et les ex-voto font partie du modèle).
+## Elles restent allumées sous l'eau ;
 ## en phase 3 du combat elles s'éteignent une à une (`set_lit`), et se rallument quand on la sort.
 ## À poser comme enfant du modèle du poisson (repère du modèle : tête vers +X, dos vers +Y) ;
 ## `world_scale` est l'échelle de ce modèle, pour garder des bougies de taille réelle.
 
-## Position de chaque bougie le long du corps (0 = queue, 1 = museau) et de côté (part de la largeur).
-const SPOTS: Array[Vector2] = [Vector2(0.24, 0.1), Vector2(0.31, -0.25), Vector2(0.39, 0.2), Vector2(0.46, -0.1),
-	Vector2(0.53, 0.28), Vector2(0.74, -0.2), Vector2(0.8, 0.15)]
+## Mèche de chaque bougie et sa direction, dans le repère du modèle (données par tools/blockbench/poissons.py).
+const WICKS: Array[Vector3] = [Vector3(-0.3362, 0.1366, 0.0086), Vector3(-0.2472, 0.147, -0.0253), Vector3(-0.1404, 0.1385, 0.0207),
+	Vector3(-0.0497, 0.1592, -0.0125), Vector3(0.0387, 0.1675, 0.0402), Vector3(0.3062, 0.1708, -0.0349), Vector3(0.3846, 0.1705, 0.0276)]
+const WICK_UP: Array[Vector3] = [Vector3(0.0273, 0.9972, 0.0698), Vector3(-0.0027, 0.985, -0.1724), Vector3(0.0508, 0.9891, 0.1385),
+	Vector3(0.0368, 0.9969, -0.0698), Vector3(-0.005, 0.9813, 0.1923), Vector3(-0.0901, 0.9863, -0.1381), Vector3(-0.0757, 0.9917, 0.1041)]
 ## Ordre d'extinction (la première de la liste s'éteint en premier).
 const OUT_ORDER: Array[int] = [0, 6, 2, 4, 1, 5, 3]
 const LIGHT_ENERGY: float = 0.9
 
 static var _flame_mesh: ArrayMesh
 
+var _fish: FishData
 var _flames: Array[MeshInstance3D] = []
 var _light: OmniLight3D
 var _time: float = 0.0
@@ -29,58 +33,31 @@ static func attach(fish_mesh: MeshInstance3D, fish: FishData, world_scale: float
 
 func _build(fish: FishData, world_scale: float) -> void:
 	var pal: Palette = Palette.get_default()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4407
+	_fish = fish
 	var L: float = fish.length
-	var H: float = L * fish.height_ratio
-	var W: float = L * fish.width_ratio
 	var u: float = 1.0 / world_scale  # 1 m réel dans le repère du modèle
 	if _flame_mesh == null:
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = pal.folk_flame
 		var fb := LowPolyMesh.new()
-		LowPolyShapes.lathe(fb, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.013, 0.014), Vector2(0.015, 0.03),
-			Vector2(0.009, 0.052), Vector2(0.0, 0.075)]), 6, PackedColorArray([Color.WHITE]), Transform3D.IDENTITY)
+		LowPolyShapes.lathe(fb, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.010, 0.008), Vector2(0.0145, 0.02), Vector2(0.015, 0.03),
+			Vector2(0.011, 0.047), Vector2(0.005, 0.064), Vector2(0.0, 0.078)]), 12, PackedColorArray([Color.WHITE]), Transform3D.IDENTITY)
 		_flame_mesh = fb.commit(mat)
-	var b := LowPolyMesh.new()
 	for i in COUNT:
-		var t: float = SPOTS[i].x
-		var r: float = FishMeshBuilder.radius_at(t, fish.head_bluntness)
-		var side: float = SPOTS[i].y
-		# Sur le dos, un peu enfoncée dans la peau, penchée selon le côté.
-		var root := Vector3((t - 0.5) * L, H * 0.5 * r * sqrt(maxf(1.0 - side * side, 0.0)) - 0.02 * u,
-			side * W * 0.5 * r)
-		var up := Vector3(rng.randf_range(-0.12, 0.12), 1.0, side * 0.6).normalized()
-		var height: float = rng.randf_range(0.1, 0.18) * u
-		var top: Vector3 = root + up * height
-		LowPolyShapes.limb(b, root, top, 0.022 * u, 0.019 * u, 6, pal.folk_wax, rng, 0.04, 0.0)
-		# Coulures de cire au pied.
-		LowPolyShapes.blob(b, root + up * 0.01 * u, Vector3(0.035, 0.012, 0.035) * u, 0, pal.folk_wax.darkened(0.08), rng, 0.2)
 		var flame := MeshInstance3D.new()
 		flame.mesh = _flame_mesh
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		flame.transform = Transform3D(LowPolyShapes.basis_from_y(up).scaled(Vector3.ONE * 1.3 * u), top + up * 0.004 * u)
+		flame.transform = Transform3D(LowPolyShapes.basis_from_y(WICK_UP[i].normalized()).scaled(Vector3.ONE * 1.3 * u), WICKS[i])
 		add_child(flame)
 		_flames.append(flame)
-	# Ex-voto : petites plaques de laiton ficelées entre les bougies.
-	for k in 4:
-		var t: float = 0.27 + 0.16 * k
-		var r: float = FishMeshBuilder.radius_at(t, fish.head_bluntness)
-		var side: float = -0.35 if k % 2 == 0 else 0.35
-		var at := Vector3((t - 0.5) * L, H * 0.5 * r * 0.93, side * W * 0.5 * r)
-		var tilt := Basis(Vector3.RIGHT, side * 1.1) * Basis(Vector3.UP, rng.randf_range(-0.4, 0.4))
-		LowPolyShapes.beveled_box(b, Transform3D(tilt, at), Vector3(0.07, 0.005, 0.09) * u, 0.004 * u,
-			pal.fisher_brass, rng, 0.08)
-		LowPolyShapes.limb(b, at, at + Vector3(0.04, 0.02, -side * 0.06) * u, 0.004 * u, 0.004 * u, 4, pal.folk_rope)
-	LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE), Transform3D.IDENTITY, false)
 	_light = OmniLight3D.new()
 	_light.light_color = pal.folk_flame
 	_light.omni_range = 3.2
 	_light.omni_attenuation = 1.4
 	_light.light_specular = 0.0
 	_light.shadow_enabled = false
-	_light.position = Vector3(-0.05 * L, H * 0.9, 0.0)
+	_light.position = Vector3(-0.05 * L, L * fish.height_ratio * 1.2, 0.0)
 	add_child(_light)
 	set_lit(COUNT)
 
@@ -96,6 +73,14 @@ func set_lit(n: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Les flammes suivent la peau qui ondule : c'est ce script qui donne la phase de la nage au modèle.
+	var body := get_parent() as MeshInstance3D
+	var strength: Variant = body.get_instance_shader_parameter(&"swim") if body != null else null
+	if strength != null:
+		var phase: float = _time * FishModel.wave(_fish)[3]
+		FishModel.set_phase(body, phase)
+		for k in _flames.size():
+			_flames[k].position.z = WICKS[k].z + FishModel.sway(_fish, WICKS[k].x, phase, float(strength))
 	if GameOptions.reduce_flashes:
 		return
 	for k in _flames.size():

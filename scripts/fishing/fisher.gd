@@ -35,6 +35,8 @@ const INSPECT_DURATION: float = 4.9
 ## Gestes d'attente : montre, barbe, chapeau, visière, étirement, pied qui tape.
 const FIDGET_LENGTHS: Array[float] = [2.8, 2.6, 2.2, 3.8, 3.4, 3.0]
 const WATCH_TWIST: float = 0.0
+## Part de la rotation du bras suivie par l'épaulette de la veste.
+const CAP_FOLLOW: float = 0.7
 ## Lanterne accrochée au dos : intensité moyenne (elle vacille autour).
 const LANTERN_ENERGY: float = 0.5
 
@@ -89,6 +91,7 @@ var rod_bend: float = 0.0
 var rod_tip: Marker3D
 var triangle_count: int = 0
 
+var _model: FisherModel
 var _pelvis: Node3D
 var _upper: Node3D
 var _head: Node3D
@@ -212,164 +215,55 @@ var _proxies: Array = []
 func _ready() -> void:
 	scale = Vector3.ONE * figure_scale
 	_rng.randomize()
-	var pal: Palette = Palette.get_default()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	var skin: Color = pal.fisher_skin
-	var pants: Color = pal.fisher_trousers
-	var sweater: Color = pal.fisher_sweater
-	var boots: Color = pal.fisher_boots
-	var vest: Color = pal.fisher_coat
-	var hair: Color = pal.fisher_hair
-	var leather: Color = pal.fisher_leather
-	var brass: Color = pal.fisher_brass
-	var mud: Color = pal.hamlet_soil
+	_model = FisherModel.new()
+	_build_legs()
+	_build_torso()
+	_build_arms()
+	_build_head()
+	triangle_count += _model.triangle_count
+	_model.apply_quality()
+	EventBus.graphics_changed.connect(_model.apply_quality)
 
+	_build_rod()
+	_apply_pose(0.0)
+
+
+## Bassin et jambes : hanche → genou → botte, chaque segment orienté vers -Y ; le pied s'articule à la cheville.
+func _build_legs() -> void:
 	_pelvis = _node(self, Vector3(0.0, SEAT_PELVIS_Y, 0.02))
-	var hips_mesh := LowPolyMesh.new()
-	LowPolyShapes.blob(hips_mesh, Vector3.ZERO, Vector3(0.168, 0.12, 0.148), 1, pants, rng, 0.0, 0.02)
-	# Poches arrière.
+	_model.attach(&"bassin", _pelvis)
 	for sx: float in [-1.0, 1.0]:
-		LowPolyShapes.beveled_box(hips_mesh, Transform3D(Basis(Vector3.RIGHT, 0.5) * Basis(Vector3.BACK, sx * 0.1),
-			Vector3(sx * 0.075, -0.01, 0.136)), Vector3(0.075, 0.07, 0.01), 0.003, pants.lightened(0.06 if sx > 0.0 else 0.02), rng)
-	_add_mesh(_pelvis, hips_mesh)
-
-	# Jambes : hanche → genou → botte, chaque segment orienté vers -Y.
-	for sx: float in [-1.0, 1.0]:
+		var side: String = "_g" if sx < 0.0 else "_d"
 		var hip: Node3D = _node(_pelvis, Vector3(sx * 0.1, -0.02, 0.0))
-		var thigh := LowPolyMesh.new()
-		LowPolyShapes.limb(thigh, Vector3.ZERO, Vector3(0.0, -THIGH, 0.0), 0.09, 0.075, 8, pants, rng, 0.03)
-		# Couture de côté, genouillère rapiécée, poche de cuisse à rabat (jambe droite).
-		LowPolyShapes.limb(thigh, Vector3(sx * 0.091, -0.02, 0.0), Vector3(sx * 0.077, -THIGH + 0.02, 0.0), 0.004, 0.004, 3,
-			pants.darkened(0.3))
-		LowPolyShapes.beveled_box(thigh, Transform3D(Basis(Vector3.RIGHT, 0.12) * Basis(Vector3.BACK, sx * 0.08),
-			Vector3(0.0, -0.385, -0.074)), Vector3(0.095, 0.1, 0.014), 0.005, pants.lightened(0.14), rng)
-		for k in 5:
-			LowPolyShapes.beveled_box(thigh, Transform3D(Basis.IDENTITY, Vector3(-0.04 + 0.02 * k, -0.338, -0.084)),
-				Vector3(0.004, 0.008, 0.004), 0.001, pal.folk_rope)
-		if sx > 0.0:
-			LowPolyShapes.beveled_box(thigh, Transform3D(Basis.IDENTITY, Vector3(0.085, -0.2, -0.005)), Vector3(0.022, 0.12, 0.1),
-				0.008, pants.lightened(0.05), rng)
-			LowPolyShapes.beveled_box(thigh, Transform3D(Basis.IDENTITY, Vector3(0.094, -0.142, -0.005)), Vector3(0.012, 0.035, 0.105),
-				0.005, pants.darkened(0.08), rng)
-			LowPolyShapes.blob(thigh, Vector3(0.1, -0.15, -0.005), Vector3.ONE * 0.007, 0, brass)
-		_add_mesh(hip, thigh)
+		_model.attach(StringName("cuisse" + side), hip)
 		var knee: Node3D = _node(hip, Vector3(0.0, -THIGH, 0.0))
-		var shin := LowPolyMesh.new()
-		LowPolyShapes.limb(shin, Vector3.ZERO, Vector3(0.0, -0.14, 0.0), 0.075, 0.072, 7, pants, rng)
-		# Botte de caoutchouc montante : revers, sangle à boucle, éclaboussures de boue.
-		LowPolyShapes.limb(shin, Vector3(0.0, -0.1, 0.0), Vector3(0.0, -0.45, -0.01), 0.082, 0.074, 8, boots, rng, 0.02)
-		LowPolyShapes.lathe(shin, PackedVector2Array([Vector2(0.08, -0.15), Vector2(0.093, -0.14), Vector2(0.094, -0.085),
-			Vector2(0.084, -0.075)]), 8, PackedColorArray([boots.lightened(0.1)]), Transform3D.IDENTITY, rng, 0.03)
-		LowPolyShapes.lathe(shin, PackedVector2Array([Vector2(0.081, -0.2), Vector2(0.085, -0.195), Vector2(0.085, -0.175),
-			Vector2(0.081, -0.17)]), 8, PackedColorArray([leather]), Transform3D.IDENTITY, rng)
-		LowPolyShapes.beveled_box(shin, Transform3D(Basis.IDENTITY, Vector3(sx * 0.084, -0.185, 0.0)), Vector3(0.008, 0.03, 0.03),
-			0.003, brass, rng)
-		for k in 7:
-			var a: float = rng.randf() * TAU
-			var y: float = rng.randf_range(-0.42, -0.3)
-			LowPolyShapes.blob(shin, Vector3(cos(a) * 0.078, y, sin(a) * 0.078), Vector3(0.016, 0.012, 0.016) * rng.randf_range(0.6, 1.3),
-				0, mud, rng, 0.2)
-		_add_mesh(knee, shin)
-		# Pied articulé à la cheville : il se pose à plat, roule du talon à la pointe.
+		_model.attach(StringName("tibia" + side), knee)
 		var ankle: Node3D = _node(knee, Vector3(0.0, -SHIN, 0.0))
-		var foot := LowPolyMesh.new()
-		LowPolyShapes.beveled_box(foot, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.035, -0.07)),
-			Vector3(0.135, 0.09, 0.2), 0.04, boots, rng)
-		LowPolyShapes.blob(foot, Vector3(0.0, -0.04, -0.165), Vector3(0.067, 0.047, 0.058), 1, boots.lightened(0.05), rng, 0.03, 0.02)
-		# Semelle épaisse, talon, crampons dessous, boue collée sur le côté.
-		LowPolyShapes.beveled_box(foot, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.08, -0.065)),
-			Vector3(0.146, 0.032, 0.28), 0.012, boots.darkened(0.5), rng)
-		LowPolyShapes.beveled_box(foot, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.066, 0.045)),
-			Vector3(0.12, 0.03, 0.07), 0.008, boots.darkened(0.55), rng)
-		for k in 4:
-			LowPolyShapes.beveled_box(foot, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.097, -0.17 + 0.05 * k)),
-				Vector3(0.13, 0.006, 0.014), 0.002, boots.darkened(0.6))
-		LowPolyShapes.blob(foot, Vector3(sx * 0.065, -0.06, -0.12), Vector3(0.012, 0.02, 0.04), 0, mud, rng, 0.2)
-		_add_mesh(ankle, foot)
+		_model.attach(StringName("pied" + side), ankle)
 		_hips.append(hip)
 		_knees.append(knee)
 		_ankles.append(ankle)
 
-	# Buste : pull de laine à col roulé, écharpe, talisman d'os, ceinture et ce qui y pend, dos de la veste cirée ;
-	# les deux pans de devant sont des pièces mobiles.
+
+## Buste d'un bloc (pull, dos de la veste, écharpe, ceinture et ce qui y pend), plus les deux pans mobiles.
+func _build_torso() -> void:
 	_upper = _node(_pelvis, Vector3.ZERO)
-	var torso := LowPolyMesh.new()
-	var tf: Transform3D = FisherBody.tilt()  # repère penché du buste
-	LowPolyShapes.lathe(torso, FisherBody.SHIRT_PROFILE, 12,
-		PackedColorArray([sweater.darkened(0.1), sweater, sweater.lightened(0.03), sweater, sweater.lightened(0.04), skin]),
-		tf, rng, 0.03, 0.8)
-	# Côtes du tricot, visibles entre les pans de la veste.
-	for k in 7:
-		var x: float = -0.06 + 0.02 * k
-		for y: float in [0.1, 0.3]:
-			var ends: Array[Vector3] = []
-			for yy: float in [y, y + 0.16]:
-				var r: float = lerpf(0.165, 0.184, clampf((yy - 0.02) / 0.4, 0.0, 1.0))
-				ends.append(tf * Vector3(x, yy, -0.8 * sqrt(r * r - x * x) - 0.001))
-			LowPolyShapes.limb(torso, ends[0], ends[1], 0.004, 0.004, 3, sweater.darkened(0.15))
-	LowPolyShapes.lathe(torso, PackedVector2Array([Vector2(0.07, 0.56), Vector2(0.098, 0.57), Vector2(0.104, 0.6),
-		Vector2(0.1, 0.645), Vector2(0.082, 0.665), Vector2(0.068, 0.66)]), 10,
-		PackedColorArray([sweater.lightened(0.06), sweater.lightened(0.02), sweater.lightened(0.08), sweater]), tf, rng, 0.03, 0.9)
-	LowPolyShapes.limb(torso, tf * Vector3(0.0, 0.58, 0.0), tf * Vector3(0.0, 0.7, -0.01), 0.058, 0.055, 7, skin, rng)
-	# Écharpe : un tour, un nœud sur le côté, deux pans effilochés qui pendent devant.
-	LowPolyShapes.lathe(torso, PackedVector2Array([Vector2(0.104, 0.6), Vector2(0.124, 0.612), Vector2(0.126, 0.64),
-		Vector2(0.108, 0.655)]), 10, PackedColorArray([pal.fisher_scarf, pal.fisher_scarf.darkened(0.08)]), tf, rng, 0.04, 0.9)
-	var knot: Vector3 = tf * Vector3(-0.06, 0.6, -0.1)
-	LowPolyShapes.blob(torso, knot, Vector3(0.035, 0.03, 0.028), 0, pal.fisher_scarf.darkened(0.05), rng, 0.15)
-	for tail: Vector3 in [Vector3(-0.05, 0.43, -0.148), Vector3(-0.02, 0.39, -0.152)]:
-		var end: Vector3 = tf * tail
-		LowPolyShapes.limb(torso, knot, end, 0.022, 0.02, 5, pal.fisher_scarf, rng, 0.04)
-		for k in 4:
-			LowPolyShapes.limb(torso, end + Vector3(-0.015 + 0.01 * k, 0.0, 0.0), end + Vector3(-0.015 + 0.012 * k, -0.035, -0.004),
-				0.004, 0.002, 3, pal.fisher_scarf.darkened(0.12))
-	# Talisman : petit poisson d'os sculpté, un œil rouge peint, au bout d'une cordelette.
-	var charm: Vector3 = tf * Vector3(0.035, 0.36, -0.152)
-	var cord: Vector3 = tf * Vector3(0.045, 0.5, -0.138)
-	LowPolyShapes.limb(torso, tf * Vector3(0.04, 0.57, -0.105), cord, 0.003, 0.003, 3, pal.folk_rope)
-	LowPolyShapes.limb(torso, cord, charm + Vector3(0.0, 0.02, 0.0), 0.003, 0.003, 3, pal.folk_rope)
-	LowPolyShapes.blob(torso, charm, Vector3(0.012, 0.03, 0.007), 0, pal.folk_bone, null, 0.0, 0.0)
-	torso.double_tri(charm + Vector3(0.0, -0.028, 0.0), charm + Vector3(-0.012, -0.045, 0.0), charm + Vector3(0.012, -0.045, 0.0),
-		pal.folk_bone.darkened(0.1), Vector3.BACK, 0.002)
-	LowPolyShapes.blob(torso, charm + Vector3(0.0, 0.016, -0.007), Vector3.ONE * 0.0035, 0, pal.folk_paint)
-	# Ceinture de cuir, boucle de laiton, couteau dans son étui sur la hanche droite, bourse au dos.
-	LowPolyShapes.lathe(torso, PackedVector2Array([Vector2(0.17, 0.0), Vector2(0.178, 0.012), Vector2(0.18, 0.055),
-		Vector2(0.172, 0.065)]), 12, PackedColorArray([leather]), tf, rng, 0.03, 0.82)
-	LowPolyShapes.beveled_box(torso, tf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.034, -0.146)),
-		Vector3(0.062, 0.05, 0.016), 0.006, brass, rng)
-	LowPolyShapes.beveled_box(torso, tf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.034, -0.156)),
-		Vector3(0.036, 0.026, 0.008), 0.003, leather.darkened(0.2))
-	var sheath := tf * Transform3D(Basis(Vector3.BACK, 0.18) * Basis(Vector3.UP, 0.6), Vector3(0.175, -0.02, 0.06))
-	LowPolyShapes.beveled_box(torso, sheath, Vector3(0.032, 0.13, 0.05), 0.012, leather.darkened(0.1), rng)
-	LowPolyShapes.limb(torso, sheath * Vector3(0.0, 0.06, 0.0), sheath * Vector3(0.0, 0.15, 0.0), 0.014, 0.016, 6,
-		pal.folk_bone.darkened(0.2), rng)
-	LowPolyShapes.blob(torso, sheath * Vector3(0.0, 0.155, 0.0), Vector3.ONE * 0.012, 0, brass)
-	var pouch := tf * Transform3D(Basis(Vector3.UP, -0.45), Vector3(0.09, -0.005, 0.165))
-	LowPolyShapes.beveled_box(torso, pouch, Vector3(0.09, 0.085, 0.045), 0.015, leather.lightened(0.08), rng)
-	LowPolyShapes.beveled_box(torso, pouch * Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0.0, 0.03, 0.022)),
-		Vector3(0.092, 0.04, 0.012), 0.006, leather, rng)
-	LowPolyShapes.blob(torso, pouch * Vector3(0.0, 0.012, 0.03), Vector3.ONE * 0.007, 0, brass)
-	# Lanterne de poche accrochée au dos de la ceinture, côté gauche : la seule lumière qu'il emporte.
-	var hook: Vector3 = tf * Vector3(-0.08, 0.03, 0.135)
-	var handle := Vector3(-0.085, 0.015, 0.2)
-	var lantern := Transform3D(Basis.IDENTITY, handle - Vector3(0.0, 0.135, 0.0))
-	LowPolyShapes.limb(torso, hook, handle, 0.005, 0.005, 4, brass.darkened(0.3))
-	LowPolyShapes.lathe(torso, PackedVector2Array([Vector2(0.0, 0.095), Vector2(0.045, 0.095), Vector2(0.012, 0.13),
-		Vector2(0.0, 0.135)]), 6, PackedColorArray([brass.darkened(0.3)]), lantern, null, 0.0)
-	LowPolyShapes.lathe(torso, PackedVector2Array([Vector2(0.0, -0.005), Vector2(0.04, -0.005), Vector2(0.042, 0.015),
-		Vector2(0.0, 0.015)]), 6, PackedColorArray([brass.darkened(0.3)]), lantern, null, 0.0)
-	for k in 4:
-		var a: float = TAU * k / 4.0 + PI * 0.25
-		LowPolyShapes.limb(torso, lantern * Vector3(cos(a) * 0.036, 0.01, sin(a) * 0.036),
-			lantern * Vector3(cos(a) * 0.036, 0.095, sin(a) * 0.036), 0.004, 0.004, 3, brass.darkened(0.35))
-	var flame := LowPolyMesh.new()
-	LowPolyShapes.lathe(flame, PackedVector2Array([Vector2(0.0, 0.015), Vector2(0.03, 0.015), Vector2(0.034, 0.055),
-		Vector2(0.03, 0.095), Vector2(0.0, 0.095)]), 6, PackedColorArray([pal.folk_flame]), lantern, null, 0.0)
-	var glow_mi := LowPolyShapes.make_instance(_upper, flame.commit(PondDecor.glow_material(pal)), Transform3D.IDENTITY, false)
-	triangle_count += flame.triangle_count
-	glow_mi.name = "Lanterne"
+	_model.attach(&"buste", _upper)
+	for sx: float in [-1.0, 1.0]:
+		var rest: Transform3D = FisherBody.flap_hinge(sx)
+		var flap: Node3D = _node(_upper, rest.origin)
+		flap.transform = rest
+		_model.attach(&"pan_g" if sx < 0.0 else &"pan_d", flap, rest.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(sx * 0.14, 0.07, -0.08)))
+		_flaps.append(flap)
+		_flap_rest.append(rest)
+	# Lanterne de poche accrochée au dos de la ceinture : la seule lumière qu'il emporte.
+	var pal: Palette = Palette.get_default()
+	var glass: MeshInstance3D = _model.attach(FisherModel.GLASS, _upper)
+	glass.name = "Lanterne"
+	glass.material_override = PondDecor.glow_material(pal)
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lantern = OmniLight3D.new()
-	_lantern.position = lantern * Vector3(0.0, 0.06, 0.0)
+	_lantern.position = Vector3(-0.085, -0.075, 0.205)
 	_lantern.light_color = pal.folk_flame
 	_lantern.light_energy = LANTERN_ENERGY
 	_lantern.omni_range = 3.4
@@ -381,157 +275,34 @@ func _ready() -> void:
 	_lantern.distance_fade_length = 10.0
 	_upper.add_child(_lantern)
 	LightHalo.attach(_lantern, 0.3, 0.7)
-	# Dos de la veste cirée : coutures, pièce sur le dos, capuche roulée sous le col.
-	FisherBody.vest_part(torso, FisherBody.FLAP_SIDES, FisherBody.VEST_SIDES - FisherBody.FLAP_SIDES,
-		Transform3D.IDENTITY, vest, rng)
-	for s: int in [4, 6, 8]:
-		var seam_a: float = PI * 1.5 + FisherBody.VEST_GAP + (TAU - 2.0 * FisherBody.VEST_GAP) * float(s) / float(FisherBody.VEST_SIDES)
-		FisherBody.vest_seam(torso, seam_a, vest.darkened(0.35))
-	var back_r: float = FisherBody.torso_radius(0.27)
-	var patch := tf * Transform3D(Basis(Vector3.BACK, 0.1) * Basis(Vector3.UP, 0.3),
-		Vector3(0.06, 0.27, FisherBody.SQUASH * sqrt(back_r * back_r - 0.0036) - 0.001))
-	LowPolyShapes.beveled_box(torso, patch, Vector3(0.1, 0.085, 0.008), 0.003, vest.lightened(0.16), rng)
-	for k in 8:
-		var u: float = -0.04 + 0.0115 * k
-		LowPolyShapes.beveled_box(torso, patch * Transform3D(Basis.IDENTITY, Vector3(u, 0.043, 0.005)), Vector3(0.003, 0.008, 0.003),
-			0.001, pal.folk_rope)
-	LowPolyShapes.blob(torso, tf * Vector3(0.0, 0.565, 0.1), Vector3(0.12, 0.045, 0.065), 1, vest.darkened(0.1), rng, 0.08, 0.03)
-	_add_mesh(_upper, torso)
-	for sx: float in [-1.0, 1.0]:
-		var rest: Transform3D = FisherBody.flap_hinge(sx)
-		var flap: Node3D = _node(_upper, rest.origin)
-		flap.transform = rest
-		_add_mesh(flap, FisherBody.flap_mesh(sx, pal, rng))
-		_flaps.append(flap)
-		_flap_rest.append(rest)
 
-	# Bras : épaule → coude → main. Manches longues du pull, coudières de cuir, poignets côtelés, mitaines,
-	# vieille montre de laiton au poignet gauche.
+
+## Bras : épaule → coude → main articulée. L'épaulette de la veste ne suit le bras qu'en partie.
+func _build_arms() -> void:
 	for sx: float in [-1.0, 1.0]:
+		var side: String = "_g" if sx < 0.0 else "_d"
 		var shoulder: Node3D = _node(_upper, Vector3(sx * SHOULDER.x, SHOULDER.y, SHOULDER.z))
-		var upper_arm := LowPolyMesh.new()
-		# Épaulette de la veste : suit l'épaule mais pas la rotation du bras.
-		var cap := LowPolyMesh.new()
-		LowPolyShapes.blob(cap, Vector3(-sx * 0.03, 0.004, 0.0), Vector3(0.077, 0.068, 0.076), 1, vest, rng, 0.02, 0.02)
-		LowPolyShapes.lathe(cap, PackedVector2Array([Vector2(0.066, -0.05), Vector2(0.074, -0.045), Vector2(0.073, -0.03)]), 8,
-			PackedColorArray([vest.darkened(0.2)]), Transform3D(Basis.IDENTITY, Vector3(-sx * 0.01, 0.0, 0.0)), rng)
-		var cap_node: Node3D = _node(_upper, shoulder.position)
-		_add_mesh(cap_node, cap)
-		_caps.append(cap_node)
-		LowPolyShapes.blob(upper_arm, Vector3(0.0, -0.004, 0.0), Vector3(0.064, 0.058, 0.064), 1, sweater, rng, 0.0, 0.02)
-		LowPolyShapes.limb(upper_arm, Vector3(0.0, -0.01, 0.0), Vector3(0.0, -0.29, 0.0), 0.062, 0.055, 8, sweater, rng, 0.03)
-		# Plis du tricot au creux du coude.
-		for k in 3:
-			LowPolyShapes.lathe(upper_arm, PackedVector2Array([Vector2(0.054, -0.2 - 0.025 * k), Vector2(0.06, -0.19 - 0.025 * k),
-				Vector2(0.054, -0.18 - 0.025 * k)]), 8, PackedColorArray([sweater.darkened(0.12)]), Transform3D.IDENTITY, rng)
-		_add_mesh(shoulder, upper_arm)
-		var elbow: Node3D = _node(shoulder, Vector3(0.0, -0.29, 0.0))
-		var forearm := LowPolyMesh.new()
-		LowPolyShapes.limb(forearm, Vector3.ZERO, Vector3(0.0, -0.2, 0.0), 0.052, 0.044, 8, sweater, rng, 0.03)
-		LowPolyShapes.blob(forearm, Vector3(0.0, -0.01, 0.043), Vector3(0.036, 0.045, 0.016), 0, leather.lightened(0.05), rng, 0.1)
-		for k in 4:
-			var y: float = -0.19 - 0.011 * k
-			LowPolyShapes.lathe(forearm, PackedVector2Array([Vector2(0.043, y), Vector2(0.047, y - 0.003), Vector2(0.047, y - 0.008),
-				Vector2(0.043, y - 0.011)]), 8, PackedColorArray([sweater.lightened(0.04 * float(k % 2))]), Transform3D.IDENTITY, rng)
-		LowPolyShapes.limb(forearm, Vector3(0.0, -0.225, 0.0), Vector3(0.0, -0.24, 0.0), 0.036, 0.035, 6, skin, rng)
-		if sx < 0.0:
-			LowPolyShapes.lathe(forearm, PackedVector2Array([Vector2(0.045, -0.178), Vector2(0.049, -0.174),
-				Vector2(0.05, -0.152), Vector2(0.046, -0.148)]), 8, PackedColorArray([leather]), Transform3D.IDENTITY, rng)
-			LowPolyShapes.lathe(forearm, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.017, 0.0), Vector2(0.017, 0.008),
-				Vector2(0.0, 0.009)]), 8, PackedColorArray([brass]), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(-0.049, -0.163, 0.0)))
-			LowPolyShapes.blob(forearm, Vector3(-0.058, -0.163, 0.0), Vector3(0.002, 0.012, 0.012), 0, pal.folk_bone.darkened(0.1))
-		_add_mesh(elbow, forearm)
+		_model.attach(StringName("epaule" + side), shoulder)
+		var cap: Node3D = _node(_upper, shoulder.position)
+		_model.attach(StringName("epaulette" + side), cap)
+		_caps.append(cap)
+		var elbow: Node3D = _node(shoulder, Vector3(0.0, -UPPER_ARM, 0.0))
+		_model.attach(StringName("coude" + side), elbow)
+		var wrist: Node3D = _node(elbow, Vector3(0.0, -FOREARM, 0.0))
+		_model.attach(StringName("main" + side), wrist)
 		_shoulders.append(shoulder)
 		_elbows.append(elbow)
-		var wrist: Node3D = _node(elbow, Vector3(0.0, -FOREARM, 0.0))
 		_wrists.append(wrist)
-		_hands.append(FisherBody.build_hand(wrist, sx, skin, leather.lightened(0.05), rng))
+		_hands.append(FisherBody.build_hand(wrist, sx, _model))
 
-	# Tête : visage tanné et creusé, nez cassé, cicatrice au sourcil, barbe poivre et sel, mèches qui dépassent
-	# du chapeau, oreilles décollées ; chapeau de feutre cabossé, avec ses mouches et un hameçon d'os.
+
+## Tête, visage mobile, et chapeau à part : il bouge un peu en retard sur la tête.
+func _build_head() -> void:
 	_head = _node(_upper, Vector3(0.0, 0.6, -0.06))
-	var head := LowPolyMesh.new()
-	LowPolyShapes.blob(head, Vector3(0.0, 0.16, 0.0), Vector3(0.143, 0.165, 0.15), 1, skin, rng, 0.03, 0.02)
-	LowPolyShapes.blob(head, Vector3(0.0, 0.17, 0.035), Vector3(0.152, 0.135, 0.14), 1, hair, rng, 0.05, 0.03)
-	# Arcades et orbites : un peu d'ombre sous le front.
-	for sx: float in [-1.0, 1.0]:
-		LowPolyShapes.blob(head, Vector3(sx * 0.052, 0.205, -0.13), Vector3(0.036, 0.012, 0.02), 0, skin.darkened(0.06), null, 0.0, 0.0)
-		LowPolyShapes.blob(head, Vector3(sx * 0.052, 0.18, -0.13), Vector3(0.028, 0.022, 0.012), 0, skin.darkened(0.3), null, 0.0, 0.0)
-		# Pommettes saillantes, joues creuses.
-		LowPolyShapes.blob(head, Vector3(sx * 0.083, 0.145, -0.11), Vector3(0.03, 0.02, 0.022), 0, skin.lightened(0.03), null, 0.0, 0.0)
-		# Oreille : pavillon, creux sombre.
-		LowPolyShapes.blob(head, Vector3(sx * 0.143, 0.15, 0.005), Vector3(0.022, 0.048, 0.035), 0, skin.darkened(0.04), null, 0.0, 0.0,
-			Basis(Vector3.UP, sx * 0.35))
-		LowPolyShapes.blob(head, Vector3(sx * 0.16, 0.15, -0.004), Vector3(0.006, 0.024, 0.016), 0, skin.darkened(0.3), null, 0.0, 0.0)
-	# Rides du front et pattes d'oie.
-	for k in 2:
-		LowPolyShapes.beveled_box(head, Transform3D(Basis.IDENTITY, Vector3(0.0, 0.226 + 0.012 * k, -0.139 + 0.004 * k)),
-			Vector3(0.07 - 0.012 * k, 0.003, 0.004), 0.001, skin.darkened(0.2))
-	for sx: float in [-1.0, 1.0]:
-		for k in 2:
-			LowPolyShapes.beveled_box(head, Transform3D(Basis(Vector3.BACK, sx * (0.3 - 0.5 * k)), Vector3(sx * 0.093, 0.178 - 0.01 * k, -0.116)),
-				Vector3(0.018, 0.0025, 0.004), 0.001, skin.darkened(0.2))
-	# Nez fort, un peu de travers, bout rougi.
-	LowPolyShapes.blob(head, Vector3(0.005, 0.145, -0.152), Vector3(0.025, 0.05, 0.034), 0, skin.darkened(0.05), rng, 0.08, 0.02,
-		Basis(Vector3.RIGHT, 0.25) * Basis(Vector3.BACK, 0.08))
-	LowPolyShapes.blob(head, Vector3(0.008, 0.112, -0.178), Vector3(0.022, 0.02, 0.02), 0, skin.lerp(pal.folk_paint, 0.15), null, 0.0, 0.0)
-	# Cicatrice pâle en travers du sourcil gauche.
-	LowPolyShapes.beveled_box(head, Transform3D(Basis(Vector3.BACK, 1.1), Vector3(-0.058, 0.21, -0.151)),
-		Vector3(0.036, 0.0045, 0.004), 0.001, pal.folk_face.lightened(0.05))
-	# Barbe courte et drue : menton, joues, mèches inégales, poivre et sel.
-	LowPolyShapes.blob(head, Vector3(0.0, 0.065, -0.09), Vector3(0.1, 0.065, 0.075), 1, hair, rng, 0.08, 0.05)
-	for sx: float in [-1.0, 1.0]:
-		LowPolyShapes.blob(head, Vector3(sx * 0.088, 0.095, -0.06), Vector3(0.05, 0.07, 0.06), 1, hair.darkened(0.12), rng, 0.08, 0.04)
-	for k in 11:
-		var x: float = -0.07 + 0.014 * k
-		var root := Vector3(x, 0.012 + 0.6 * absf(x), -0.135 + 0.5 * absf(x))
-		LowPolyShapes.limb(head, root, root + Vector3(x * 0.15, -0.04 - 0.012 * float(k % 3), -0.008), 0.012, 0.004, 4,
-			hair.darkened(0.25) if k % 3 == 0 else hair.lightened(0.08), rng, 0.04)
-	# Mèches grises qui dépassent du chapeau, derrière et sur les côtés.
-	for k in 9:
-		var a: float = PI * 0.05 + PI * 0.9 * k / 8.0
-		var p0 := Vector3(cos(a) * 0.14, 0.215, sin(a) * 0.12 + 0.02)
-		LowPolyShapes.limb(head, p0, p0 + Vector3(cos(a) * 0.035, -0.06 - 0.02 * float(k % 2), sin(a) * 0.04), 0.016, 0.004, 4,
-			hair.lightened(0.04 * float(k % 3)), rng, 0.04)
-	_face = FisherBody.build_face(_head, hair, skin, pal.folk_robe, pal.folk_bone, pal.folk_paint, rng)
-	# Chapeau à part : il bouge un peu en retard sur la tête. Feutre cabossé, bord qui tombe, ruban de cuir, mouches.
-	var hat := LowPolyMesh.new()
-	var felt: Color = pal.fisher_hat
-	var hat_t := Transform3D(Basis(Vector3.RIGHT, 0.08), Vector3.ZERO)
-	LowPolyShapes.lathe(hat, PackedVector2Array([
-		Vector2(0.12, -0.005), Vector2(0.2, -0.022), Vector2(0.272, -0.05), Vector2(0.282, -0.04), Vector2(0.24, -0.012),
-		Vector2(0.15, 0.03), Vector2(0.148, 0.07), Vector2(0.142, 0.12), Vector2(0.118, 0.158), Vector2(0.06, 0.172),
-		Vector2(0.0, 0.158)]), 14,
-		PackedColorArray([felt.darkened(0.15), felt.darkened(0.05), felt.darkened(0.2), felt, felt, felt, felt.lightened(0.04),
-			felt.lightened(0.06), felt.darkened(0.04), felt.darkened(0.1)]), hat_t, rng, 0.04, 1.0, 0.1)
-	LowPolyShapes.lathe(hat, PackedVector2Array([Vector2(0.149, 0.028), Vector2(0.155, 0.034), Vector2(0.154, 0.066),
-		Vector2(0.147, 0.072)]), 14, PackedColorArray([leather.darkened(0.1)]), hat_t, rng, 0.03)
-	# Trous et accroc dans le bord, pièce recousue sur la calotte.
-	for k in 3:
-		var a: float = 2.2 + 0.7 * k
-		LowPolyShapes.blob(hat, hat_t * Vector3(cos(a) * 0.235, -0.012, sin(a) * 0.235), Vector3(0.009, 0.004, 0.007), 0, felt.darkened(0.6),
-			null, 0.0, 0.0)
-	LowPolyShapes.beveled_box(hat, hat_t * Transform3D(Basis(Vector3.UP, 0.46) * Basis(Vector3.RIGHT, -0.1), Vector3(0.065, 0.11, 0.13)),
-		Vector3(0.05, 0.04, 0.006), 0.002, felt.lightened(0.12), rng)
-	# Mouches piquées dans le ruban, et un hameçon d'os.
-	var flies: Array = [[0.4, pal.folk_cloth], [1.1, pal.owl_feather], [2.4, pal.fisher_scarf.lightened(0.1)]]
-	for f: Array in flies:
-		var a: float = f[0]
-		var fc: Color = f[1]
-		var at: Vector3 = hat_t * Vector3(cos(a) * 0.157, 0.05, sin(a) * 0.157)
-		var out: Vector3 = hat_t.basis * Vector3(cos(a), 0.0, sin(a))
-		LowPolyShapes.blob(hat, at, Vector3(0.011, 0.018, 0.011), 0, fc, null, 0.0, 0.0)
-		hat.double_tri(at, at + out * 0.012 + Vector3(0.0, 0.06, 0.0), at + out * 0.02 + Vector3(0.0, 0.035, 0.025),
-			fc.lightened(0.15), out.cross(Vector3.UP), 0.002)
-	var bone_at: Vector3 = hat_t * Vector3(cos(-0.3) * 0.157, 0.04, sin(-0.3) * 0.157)
-	LowPolyShapes.limb(hat, bone_at + Vector3(0.0, 0.025, 0.0), bone_at - Vector3(0.0, 0.02, 0.0), 0.004, 0.003, 4, pal.folk_bone)
-	LowPolyShapes.limb(hat, bone_at - Vector3(0.0, 0.02, 0.0), bone_at + Vector3(0.012, -0.022, -0.004), 0.003, 0.002, 3, pal.folk_bone)
-	_add_mesh(_head, head)
+	_model.attach(&"tete", _head)
+	_face = FisherBody.build_face(_head, _model)
 	_hat = _node(_head, Vector3(0.0, 0.25, 0.0))
-	_add_mesh(_hat, hat)
-
-	_build_rod()
-	_apply_pose(0.0)
+	_model.attach(&"chapeau", _hat)
 
 
 ## Canne télescopique : poignée en liège, porte-moulinet, moulinet, et cinq brins qui coulissent
@@ -579,54 +350,59 @@ func set_gear(tiers: Dictionary) -> void:
 ## Maillage d'une pièce de la canne : créé la première fois, remplacé ensuite.
 func _gear_mesh(key: String, parent: Node3D, b: LowPolyMesh) -> void:
 	if _gear_parts.has(key):
-		(_gear_parts[key] as MeshInstance3D).mesh = b.commit(LowPolyShapes.MATTE)
+		(_gear_parts[key] as MeshInstance3D).mesh = b.commit_smooth(LowPolyShapes.MATTE)
 		return
-	var mi: MeshInstance3D = _add_mesh(parent, b)
+	triangle_count += b.triangle_count
+	var mi: MeshInstance3D = LowPolyShapes.make_instance(parent, b.commit_smooth(LowPolyShapes.MATTE))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_gear_parts[key] = mi
 
 
+## La canne disparaît du cadre pendant qu'on présente la prise.
+func show_rod(on: bool) -> void:
+	_rod.visible = on
+
+
 func _dress_rod() -> void:
 	var pal: Palette = Palette.get_default()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 31
 	var look: Dictionary = GearLook.rod(pal, int(_gear.get(&"canne", 0)))
 	var reel_tier: int = int(_gear.get(&"moulinet", 0))
 	var reel: Dictionary = GearLook.reel(pal, reel_tier)
 	var thread: Color = GearLook.line(pal, int(_gear.get(&"ligne", 0)))
-	var reel_body: Color = reel["body"]
-	var reel_metal: Color = reel["metal"]
+	# Métal patiné, accordé aux matières usées du pêcheur.
+	var reel_body: Color = (reel["body"] as Color).darkened(0.18)
+	var reel_metal: Color = (reel["metal"] as Color).darkened(0.3)
 	var cork: Color = pal.sand.darkened(0.12)
-	var metal: Color = look["metal"]
+	var metal: Color = (look["metal"] as Color).darkened(0.3)
 	var dark: Color = pal.text
 	var blank: Color = look["blank"]
 	var wrap: Color = look["wrap"]
 	var base := LowPolyMesh.new()
 	var id := Transform3D.IDENTITY
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.0, -0.33), Vector2(0.03, -0.325), Vector2(0.036, -0.29)]),
-		8, PackedColorArray([dark]), id, rng)
+		16, PackedColorArray([dark]), id)
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.036, -0.29), Vector2(0.038, -0.24), Vector2(0.036, -0.18),
-		Vector2(0.031, -0.12)]), 8, PackedColorArray([cork, cork.lightened(0.05), cork]), id, rng, 0.04)
+		Vector2(0.031, -0.12)]), 16, PackedColorArray([cork, cork.lightened(0.05), cork]), id)
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.031, -0.12), Vector2(0.03, -0.11), Vector2(0.028, -0.025),
-		Vector2(0.031, -0.015)]), 8, PackedColorArray([metal, dark, metal]), id, rng)
-	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.031, -0.015), Vector2(0.03, 0.08), Vector2(0.024, 0.11),
-		Vector2(0.022, 0.12)]), 8, PackedColorArray([cork, cork, wrap]), id, rng, 0.04)
+		Vector2(0.031, -0.015)]), 16, PackedColorArray([metal, dark, metal]), id)
+	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.031, -0.015), Vector2(0.03, 0.08), Vector2(0.0275, 0.112),
+		Vector2(0.022, 0.118)]), 16, PackedColorArray([cork, cork, wrap]), id)
 	# Moulinet sous la canne (côté -Z) : pied, corps, bobine garnie de fil, manivelle.
 	var reel_c: Vector3 = REEL_CENTER
-	LowPolyShapes.limb(base, Vector3(0.0, -0.075, -0.025), Vector3(0.0, -0.08, -0.1), 0.012, 0.016, 5, reel_body, rng)
-	LowPolyShapes.blob(base, reel_c, Vector3(0.04, 0.055, 0.042), 0, reel_body, rng, 0.04, 0.02)
+	LowPolyShapes.limb(base, Vector3(0.0, -0.075, -0.025), Vector3(0.0, -0.08, -0.1), 0.012, 0.016, 10, reel_body)
+	LowPolyShapes.blob(base, reel_c, Vector3(0.04, 0.055, 0.042), 2, reel_body, null, 0.0, 0.0)
 	LowPolyShapes.lathe(base, PackedVector2Array([Vector2(0.0, -0.025), Vector2(0.042, -0.02), Vector2(0.045, 0.0),
-		Vector2(0.04, 0.035), Vector2(0.045, 0.045), Vector2(0.02, 0.06), Vector2(0.0, 0.062)]), 8,
+		Vector2(0.04, 0.035), Vector2(0.045, 0.045), Vector2(0.02, 0.06), Vector2(0.0, 0.062)]), 18,
 		PackedColorArray([reel_metal, reel_metal, thread, reel_metal, reel_metal, reel_metal]),
-		Transform3D(Basis.IDENTITY, reel_c + Vector3(0.0, 0.045, 0.0)), rng)
-	LowPolyShapes.limb(base, reel_c + Vector3(0.045, 0.05, 0.0), reel_c + Vector3(0.02, 0.1, 0.025), 0.004, 0.004, 4, reel_metal, rng)
+		Transform3D(Basis.IDENTITY, reel_c + Vector3(0.0, 0.045, 0.0)))
+	LowPolyShapes.limb(base, reel_c + Vector3(0.045, 0.05, 0.0), reel_c + Vector3(0.02, 0.1, 0.025), 0.004, 0.004, 8, reel_metal)
 	_gear_mesh("base", _rod, base)
 	# Manivelle : simple, puis double à partir de la troisième allure.
 	var crank := LowPolyMesh.new()
-	LowPolyShapes.limb(crank, Vector3(-0.035, 0.0, 0.0), Vector3(-0.08, 0.0, 0.0), 0.008, 0.008, 5, reel_metal, rng)
+	LowPolyShapes.limb(crank, Vector3(-0.035, 0.0, 0.0), Vector3(-0.08, 0.0, 0.0), 0.008, 0.008, 10, reel_metal)
 	for side: float in ([-1.0, 1.0] if reel_tier >= 2 else [-1.0]):
-		LowPolyShapes.limb(crank, Vector3(-0.08, 0.0, 0.0), Vector3(-0.08, 0.05 * side, 0.0), 0.008, 0.008, 5, reel_metal, rng)
-		LowPolyShapes.blob(crank, Vector3(-0.097, 0.05 * side, 0.0), Vector3(0.022, 0.014, 0.014), 0, reel["knob"], null, 0.0, 0.0)
+		LowPolyShapes.limb(crank, Vector3(-0.08, 0.0, 0.0), Vector3(-0.08, 0.05 * side, 0.0), 0.008, 0.008, 10, reel_metal)
+		LowPolyShapes.blob(crank, Vector3(-0.097, 0.05 * side, 0.0), Vector3(0.022, 0.014, 0.014), 2, reel["knob"], null, 0.0, 0.0)
 	_gear_mesh("crank", _crank, crank)
 
 	var count: int = ROD_SECTIONS
@@ -639,20 +415,20 @@ func _dress_rod() -> void:
 		var r0: float = lerpf(r_base, r_tip, t0)
 		var r1: float = lerpf(r_base, r_tip, t1)
 		var m := LowPolyMesh.new()
-		LowPolyShapes.limb(m, Vector3.ZERO, Vector3(0.0, seg, 0.0), r0, r1, 6, blank, rng, 0.02, 0.2)
+		LowPolyShapes.limb(m, Vector3.ZERO, Vector3(0.0, seg, 0.0), r0, r1, 12, blank, null, 0.0, 0.2)
 		if i < count - 1:
 			LowPolyShapes.lathe(m, PackedVector2Array([Vector2(r1 + 0.002, seg - 0.05), Vector2(r1 + 0.004, seg - 0.045),
-				Vector2(r1 + 0.004, seg - 0.005), Vector2(r1 + 0.002, seg)]), 6, PackedColorArray([metal]), id, rng)
+				Vector2(r1 + 0.004, seg - 0.005), Vector2(r1 + 0.002, seg)]), 12, PackedColorArray([metal]), id)
 		# Anneau guide-fil (côté moulinet) avec sa ligature.
 		var gy: float = seg - 0.12 if i < count - 1 else seg - 0.01
 		var gr: float = lerpf(0.028, 0.012, t0)
 		var stand: float = r1 + lerpf(0.05, 0.02, t0)
 		LowPolyShapes.lathe(m, PackedVector2Array([Vector2(r1 + 0.001, gy - 0.025), Vector2(r1 + 0.004, gy - 0.02),
-			Vector2(r1 + 0.004, gy + 0.02), Vector2(r1 + 0.001, gy + 0.025)]), 6, PackedColorArray([wrap]), id, rng)
-		LowPolyShapes.limb(m, Vector3(0.0, gy - 0.012, -r1), Vector3(0.0, gy, -stand), 0.004, 0.004, 4, metal, rng)
+			Vector2(r1 + 0.004, gy + 0.02), Vector2(r1 + 0.001, gy + 0.025)]), 12, PackedColorArray([wrap]), id)
+		LowPolyShapes.limb(m, Vector3(0.0, gy - 0.012, -r1), Vector3(0.0, gy, -stand), 0.004, 0.004, 8, metal)
 		LowPolyShapes.lathe(m, PackedVector2Array([Vector2(gr * 0.72, 0.0), Vector2(gr, 0.0), Vector2(gr, 0.007),
-			Vector2(gr * 0.72, 0.007), Vector2(gr * 0.72, 0.0)]), 7, PackedColorArray([metal]),
-			Transform3D(Basis.IDENTITY, Vector3(0.0, gy, -stand - gr * 0.85)), rng)
+			Vector2(gr * 0.72, 0.007), Vector2(gr * 0.72, 0.0)]), 16, PackedColorArray([metal]),
+			Transform3D(Basis.IDENTITY, Vector3(0.0, gy, -stand - gr * 0.85)))
 		_gear_mesh("brin%d" % i, _sections[i], m)
 
 
@@ -964,6 +740,7 @@ func _apply_pose(delta: float) -> void:
 			fk_wr = fk_wr.slerp(grip[1].inverse() * grip[2], gw)
 		fk_sh = _clear_arm(i, fk_sh, fk_el, fk_wr, maxf(w, gw), delta)
 		_shoulders[i].basis = fk_sh.orthonormalized()
+		_caps[i].basis = Basis.IDENTITY.slerp(_shoulders[i].basis, CAP_FOLLOW)
 		_elbow_dir[i] = -fk_sh.y.normalized()
 		_elbows[i].basis = fk_el.orthonormalized()
 		_wrists[i].basis = fk_wr.orthonormalized()
@@ -1367,20 +1144,20 @@ func _update_expression(delta: float, blink: float) -> void:
 		if expression == &"neutre":
 			t = lerpf(t, winded[k], _exertion)
 		_expr[k] = AnimMath.damp(_expr[k], t, 11.0, delta)
-	(_face["eyes"] as Node3D).scale = Vector3(1.0, maxf(0.08, _expr[2] * (1.0 - blink)), 1.0)
+	# Paupières : 1 = regard fatigué du repos, 0 = fermées ; elles tournent autour de l'œil.
+	var open: float = lerpf(1.0, _expr[2], 0.6 if _expr[2] < 1.0 else 1.0) * (1.0 - blink)
 	for i in 2:
 		var sx: float = -1.0 if i == 0 else 1.0
+		(_face["lids"][i] as Node3D).rotation.x = FisherBody.LID_CLOSE * (1.0 - open)
 		var brow: Node3D = _face["brows"][i]
-		brow.position.y = 0.216 + 0.011 * _expr[0] - 0.004 * blink
-		brow.rotation.z = -sx * (0.1 + 0.32 * _expr[1])
+		brow.position.y = FisherBody.BROW.y + 0.010 * (_expr[0] - 0.15) - 0.004 * blink
+		brow.rotation.z = -sx * 0.30 * (_expr[1] + 0.2)
 		var half: Node3D = _face["stache"][i]
-		half.rotation.z = sx * 0.42 * _expr[3]
-		half.position.y = 0.104 + 0.004 * _expr[4]
-		var cheek: Node3D = _face["cheeks"][i]
-		cheek.position.y = 0.12 + 0.01 * maxf(0.0, _expr[3])
-		cheek.scale = Vector3.ONE * (1.0 + 0.14 * maxf(0.0, _expr[3]))
-	(_face["mouth"] as Node3D).scale = Vector3(1.0 + 0.25 * _expr[3], maxf(0.05, _expr[4]), clampf(_expr[4] * 3.0, 0.05, 1.0))
-
+		half.rotation.z = sx * 0.36 * (_expr[3] - 0.4)
+		half.position.y = FisherBody.STACHE.y + 0.004 * _expr[4]
+	# La mâchoire emporte la barbe ; la bouche s'ouvre derrière la moustache.
+	(_face["jaw"] as Node3D).rotation.x = -0.07 * _expr[4]
+	(_face["mouth"] as Node3D).scale = Vector3(1.0 + 0.2 * _expr[3], maxf(0.05, _expr[4]), clampf(_expr[4] * 3.0, 0.05, 1.0))
 
 func _update_reaction(delta: float) -> void:
 	if _reaction == &"":
@@ -1630,7 +1407,3 @@ func _node(parent: Node3D, pos: Vector3) -> Node3D:
 	parent.add_child(n)
 	return n
 
-
-func _add_mesh(parent: Node3D, b: LowPolyMesh) -> MeshInstance3D:
-	triangle_count += b.triangle_count
-	return LowPolyShapes.make_instance(parent, b.commit(LowPolyShapes.MATTE))

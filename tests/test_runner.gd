@@ -35,7 +35,6 @@ func _run() -> void:
 	_test_catch_and_buy()
 	_test_save_roundtrip()
 	_test_rarity_table()
-	_test_rarity_draws()
 	_test_mutations()
 	_test_collection()
 	_test_old_saves()
@@ -53,18 +52,19 @@ func _run() -> void:
 	_test_meta_save()
 	_test_village_hud()
 	_test_run_cycle()
+	_test_fisher_model()
 	_test_fisher_animations()
 	_test_footsteps()
 	_test_sounds()
-	_test_catch_show()
 	_test_walkable_shore()
 	_test_pond_life()
 	_test_night()
 	_test_watcher_pressure()
-	_test_fight_styles()
 	_test_gear_looks()
 	_test_fish_patterns()
 	_test_boss()
+	_test_descent_rules()
+	_test_eyes()
 	_test_river()
 	print("\n%d vérifications, %d échec(s)." % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -97,6 +97,26 @@ func _test_fisher_animations() -> void:
 		closest["d"] = minf(closest["d"], x.left_arm_rod_distance()))
 	_check(closest["d"] > 0.065, "pêcheur assis : avant-bras gauche à côté de la canne (%.0f mm)" % (closest["d"] * 1000.0))
 	lab.queue_free()
+
+
+## Le modèle lisse du pêcheur habille toutes les articulations, dans un budget de triangles.
+func _test_fisher_model() -> void:
+	var f := Fisher.new()
+	add_child(f)
+	var joints: Array[Node3D] = [f._pelvis, f._upper, f._head, f._hat, f._face["jaw"], f._face["mouth"]]
+	for list: Array in [f._hips, f._knees, f._ankles, f._flaps, f._shoulders, f._caps, f._elbows, f._wrists,
+			f._face["lids"], f._face["brows"], f._face["stache"]]:
+		joints.append_array(list)
+	for hand: Dictionary in f._hands:
+		for finger: Array in hand["fingers"]:
+			joints.append_array(finger)
+		joints.append_array(hand["thumb"])
+	var dressed: int = 0
+	for n: Node3D in joints:
+		dressed += int(n.get_children().any(func(c: Node) -> bool: return c is MeshInstance3D and (c as MeshInstance3D).mesh != null))
+	_check(joints.size() == 56 and dressed == joints.size(), "pêcheur : %d articulations habillées sur %d" % [dressed, joints.size()])
+	_check(f.triangle_count < 70000, "pêcheur : budget de triangles (%d)" % f.triangle_count)
+	f.queue_free()
 
 
 ## Course : le pied posé recule exactement à la vitesse du sol (il ne glisse pas) et il existe une phase de vol.
@@ -160,18 +180,6 @@ func _test_sounds() -> void:
 
 
 ## La mise en scène rend toujours le temps normal, même coupée en plein ralenti.
-func _test_catch_show() -> void:
-	for how: String in ["release", "free"]:
-		var show := CatchShow.spawn(self, CatchShow.MYTHIC, Color.RED, Vector3.ZERO)
-		for i in 20:
-			show.drive(0.2 + i * 0.01, 0.75, 4.75, Vector3.ZERO, 0.016 * Engine.time_scale)
-		_check(Engine.time_scale < 0.8, "mise en scène : ralenti actif")
-		if how == "release":
-			show.release()
-		show.free()
-		_check(Engine.time_scale == 1.0, "mise en scène (%s) : temps rétabli" % how)
-
-
 ## Le décor ne coupe aucun chemin : depuis le ponton, on atteint à pied chaque lieu et tout le tour de l'étang.
 func _test_walkable_shore() -> void:
 	var zone := PondZone.new()
@@ -233,7 +241,7 @@ func _test_walkable_shore() -> void:
 		_check(zone.village.place_near(place["approach"]) == place, "village : E devant %s ouvre ce lieu" % place["name"])
 	# Folklore de la zone 1 : tout est posé (rien n'a manqué de place), et rien ne coupe le chemin (vérifié plus haut).
 	var folk: FolkDecor = zone.folk
-	var wanted := {"effigies": 4, "totems": 3, "autels": 2, "sechoirs": 1, "pierres": 6, "barques": 4, "brume": 6,
+	var wanted := {"effigies": 4, "totems": 3, "autels": 2, "sechoirs": 1, "pierres": 6, "barques": 4,
 		"poupees": 4, "empreintes": 4}
 	for kind: String in wanted:
 		_check(int(folk.counts.get(kind, 0)) >= int(wanted[kind]),
@@ -262,6 +270,18 @@ func _test_walkable_shore() -> void:
 	_check(hamlet.bell_point.is_finite(), "hameau : la chapelle a sa cloche")
 	_check(hamlet._windows.size() >= 3, "hameau : quelques fenêtres encore éclairées")
 	_check(zone.life.owls.size() >= 3, "faune : des chouettes perchées (%d)" % zone.life.owls.size())
+	# Abords : lieux du second plan posés et atteignables par leur chemin, carte garnie.
+	var around: Dictionary = zone.surroundings.counts
+	for kind: Array in [["maisons_pierre", 3], ["objets", 180], ["clotures", 150], ["plantes", 2500]]:
+		_check(int(around[kind[0]]) >= int(kind[1]), "abords : %s (%d, au moins %d)" % [kind[0], int(around[kind[0]]), int(kind[1])])
+	for id: StringName in PondZone.OUTER_SITES:
+		var from: Vector2 = zone.walk_point(PondZone.OUTER_SITES[id][0])
+		var heart: Vector3 = zone.outer_sites[id] * Vector3(0.0, 0.0, -float(PondZone.OUTER_SITES[id][2]) * PondZone.OUTER_DOOR)
+		var shut: Array[int] = []
+		for k in 101:
+			if not zone.can_stand(from.lerp(Vector2(heart.x, heart.z), k / 100.0)):
+				shut.append(k)
+		_check(shut.is_empty(), "abords : le chemin jusqu'à « %s » est libre (bouché aux %% : %s)" % [id, shut])
 	var r := RandomNumberGenerator.new()
 	r.seed = 5
 	var calm: float = 0.0
@@ -349,27 +369,187 @@ func _test_fish_patterns() -> void:
 	for id: StringName in EM.species:
 		var f: FishData = EM.species[id]
 		_check(f.pattern != FishData.Pattern.NONE, "%s : un motif" % id)
-		var shapes: Array[Dictionary] = FishPattern.shapes(f)
-		_check(shapes.size() > 4, "%s : motif dessiné (%d formes)" % [id, shapes.size()])
-		var inside: bool = true
-		for s: Dictionary in shapes:
-			for p: Vector2 in s["points"]:
-				inside = inside and p.x >= 0.029 and p.x <= 0.971 and p.y >= -0.001 and p.y <= 5.001
-		_check(inside, "%s : motif dans les limites du flanc" % id)
-		var t0: int = Time.get_ticks_usec()
-		var mesh: ArrayMesh = FishMeshBuilder.build(f, hash(f.id))
-		var ms: float = (Time.get_ticks_usec() - t0) / 1000.0
-		var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var plain: FishData = f.duplicate()
-		plain.pattern = FishData.Pattern.NONE
-		var bare: PackedVector3Array = FishMeshBuilder.build(plain, hash(f.id)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		_check(verts.size() > bare.size(), "%s : motif posé sur le modèle" % id)
-		_check(verts.size() / 3.0 < 2500.0, "%s : modèle léger (%d triangles, %.1f ms)" % [id, verts.size() / 3.0, ms])
+		_check(ResourceLoader.exists(FishIcon.FOLDER + String(id) + ".png"), "%s : son portrait existe (tools/portraits)" % id)
+		var mesh: Mesh = FishModel.mesh(f)
+		_check(mesh != null and mesh.get_surface_count() == 1, "%s : son modèle existe" % id)
+		_check(_triangles(mesh) < 15000, "%s : modèle raisonnable (%d triangles)" % [id, _triangles(mesh)])
+		_check(FishModel.material(f).get_shader_parameter(&"albedo_texture") is Texture2D, "%s : sa peinture existe" % id)
+		_check(FishModel.material(f, [&"dore"]) != FishModel.material(f) and FishModel.material(f, [&"geant"]) == FishModel.material(f),
+			"%s : robe dorée, robe ordinaire du géant" % id)
 		var box: AABB = mesh.get_aabb()
-		_check(box.size.x < f.length * 1.45 and box.size.y < f.length * (f.height_ratio * 2.2 + 0.3), "%s : rien ne dépasse du corps" % id)
+		_check(box.size.x > f.length and box.size.x < f.length * 1.45 and box.size.y < f.length * (f.height_ratio * 2.2 + 0.3),
+			"%s : le modèle a la taille de sa fiche" % id)
 
 
-## Boss de l'étang (la Vieille Mère) : hors du tirage, appelé par l'offrande, trois phases, la moitié du quota.
+## Descente : issues bien réparties, casse qui monte avec la profondeur, frénésie sans casse, effet du matériel,
+## zones et espèces cohérentes, et un équilibre qui tient (un joueur prudent passe, la chance ne fait pas tout).
+func _test_descent_rules() -> void:
+	const BREAK: int = DescentRules.Outcome.BREAK
+	var last: float = -1.0
+	var ok: bool = true
+	var strong := DescentRules.Mods.new()
+	strong.line = 1.0
+	strong.plunge = 1.0
+	strong.steady = 0.9
+	strong.clean = 0.9
+	for lv in 25:
+		for m: DescentRules.Mods in [null, strong]:
+			var total: float = 0.0
+			for p: float in DescentRules.chances(lv, false, m):
+				total += p
+				ok = ok and p >= 0.0
+			ok = ok and is_equal_approx(total, 1.0)
+		var c: Array[float] = DescentRules.chances(lv, false)
+		ok = ok and c[BREAK] >= last
+		last = c[BREAK]
+	_check(ok, "descente : les chances font 100 %, la casse monte avec la profondeur")
+	var wild: Array[float] = DescentRules.chances(12, true)
+	_check(wild[BREAK] == 0.0 and wild[DescentRules.Outcome.UP] == 0.0, "descente : pendant la frénésie, rien ne casse")
+	var bare: Array[float] = DescentRules.chances(10, false)
+	var geared: Array[float] = DescentRules.chances(10, false, strong)
+	_check(_near(geared[BREAK], bare[BREAK] * 0.5) and geared[DescentRules.Outcome.DOUBLE] > bare[DescentRules.Outcome.DOUBLE]
+		and geared[DescentRules.Outcome.UP] < bare[DescentRules.Outcome.UP] and geared[DescentRules.Outcome.SNAG] < bare[DescentRules.Outcome.SNAG],
+		"descente : le matériel agit sur les quatre issues")
+	var safe := DescentRules.Mods.new()
+	safe.safe = DescentRules.SAFE_LEVEL
+	_check(DescentRules.chances(4, false, safe)[BREAK] == 0.0 and DescentRules.chances(5, false, safe)[BREAK] > 0.0,
+		"descente : le premier lancer ne casse pas avant 16 m")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	for zone: StringName in EM.ZONES:
+		var map: DescentMap = EM.descent(zone)
+		_check(map.zone == zone and map.layers.size() == 7 and map.boss_lair < map.bottom(),
+			"%s : sept zones sous l'eau, la tanière au-dessus du fond" % zone)
+		var found: Dictionary = {}
+		for l: DescentLayer in map.layers:
+			for id: StringName in l.species:
+				found[id] = true
+				_check(EM.species.has(id) and (EM.species[id] as FishData).zone == zone, "%s : %s y vit" % [l.display_name, id])
+		_check(found.size() == EM.zone_species(zone).size(), "%s : chaque espèce vit quelque part" % zone)
+		var inside: bool = true
+		for i in 600:
+			var lv: int = rng.randi_range(0, map.bottom())
+			inside = inside and EM.draw_fish(zone, lv, rng.randi_range(0, 5), {}, rng).id in map.layer_at(lv).species
+		_check(inside, "%s : on ne pêche que les poissons de la zone atteinte" % zone)
+	_check(EM.draw_fish(&"etang", 1, 5, {}, rng).rarity == &"rare" and EM.draw_fish(&"etang", 20, 0, {}, rng).rarity == &"epique",
+		"descente : le rang est ramené à ce que la zone peut donner")
+	for zone: StringName in EM.ZONES:
+		var from: int = Time.get_ticks_msec()
+		var deep: DescentSet = DescentSet.for_map(EM.descent(zone))
+		add_child(deep)
+		deep.build()
+		print("  dessous de %s construit en %d ms" % [zone, Time.get_ticks_msec() - from])
+		_check(deep._zones.size() == 7 and deep.life._fish.size() > 30 and not deep.life._boss.is_empty() and deep.life._drowned.size() > 3,
+			"%s : décor, poissons et boss sous l'eau" % zone)
+		deep.free()
+	# Des manches 1-A entières jouées à profondeur fixe : prudent, on passe souvent ; en visant le fond, rarement.
+	var wins: Dictionary = {}
+	var under: DescentMap = EM.descent(&"etang")
+	for stop: int in [6, 24]:
+		wins[stop] = 0
+		for run in 300:
+			var gold: float = 0.0
+			for k in RS.CASTS:
+				var trail := EyeRules.Trail.new(under.layers.size())
+				var lv: int = _simulated_dive(stop, rng, trail)
+				if lv > 0:
+					var eyes: Array[EyeRules.Eye] = EyeRules.roll(lv, trail, under, DescentRules.Mods.new(), rng)
+					var luck: float = EyeRules.luck(eyes)
+					var f: FishData = EM.draw_fish(&"etang", lv, DescentRules.rank(luck, rng), {}, rng)
+					gold += EM.base_worth(f) * 1.06 * EyeRules.gold(eyes)
+			wins[stop] += 1 if gold >= RS.quota_for(1).to_float() else 0
+	print("  1-A : %d %% en s'arrêtant à 24 m, %d %% en visant le fond" % [wins[6] / 3, wins[24] / 3])
+	_check(wins[6] > 200 and wins[24] < 90, "équilibre : la prudence paie en 1-A, viser le fond non")
+
+
+## Joue une descente jusqu'au palier `stop` ; 0 si la ligne casse.
+func _simulated_dive(stop: int, rng: RandomNumberGenerator, trail: EyeRules.Trail) -> int:
+	var lv: int = DescentRules.PERFECT_LEVEL
+	var streak: int = 0
+	var wild: int = 0
+	while lv < stop or wild > 0:
+		var was: int = lv
+		var mad: bool = wild > 0
+		var got: DescentRules.Outcome = DescentRules.draw(lv, mad, rng)
+		match got:
+			DescentRules.Outcome.BREAK:
+				return 0
+			DescentRules.Outcome.UP:
+				lv -= 1
+			DescentRules.Outcome.SNAG:
+				pass
+			var out:
+				lv = mini(lv + (2 if out == DescentRules.Outcome.DOUBLE else 1), 24)
+				if wild > 0:
+					wild -= 1
+				else:
+					streak += 1
+					if streak == DescentRules.FRENZY_AT:
+						wild = DescentRules.FRENZY_DIVES
+						streak = 0
+		trail.note(got, was, lv, mad)
+		if lv >= 24:
+			break
+	return lv
+
+
+## Yeux du Guetteur : fourchettes par zone, bonus, malus, yeux spéciaux et objets.
+func _test_eyes() -> void:
+	var map: DescentMap = EM.descent(&"etang")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var plain := DescentRules.Mods.new()
+	var calm := EyeRules.Trail.new(7)
+	_check(EyeRules.count(0, map) == 0 and EyeRules.count(3, map) == 1 and EyeRules.count(4, map) == 2 and EyeRules.count(24, map) == 7,
+		"yeux : un par zone entamée, sept au plus")
+	var rough := EyeRules.Trail.new(7)
+	rough.note(DescentRules.Outcome.SNAG, 4, 4, false)       # Vase : accroc
+	rough.note(DescentRules.Outcome.DOUBLE, 5, 7, false)     # Barques : plongée
+	rough.note(DescentRules.Outcome.DOUBLE, 9, 11, true)     # Village : pendant la frénésie, rien ne compte
+	var tame := DescentRules.Mods.new()
+	tame.tame = true
+	var ok: bool = true
+	var kinds: Dictionary = {}
+	for i in 3000:
+		for m: DescentRules.Mods in [plain, tame]:
+			var eyes: Array[EyeRules.Eye] = EyeRules.roll(13, rough, map, m, rng)
+			for k in eyes.size():
+				var e: EyeRules.Eye = eyes[k]
+				kinds[e.kind] = true
+				ok = ok and e.value >= 1
+				if e.kind == EyeRules.Kind.PLAIN:
+					ok = ok and e.base >= map.layers[k].eye_min and e.base <= map.layers[k].eye_max
+					var by: int = [1, 0 if m.tame else -1, 2, 0, 0][k]
+					ok = ok and e.value == maxi(e.base + by, 1)
+	_check(ok, "yeux : fourchette de la zone, +1 plongée, +1 sans accroc, -1 accroc (sauf Collyre), rien en frénésie")
+	_check(kinds.size() == 5, "yeux : les quatre yeux spéciaux apparaissent")
+	var eyes: Array[EyeRules.Eye] = EyeRules.forced("25j", map, plain)
+	_check(EyeRules.luck(eyes) == 50.0 and eyes[2].source == 1, "œil jumeau : copie le plus fort")
+	eyes = EyeRules.forced("35s", map, plain)
+	_check(EyeRules.luck(eyes) == 50.0 and eyes[0].closed, "œil de sang : ×10, un œil fermé")
+	eyes = EyeRules.forced("3dad", map, plain)
+	_check(EyeRules.luck(eyes) == 3.0 and EyeRules.gold(eyes) == 3.0, "deux yeux dorés : or ×3, chance intacte")
+	var needle := DescentRules.Mods.new()
+	needle.needle = 15
+	needle.twin = 0.15
+	var blood: int = 0
+	var twins: int = 0
+	ok = true
+	for i in 3000:
+		eyes = EyeRules.roll(12, calm, map, needle, rng)
+		for k in eyes.size():
+			twins += 1 if eyes[k].kind == EyeRules.Kind.TWIN else 0
+			if eyes[k].kind == EyeRules.Kind.BLOOD:
+				blood += 1
+				ok = ok and eyes[k].value == 15 and eyes[k].closes.size() <= 2
+	_check(ok and blood > 800 and twins > 1500, "Aiguille et Miroir : yeux de sang et jumeaux plus fréquents")
+
+
+func _triangles(mesh: Mesh) -> int:
+	return (mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+
+
+## Boss de l'étang (la Vieille Mère) : hors du tirage, appelé par l'offrande, la moitié du quota.
 func _test_boss() -> void:
 	var boss: FishData = EM.boss_of(&"etang")
 	_check(boss != null and boss.boss and boss.id == &"vieille_mere", "boss de l'étang : la Vieille Mère")
@@ -378,9 +558,8 @@ func _test_boss() -> void:
 	_check(not EM.species.has(boss.id) and not boss in EM.zone_species(&"etang"), "boss : jamais tiré au hasard")
 	_check(EM.fish_by_id(&"vieille_mere") == boss and EM.fish_by_id(&"gardon") == EM.species[&"gardon"], "boss : retrouvé par son nom")
 	_check(boss.size_min_cm >= 300.0 and boss.size_max_cm <= 400.0 and boss.barbels >= 0.45, "boss : 3 à 4 m, longs barbillons")
-	var mesh: ArrayMesh = FishMeshBuilder.build(boss, hash(boss.id))
-	_check(mesh.get_surface_count() == 1 and mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 2500, "boss : modèle léger")
-	var holder := MeshInstance3D.new()
+	_check(_triangles(FishModel.mesh(boss)) < 30000, "boss : modèle raisonnable")
+	var holder: MeshInstance3D = FishModel.instance(boss)
 	add_child(holder)
 	var candles := BossCandles.attach(holder, boss, 360.0 / 100.0 / boss.length)
 	_check(candles.lit == BossOrnament.COUNT, "boss : bougies allumées au départ")
@@ -391,49 +570,15 @@ func _test_boss() -> void:
 			shown += 1
 	_check(shown == 2, "boss : les bougies s'éteignent une à une (%d flammes)" % shown)
 	holder.free()
-	_check(BossStage.candles_lit(2, 0.6) == BossOrnament.COUNT and BossStage.candles_lit(3, 0.67) == BossOrnament.COUNT
-		and BossStage.candles_lit(3, 0.99) == 0, "boss : bougies soufflées pendant la phase 3")
-
-	# Combat : trois phases dans l'ordre, une phase gagnée reste gagnée ; plus long qu'une prise ordinaire.
-	var landed: int = 0
-	var phases_ok: bool = true
-	var longest: float = 0.0
-	for k in 8:
-		var m := FightModel.for_boss(0.3, 0.0, 500 + k)
-		var seen: Array[int] = [m.boss_phase]
-		var floor_ok: bool = true
-		while m.outcome == FightModel.Outcome.ONGOING and m.t < 240.0:
-			m.step(1.0 / 60.0, m.tension < m.zone_center)
-			if m.boss_phase != seen[-1]:
-				seen.append(m.boss_phase)
-			floor_ok = floor_ok and m.progress >= (m.boss_phase - 1) / 3.0 - 1e-6
-		if m.outcome == FightModel.Outcome.LANDED:
-			landed += 1
-			longest = maxf(longest, m.t)
-			phases_ok = phases_ok and seen == [1, 2, 3] and floor_ok
-	_check(landed >= 6, "boss : un joueur attentif la sort (%d/8)" % landed)
-	_check(phases_ok, "boss : phases 1, 2 puis 3, sans retour en arrière")
-	_check(longest > 28.0, "boss : combat long (%.0f s)" % longest)
-	var passive := FightModel.for_boss(0.3, 0.0, 7)
-	while passive.outcome == FightModel.Outcome.ONGOING and passive.t < 60.0:
-		passive.step(1.0 / 60.0, false)
-	_check(passive.outcome == FightModel.Outcome.ESCAPED, "boss : sans mouliner, elle se décroche")
-	var greedy := FightModel.for_boss(0.3, 0.0, 7)
-	while greedy.outcome == FightModel.Outcome.ONGOING and greedy.t < 60.0:
-		greedy.step(1.0 / 60.0, true)
-	_check(greedy.outcome == FightModel.Outcome.BROKE, "boss : en moulinant sans arrêt, la ligne casse")
-
-	# Le Passeur, boss de la Rivière : esturgeon cuirassé, lanterne au museau, il remonte le courant en phase 3.
+	# Le Passeur, boss de la Rivière : esturgeon cuirassé, lanterne au museau.
 	var passeur: FishData = EM.boss_of(&"riviere")
 	_check(passeur != null and passeur.id == &"passeur" and passeur.boss and passeur.zone == &"riviere", "Passeur : boss de la Rivière")
 	if passeur != null:
 		_check(not EM.species.has(passeur.id) and not passeur in EM.zone_species(&"riviere"), "Passeur : jamais tiré au hasard")
 		_check(passeur.size_min_cm >= 380.0 and passeur.size_max_cm <= 450.0, "Passeur : un esturgeon de 4 m")
-		_check(passeur.boss_finale == &"remonte" and boss.boss_finale == &"plonge", "Passeur : il remonte le courant, la Vieille Mère plonge")
-		_check(passeur.boss_cues.size() == 6 and boss.boss_cues.size() == 6 and passeur.boss_wake != "", "boss : leurs annonces sont écrites")
-		var pm: ArrayMesh = FishMeshBuilder.build(passeur, hash(passeur.id))
-		_check(pm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 2500, "Passeur : modèle léger")
-		var ph := MeshInstance3D.new()
+		_check(passeur.boss_cues.size() == 4 and boss.boss_cues.size() == 4 and passeur.boss_wake != "", "boss : leurs annonces sont écrites")
+		_check(_triangles(FishModel.mesh(passeur)) < 30000, "Passeur : modèle raisonnable")
+		var ph: MeshInstance3D = FishModel.instance(passeur)
 		add_child(ph)
 		var orn: BossOrnament = BossOrnament.attach_for(ph, passeur, 410.0 / 100.0 / passeur.length)
 		_check(orn is BossLantern and orn.lit == BossOrnament.COUNT, "Passeur : sa lanterne est allumée au départ")
@@ -441,26 +586,13 @@ func _test_boss() -> void:
 		orn.set_lit(2)
 		_check(glow.visible and orn.lit == 2, "Passeur : la lanterne vacille sans s'éteindre")
 		orn.set_lit(0)
-		_check(not glow.visible, "Passeur : la lanterne s'éteint à la fin de la phase 3")
-		var plates: int = 0
-		for c: Node in orn.get_children():
-			if c is MeshInstance3D:
-				plates += (c as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
-		_check(plates > 900, "Passeur : cuirasse de plaques et pièces de cuivre")
+		_check(not glow.visible, "Passeur : la lanterne s'éteint")
+		_check(FishModel.mesh(passeur).get_aabb().grow(0.02).has_point(BossLantern.HOOK), "Passeur : la lanterne pend au bout de sa tige")
 		ph.free()
 		var vh := MeshInstance3D.new()
 		add_child(vh)
 		_check(BossOrnament.attach_for(vh, boss, 1.0) is BossCandles, "Vieille Mère : toujours ses bougies")
 		vh.free()
-		# Courant ×2 en manche boss : un joueur attentif le sort quand même.
-		var won: int = 0
-		for k in 8:
-			var rm := FightModel.for_boss(0.3, 0.0, 900 + k)
-			rm.current = 2.0
-			while rm.outcome == FightModel.Outcome.ONGOING and rm.t < 240.0:
-				rm.step(1.0 / 60.0, rm.tension < rm.zone_center)
-			won += 1 if rm.outcome == FightModel.Outcome.LANDED else 0
-		_check(won >= 6, "Passeur : un joueur attentif le sort malgré le courant (%d/8)" % won)
 
 	# Offrande : seulement en manche boss, une fois par manche ; la valeur suit le quota.
 	RS.clear()
@@ -475,11 +607,11 @@ func _test_boss() -> void:
 	RS.from_save(saved)
 	_check(RS.boss_called(), "offrande : retenue par la sauvegarde")
 	RS.boss_over()
-	_check(not RS.boss_called() and not RS.can_call_boss(), "boss : ne revient pas une fois le combat fini")
+	_check(not RS.boss_called() and not RS.can_call_boss(), "boss : ne revient pas une fois pris ou perdu")
 	var half: float = RS.quota.to_float() * EM.BOSS_SHARE
-	var v_min: float = EM.boss_value(boss, boss.size_min_cm, false).to_float()
-	var v_max: float = EM.boss_value(boss, boss.size_max_cm, true).to_float()
-	_check(absf(v_min - half * 0.9) <= 1.0 and absf(v_max - half * 1.1 * 1.1) <= 1.0,
+	var v_min: float = EM.boss_value(boss, boss.size_min_cm).to_float()
+	var v_max: float = EM.boss_value(boss, boss.size_max_cm).to_float()
+	_check(absf(v_min - half * 0.9) <= 1.0 and absf(v_max - half * 1.1) <= 1.0,
 		"boss : vaut la moitié du quota (%.0f à %.0f pour %s)" % [v_min, v_max, RS.quota.format()])
 	_check(v_max < RS.quota.to_float(), "boss : pas assez seule pour remplir le quota")
 	RS.clear()
@@ -488,7 +620,7 @@ func _test_boss() -> void:
 
 ## La nuit ne finit jamais : couleurs fixes, la lune ne fait que glisser doucement.
 ## Zone 2 : la Rivière. Deux manches par zone, ses propres espèces, une carte où l'on tient debout,
-## un courant qui fait dériver le bouchon et tire sur la ligne (deux fois plus fort en manche boss).
+## un courant (deux fois plus fort en manche boss).
 func _test_river() -> void:
 	_check(RS.zone_of(1) == &"etang" and RS.zone_of(2) == &"etang" and RS.zone_of(3) == &"riviere" and RS.zone_of(4) == &"riviere",
 		"run : 1-A et 1-B à l'étang, 2-A et 2-B à la Rivière")
@@ -507,7 +639,7 @@ func _test_river() -> void:
 	rng.seed = 5
 	var only_river: bool = true
 	for i in 200:
-		only_river = only_river and EM.draw_fish(&"riviere", {}, false, rng).zone == &"riviere"
+		only_river = only_river and EM.debug_fish(&"riviere", rng).zone == &"riviere"
 	_check(only_river, "rivière : le tirage ne sort que des poissons de la Rivière")
 	RS.clear()
 	_check(RS.current_strength() == 0.0 and RS.current_zone() == &"etang", "hors run : l'étang, pas de courant")
@@ -611,29 +743,6 @@ func _test_river() -> void:
 	_check(int(w1["state"]) != RiverFolk.Fig.SHOWN or float(w1["alpha"]) > 0.5, "lavandière : celle qu'on ne regarde pas reste")
 	zone.free()
 
-	# Combat dans le courant : la ligne se tend seule, la zone verte monte ; un joueur attentif sort quand même
-	# chaque espèce de la Rivière, même en manche boss.
-	var hard: Array[String] = []
-	for f: FishData in river_fish:
-		for strength: float in [1.0, 2.0]:
-			var landed: int = 0
-			for k in 5:
-				var m := FightModel.for_fish(f, false, 0.3, 0.0, 300 + k)
-				m.current = strength
-				while m.outcome == FightModel.Outcome.ONGOING and m.t < f.fight_duration * 6.0 + 20.0:
-					m.step(1.0 / 60.0, m.tension < m.zone_center)
-				if m.outcome == FightModel.Outcome.LANDED:
-					landed += 1
-			if landed < 4:
-				hard.append("%s ×%d (%d/5)" % [f.id, int(strength), landed])
-	_check(hard.is_empty(), "courant : un joueur attentif sort chaque espèce de la Rivière (%s)" % ", ".join(hard))
-	var calm := FightModel.for_fish(gardon, false, 0.3, 0.0, 9)
-	var strong := FightModel.for_fish(gardon, false, 0.3, 0.0, 9)
-	strong.current = 2.0
-	for i in 60:
-		calm.step(1.0 / 60.0, false)
-		strong.step(1.0 / 60.0, false)
-	_check(strong.tension > calm.tension + 0.1, "courant : la ligne se tend sans mouliner")
 	RS.clear()
 
 
@@ -656,10 +765,24 @@ func _test_night() -> void:
 	var night_fill: float = float(s0["ambient"]) * (s0["ambient_color"] as Color).get_luminance()
 	_check(float(s0["light"]) < 1.0 and night_fill < 0.75 * pal.ambient.get_luminance(),
 		"nuit : plus sombre que l'ancien jour (ambiance %.2f)" % night_fill)
-	# Faisceaux de la silhouette : partent de ses yeux (même repère que le ciel peint) et restent devant le joueur.
-	var facing := Vector2(0.0, -1.0)
-	var eye_right: Vector3 = WatcherBeams.sky_direction(facing, Vector2(0.031, 0.1))
-	_check(eye_right.x > 0.0 and eye_right.z < 0.0 and eye_right.y > 0.0, "faisceaux : l'œil droit est à droite, devant, en hauteur")
+	# Le Guetteur : ses quatre morceaux et ses yeux existent ; son regard reste devant le joueur.
+	for bone: StringName in [&"corps", &"tete", &"machoire", &"patte"]:
+		_check(WatcherBody.mesh(bone) != null, "Guetteur : son modèle a une pièce « %s »" % bone)
+	# On se tourne de 100° d'un coup : il plonge, ne change de place que caché, et remonte devant le nouveau regard.
+	var w := SkyWatcher.new()
+	w.dir = Vector2(0.0, -1.0)
+	var jumped: bool = false
+	var top: float = 0.0
+	for k in 60 * 12:
+		var before: Vector2 = w.dir
+		var was: float = w.hidden
+		w.relocate(Vector2(0.0, -1.0) if k < 60 else Vector2(0.0, -1.0).rotated(1.75), 0.75, 1.0 / 60.0)
+		jumped = jumped or (absf(before.angle_to(w.dir)) > 0.01 and was < 1.0)
+		top = maxf(top, w.hidden)
+	_check(not jumped and top >= 1.0, "Guetteur : il ne change de place que caché derrière les montagnes")
+	_check(w.hidden == 0.0 and absf(w.dir.angle_to(Vector2(0.0, -1.0).rotated(1.75))) < 0.2, "Guetteur : il se relève là où l'on regarde")
+	w.free()
+	_check(WatcherBody.EYES.size() >= 20, "Guetteur : plein d'yeux (%d)" % WatcherBody.EYES.size())
 	var ahead_ok: bool = true
 	for i in range(0, 4000):
 		for b in 2:
@@ -668,90 +791,6 @@ func _test_night() -> void:
 	_check(ahead_ok, "faisceaux : le balayage reste devant le joueur")
 	_check(WatcherBeams.SWEEP_GAIN < 0.6 and WatcherBeams.SWEEP_RADIUS < 1.0,
 		"faisceaux : discrets quand ils balaient, pleine force seulement quand ils visent")
-
-
-## Joue un combat entier en accéléré (60 images par seconde). `policy` : 0 = joueur raisonnable
-## (mouline sous le centre de la zone), 1 = ne mouline jamais, 2 = mouline sans arrêt.
-func _play_fight(f: FishData, first: bool, policy: int, seed_: int, limit: float) -> FightModel:
-	var m := FightModel.for_fish(f, first, 0.3, 0.0, seed_)
-	var dt: float = 1.0 / 60.0
-	while m.outcome == FightModel.Outcome.ONGOING and m.t < limit:
-		var press: bool = m.tension < m.zone_center if policy == 0 else policy == 2
-		m.step(dt, press)
-	return m
-
-
-## Chaque espèce se bat à sa façon ; un joueur attentif les sort toutes, un joueur passif les perd.
-func _test_fight_styles() -> void:
-	var all: Array[FishData] = []
-	for f: FishData in EM.species.values():
-		all.append(f)
-	for path: String in ["res://resources/fish_reserve/carpe_etoiles.tres", "res://resources/fish_reserve/dipneuste.tres"]:
-		all.append(load(path) as FishData)
-	var styles: Dictionary = {}
-	var hard: Array[String] = []
-	var passive_lands: Array[String] = []
-	var escaped: int = 0
-	var greedy_ok: bool = true
-	for f: FishData in all:
-		styles[f.fight_style] = true
-		var landed: int = 0
-		for k in 5:
-			if _play_fight(f, false, 0, 1000 + k, f.fight_duration * 6.0 + 20.0).outcome == FightModel.Outcome.LANDED:
-				landed += 1
-		if landed < 4:
-			hard.append("%s (%d/5)" % [f.id, landed])
-		var passive: int = _play_fight(f, false, 1, 7, 40.0).outcome
-		if passive == FightModel.Outcome.LANDED:
-			passive_lands.append(String(f.id))
-		elif passive == FightModel.Outcome.ESCAPED:
-			escaped += 1
-		greedy_ok = greedy_ok and _play_fight(f, false, 2, 7, 40.0).outcome == FightModel.Outcome.BROKE
-	_check(hard.is_empty(), "combat : un joueur attentif sort chaque espèce (%s)" % ", ".join(hard))
-	_check(passive_lands.is_empty(), "combat : sans mouliner, on ne sort rien (%s)" % ", ".join(passive_lands))
-	_check(escaped * 4 >= all.size() * 3, "combat : sans mouliner, le poisson finit par se décrocher (%d/%d)" % [escaped, all.size()])
-	_check(greedy_ok, "combat : en moulinant sans arrêt, la ligne casse")
-	_check(styles.size() >= 7, "combat : au moins 7 façons de se battre parmi les espèces (%d)" % styles.size())
-	for v: int in FishData.FightStyle.values():
-		_check(FishData.FIGHT_STYLES.has(v), "combat : nom et conseil pour la façon %d" % v)
-
-	# Première prise de la run : docile, jamais perdue.
-	var gardon: FishData = EM.species[&"gardon"]
-	var tuto := _play_fight(gardon, true, 1, 3, 20.0)
-	_check(tuto.outcome == FightModel.Outcome.LANDED, "combat : la première prise ne peut pas échouer")
-
-	# Chaque façon se reconnaît à son comportement (poisson de référence, nervosité moyenne).
-	var probe := func(style: FishData.FightStyle) -> Dictionary:
-		var f := FishData.new()
-		f.fight_style = style
-		f.fight_duration = 60.0
-		f.fight_jerkiness = 0.5
-		var m := FightModel.for_fish(f, false, 0.3, 0.0, 42)
-		var r := {"cues": {}, "zmin": 1.0, "zmax": 0.0, "leap": false, "jolts": 0, "run": 0.0}
-		for i in 60 * 20:
-			m.step(1.0 / 60.0, m.tension < m.zone_center)
-			if m.cue != &"":
-				r["cues"][m.cue] = true
-			r["zmin"] = minf(r["zmin"], m.zone_center)
-			r["zmax"] = maxf(r["zmax"], m.zone_center)
-			r["leap"] = r["leap"] or m.leap >= 0.0
-			r["run"] = maxf(r["run"], m.run)
-			if m.jolt > 0.0:
-				r["jolts"] += 1
-		return r
-	var runner: Dictionary = probe.call(FishData.FightStyle.RUNNER)
-	_check(runner["cues"].has(&"rush") and float(runner["zmax"]) > 0.62 and float(runner["run"]) > 0.5,
-		"combat : le coureur prévient, file vers le large, et la zone monte")
-	var diver: Dictionary = probe.call(FishData.FightStyle.DIVER)
-	_check(diver["cues"].has(&"dive") and float(diver["zmin"]) < 0.4, "combat : le plongeur fait descendre la zone")
-	_check(probe.call(FishData.FightStyle.LEAPER)["leap"], "combat : le sauteur sort de l'eau")
-	var sulker: Dictionary = probe.call(FishData.FightStyle.SULKER)
-	_check(sulker["cues"].has(&"sulk") and float(sulker["zmax"]) > 0.62, "combat : celui qui se terre fait monter la zone")
-	_check(probe.call(FishData.FightStyle.SHAKER)["cues"].has(&"shake"), "combat : coups de tête annoncés")
-	var drifter: Dictionary = probe.call(FishData.FightStyle.DRIFTER)
-	_check(float(drifter["zmax"]) - float(drifter["zmin"]) > 0.35, "combat : la zone du poisson qui dérive va loin")
-	_check(int(probe.call(FishData.FightStyle.FRETFUL)["jolts"]) > 2 * int(probe.call(FishData.FightStyle.HEAVY)["jolts"]),
-		"combat : le frétillant donne bien plus d'à-coups que le poids mort")
 
 
 ## La silhouette du ciel se dresse quand les lancers filent sans que le quota suive.
@@ -816,13 +855,13 @@ func _test_catch_value() -> void:
 	var smallest: BigNumber = EM.catch_value(gardon, gardon.size_min_cm, false, 1.0)
 	_check(_near(smallest.to_float(), 4.0), "plus petit gardon : 5 × 0,8 = 4")
 	var big: BigNumber = EM.catch_value(gardon, gardon.size_max_cm, true, 2.0)
-	_check(_near(big.to_float(), roundf(5.0 * 1.5 * 1.25 * 2.0)), "taille max, Parfait, combo ×2 (arrondi)")
+	_check(_near(big.to_float(), roundf(5.0 * 1.5 * 2.0)), "taille max, série ×2 (arrondi)")
 	GS.upgrades[&"canne"] = 4
 	var rod: BigNumber = EM.catch_value(gardon, gardon.size_min_cm, false, 1.0)
 	_check(_near(rod.to_float(), roundf(4.0 * (1.0 + 1.0))), "bonus de canne : +25 % par niveau")
 	var brochet: FishData = EM.species.get(&"brochet")
-	_check(_near(EM.catch_value(brochet, brochet.size_min_cm, false, 1.0).to_float(), roundf(5.0 * 10.0 * 0.8 * 2.0)),
-		"multiplicateur de rareté (Rare ×10)")
+	_check(_near(EM.catch_value(brochet, brochet.size_min_cm, false, 1.0).to_float(), roundf(5.0 * 8.0 * 0.8 * 2.0)),
+		"multiplicateur de rareté (Rare ×8)")
 	GS.reset()
 
 
@@ -887,53 +926,26 @@ func _test_save_roundtrip() -> void:
 
 
 func _test_rarity_table() -> void:
-	var w0: Dictionary = CatchTable.weights(0.0)
-	var sum: float = 0.0
-	for r: StringName in w0:
-		sum += w0[r]
-	_check(_near(sum, 1.0), "poids normalisés")
 	_check(Rarities.ORDER.size() == 6 and Rarities.ORDER[-1] == &"mythique", "six rangs, du Commun au Mythique")
-	_check(_near(w0[&"commun"], 0.60) and _near(w0[&"mythique"], 0.001), "table de base")
-	var lucky: Dictionary = CatchTable.weights(1.0)
-	_check(_near(lucky[&"rare"] / lucky[&"commun"], 2.0 * 10.0 / 60.0), "Chance +100 % : Rare et mieux ×2")
-	_check(_near(lucky[&"peu_commun"] / lucky[&"commun"], 25.0 / 60.0), "Chance sans effet sous Rare")
+	_check(DescentRules.ODDS.size() == Rarities.ORDER.size(), "une cote par rang")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261214
+	const N: int = 200_000
+	for luck: float in [1.0, 6.0, 40.0]:
+		var counts: Array[int] = [0, 0, 0, 0, 0, 0]
+		for i in N:
+			counts[DescentRules.rank(luck, rng)] += 1
+		var ok: bool = true
+		var above: int = 0
+		for k in range(5, 0, -1):
+			above += counts[k]
+			var p: float = minf(luck / DescentRules.ODDS[k], 1.0)
+			ok = ok and absf(above - N * p) <= maxf(5.0 * sqrt(N * p * (1.0 - p)), 6.0)
+		_check(ok, "chance ×%d : chaque rang tombe selon sa cote" % int(luck))
 	var u := EM.upgrade(&"chance") as UpgradeData
 	_check(u != null and _near(u.effect_at(2), 0.3) and _near(u.effect_at(100), 3.0), "Chance : +15 % par niveau, plafond +300 %")
 	_check(u != null and _near(u.cost_at(2).to_float(), 30.0 * 1.5 * 1.5), "prix des améliorations : base × 1,5^niveau")
-	var zone: Dictionary = EM.zone_weights(&"etang", false)
-	var zsum: float = 0.0
-	for r: StringName in zone:
-		zsum += zone[r]
-	_check(_near(zsum, 1.0), "poids de l'étang normalisés")
-	var psum: float = 0.0
-	for f: FishData in EM.zone_species(&"etang"):
-		psum += EM.species_chance(f, {&"gardon": 3.0})
-	_check(_near(psum, 1.0, 1e-9), "probabilités des espèces de l'étang : total 100 %")
 	_check(EM.zone_species(&"etang").size() == 14, "14 espèces dans l'étang")
-
-
-## 10 millions de tirages sur la table complète : chaque rang tombe dans sa marge (5 écarts-types, au moins ±6).
-func _test_rarity_draws() -> void:
-	const N: int = 10_000_000
-	var w: Dictionary = CatchTable.weights(0.0)
-	var cum: PackedFloat64Array = CatchTable.cumulative(w)
-	var counts := PackedInt64Array()
-	counts.resize(cum.size())
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261214
-	var start: int = Time.get_ticks_msec()
-	for i in N:
-		counts[CatchTable.draw_index(cum, rng.randf())] += 1
-	var ok: bool = true
-	for i in Rarities.ORDER.size():
-		var p: float = w[Rarities.ORDER[i]]
-		var expected: float = N * p
-		var tol: float = maxf(5.0 * sqrt(expected * (1.0 - p)), 6.0)
-		if absf(counts[i] - expected) > tol:
-			ok = false
-			printerr("  %s : %d tirages, %.1f attendus (±%.1f)" % [Rarities.ORDER[i], counts[i], expected, tol])
-	_check(ok, "10 M de tirages conformes à la table (%d ms)" % (Time.get_ticks_msec() - start))
-	_check(CatchTable.draw(w, 0.0) == &"commun" and CatchTable.draw(w, 0.9999999999) == &"mythique", "bornes du tirage")
 
 
 func _test_mutations() -> void:
@@ -941,22 +953,24 @@ func _test_mutations() -> void:
 	_check(_near(Mutations.multiplier([&"dore", &"cristal"]), 23.0), "Doré ×3 + Cristal ×20 = ×23")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var dore: int = 0
-	var gele: int = 0
-	const N: int = 1_000_000
+	var count: Dictionary = {}
+	const N: int = 200_000
 	for i in N:
-		var m: Array[StringName] = Mutations.roll(rng, 1)
-		if &"dore" in m:
-			dore += 1
-		if &"gele" in m:
-			gele += 1
-	_check(absf(dore - N * 0.015) < 5.0 * sqrt(N * 0.015), "Doré : 1,5 %% (%d sur 1 M)" % dore)
-	_check(gele == 0, "Gelé seulement sous la neige")
-	var snow: int = 0
-	for i in 200_000:
-		if &"gele" in Mutations.roll(rng, 1, ["neige"]):
-			snow += 1
-	_check(absf(snow - 2000.0) < 5.0 * sqrt(2000.0), "Gelé : 1 % sous la neige")
+		for m: StringName in Mutations.roll(rng, 0.2):
+			count[m] = int(count.get(m, 0)) + 1
+	var total: int = 0
+	for m: StringName in count:
+		total += count[m]
+	_check(absf(total - N * 0.2) < 5.0 * sqrt(N * 0.2), "mutations : la probabilité demandée (%d sur %d)" % [total, N])
+	_check(int(count[&"dore"]) > 4 * int(count[&"albinos"]) and int(count[&"albinos"]) > int(count.get(&"cosmique", 0)),
+		"le Doré bien plus courant que l'Albinos et le Cosmique")
+	_check(not count.has(&"gele"), "Gelé seulement sous la neige")
+	var snow: bool = false
+	for i in 2000:
+		snow = snow or &"gele" in Mutations.roll(rng, 1.0, ["neige"])
+	_check(snow, "Gelé : possible sous la neige")
+	_check(DescentRules.mutation_chance(100.0) > DescentRules.mutation_chance(4.0) and DescentRules.mutation_chance(1.0e6) <= 0.35,
+		"mutations : plus probables avec la chance, plafonnées")
 	GS.reset()
 	var gardon: FishData = EM.species[&"gardon"]
 	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0, [&"dore"]).to_float(), 12.0), "valeur ×3 pour un Doré")
@@ -994,9 +1008,9 @@ func _test_old_saves() -> void:
 
 
 func _test_run_rules() -> void:
-	_check(RS.quota_for(1).compare(BigNumber.of(60.0)) == 0, "quota de la 1re manche : 60")
-	_check(RS.quota_for(2).compare(BigNumber.of(125.0)) == 0, "quota de la manche boss : 60 × 1,6 × 1,3 ≈ 125")
-	_check(RS.casts_for(1) == 10 and RS.casts_for(2) == 8, "10 lancers, 8 en manche boss")
+	_check(RS.quota_for(1).compare(BigNumber.of(100.0)) == 0, "quota de la 1re manche : 100")
+	_check(RS.quota_for(2).compare(BigNumber.of(204.0)) == 0, "quota de la manche boss : 100 × 1,7 × 1,2 = 204")
+	_check(RS.casts_for(1) == 6 and RS.casts_for(2) == 5, "6 lancers, 5 en manche boss")
 	_check(RS.round_label(1) == "1-A" and RS.round_label(2) == "1-B" and RS.round_label(3) == "2-A", "noms des manches")
 	_check(not RS.is_boss_round(1) and RS.is_boss_round(2), "une manche boss sur deux")
 
@@ -1008,28 +1022,28 @@ func _test_run_rounds() -> void:
 	RS.start_run(1234)
 	_check(RS.active and RS.run_seed == 1234 and RS.current_round == 1 and RS.round_open, "run lancée à la manche 1")
 	_check(GS.gold.is_zero() and GS.upgrades.is_empty() and RS.items.is_empty(), "or, améliorations et objets remis à zéro")
-	_check(RS.casts_left == 10 and RS.first_catch_pending() and not RS.shop_open(), "10 lancers, première prise garantie, marchand fermé")
+	_check(RS.casts_left == 6 and RS.first_catch_pending() and not RS.shop_open(), "6 lancers, première prise garantie, marchand fermé")
 	var gardon: FishData = EM.species[&"gardon"]
 	EM.register_catch(gardon, 20.0, true, 1, BigNumber.of(7.0))
 	_check(int(RS.stats["catches"]) == 1 and int(RS.stats["perfects"]) == 1 and not RS.first_catch_pending(), "prise comptée dans la run")
 	_check((RS.stats["earned"] as BigNumber).compare(BigNumber.of(7.0)) == 0 and RS.stats["best"]["id"] == &"gardon", "or pêché et meilleure prise")
-	for i in 7:
+	for i in 3:
 		RS.use_cast()
 	_check(RS.casts_left == 3 and RS.can_cast() and not RS.round_spent(), "trois lancers restants")
-	# Manche gagnée avec 3 lancers d'avance : +9, puis le quota est prélevé.
-	GS.gold = BigNumber.of(100.0)
+	# Manche gagnée avec 3 lancers d'avance : +24, puis le quota est prélevé.
+	GS.gold = BigNumber.of(140.0)
 	var r: Dictionary = RS.end_round()
 	_check(bool(r["success"]) and not bool(r["last"]), "quota atteint")
-	_check((r["bonus"] as BigNumber).compare(BigNumber.of(9.0)) == 0 and (r["interest"] as BigNumber).is_zero(),
-		"bonus : 3 par lancer non utilisé ; pas d'intérêts sans Bas de laine")
-	_check(GS.gold.compare(BigNumber.of(49.0)) == 0, "100 + 9 − 60 = 49 en poche")
+	_check((r["bonus"] as BigNumber).compare(BigNumber.of(24.0)) == 0 and (r["interest"] as BigNumber).is_zero(),
+		"bonus : 8 par lancer non utilisé ; pas d'intérêts sans Bas de laine")
+	_check(GS.gold.compare(BigNumber.of(64.0)) == 0, "140 + 24 − 100 = 64 en poche")
 	_check(RS.active and RS.current_round == 2 and not RS.round_open and not RS.can_cast(), "manche suivante prête, pas encore lancée")
 	_check(RS.shop_open() and RS.offers.size() == RS.OFFER_COUNT, "entre deux manches : le marchand est ouvert, trois objets")
 	_check(RS.end_round().is_empty(), "une manche ne se termine qu'une fois")
 	RS.open_round()
-	_check(RS.round_open and RS.casts_left == 8 and RS.quota.compare(BigNumber.of(125.0)) == 0, "manche boss : 8 lancers, quota 125")
+	_check(RS.round_open and RS.casts_left == 5 and RS.quota.compare(BigNumber.of(204.0)) == 0, "manche boss : 5 lancers, quota 204")
 	_check(not RS.shop_open() and RS.offers.is_empty(), "le marchand ferme quand la manche commence")
-	for i in 8:
+	for i in 5:
 		RS.use_cast()
 	_check(RS.round_spent() and not RS.can_cast() and not RS.use_cast(), "plus de lancers : la manche est finie")
 	for rnd in [2, 3]:
@@ -1037,7 +1051,7 @@ func _test_run_rounds() -> void:
 		r = RS.end_round()
 		_check(bool(r["success"]) and not bool(r["last"]) and RS.current_round == rnd + 1, "manche %d gagnée, la suivante attend" % rnd)
 		RS.open_round()
-	_check(RS.current_round == 4 and RS.casts_left == 8, "manche 2-B : la quatrième, en manche boss")
+	_check(RS.current_round == 4 and RS.casts_left == 5, "manche 2-B : la quatrième, en manche boss")
 	GS.gold = BigNumber.of(10000.0)
 	r = RS.end_round()
 	_check(bool(r["last"]) and RS.result == &"victoire" and not RS.active, "quatrième manche gagnée : victoire")
@@ -1047,7 +1061,7 @@ func _test_run_rounds() -> void:
 	GS.gold = BigNumber.of(10.0)
 	r = RS.end_round()
 	_check(not bool(r["success"]) and RS.result == &"defaite" and not RS.active, "quota manqué : défaite")
-	_check(GS.gold.compare(BigNumber.of(40.0)) == 0, "l'or n'est pas prélevé en cas de défaite (10 + 30 de bonus)")
+	_check(GS.gold.compare(BigNumber.of(58.0)) == 0, "l'or n'est pas prélevé en cas de défaite (10 + 48 de bonus)")
 	_check(not RS.can_cast() and not RS.shop_open(), "hors run : pas de lancer, marchand fermé")
 	SM.new_game()
 	_check(not RS.active and RS.current_round == 0, "nouvelle partie : plus de run")
@@ -1063,7 +1077,7 @@ func _test_run_save() -> void:
 	var data: Dictionary = JSON.parse_string(JSON.stringify(SM.snapshot()))
 	_check(data.has("run") and int(data["run"]["round"]) == 1, "la run est dans la sauvegarde")
 	SM.apply(SM.parse(JSON.stringify(data)))
-	_check(RS.active and RS.run_seed == 77 and RS.current_round == 1 and RS.casts_left == 10 and RS.round_open,
+	_check(RS.active and RS.run_seed == 77 and RS.current_round == 1 and RS.casts_left == RS.CASTS and RS.round_open,
 		"reprise au début de la manche 1")
 	_check(GS.gold.is_zero() and GS.upgrades.is_empty(), "or et améliorations du début de manche")
 	GS.gold = BigNumber.of(100.0)
@@ -1094,15 +1108,15 @@ func _test_mod_menu() -> void:
 	SM.new_game()
 	RS.start_run(5)
 	RS.debug_add_casts(5)
-	_check(RS.casts_left == 15, "+5 lancers")
+	_check(RS.casts_left == RS.CASTS + 5, "+5 lancers")
 	Cheats.infinite_casts = true
 	RS.use_cast()
-	_check(RS.casts_left == 15, "lancers infinis : rien n'est décompté")
+	_check(RS.casts_left == RS.CASTS + 5, "lancers infinis : rien n'est décompté")
 	Cheats.infinite_casts = false
 	RS.use_cast()
-	_check(RS.casts_left == 14, "lancers de nouveau comptés")
+	_check(RS.casts_left == RS.CASTS + 4, "lancers de nouveau comptés")
 	RS.debug_goto(2)
-	_check(RS.current_round == 2 and RS.round_open and RS.casts_left == 8 and int(RS.stats["rounds_won"]) == 1,
+	_check(RS.current_round == 2 and RS.round_open and RS.casts_left == RS.BOSS_CASTS and int(RS.stats["rounds_won"]) == 1,
 		"saut à la manche 2 (la 1 compte comme gagnée)")
 	GS.gold = BigNumber.of(5000.0)
 	RS.debug_keep()
@@ -1118,7 +1132,7 @@ func _test_mod_menu() -> void:
 
 ## Marchand : offre, achat, emplacements, vente à moitié prix, relance, lancers en plus.
 func _test_shop() -> void:
-	_check(EM.items.size() == 10, "dix objets chargés depuis resources/items")
+	_check(EM.items.size() == 13, "treize objets chargés depuis resources/items")
 	SM.new_game()
 	MM.debug_unlock_all()  # tous les objets peuvent sortir chez le marchand
 	RS.start_run(42)
@@ -1141,11 +1155,11 @@ func _test_shop() -> void:
 	_check(RS.reroll_cost().compare(BigNumber.of(5.0)) == 0, "relance : 5")
 	RS.reroll()
 	_check(RS.reroll_cost().compare(BigNumber.of(7.0)) == 0 and RS.offers.size() == 3, "relance : +2 à chaque fois, trois nouveaux objets")
-	_check(RS.cast_price().compare(BigNumber.of(8.0)) == 0, "lancer en plus : 8")
+	_check(RS.cast_price().compare(BigNumber.of(15.0)) == 0, "lancer en plus : 15")
 	RS.buy_cast()
-	_check(RS.cast_price().compare(BigNumber.of(12.0)) == 0 and RS.next_casts() == 9, "lancer acheté : +50 % au suivant, 8 + 1 lancers")
+	_check(RS.cast_price().compare(BigNumber.of(23.0)) == 0 and RS.next_casts() == RS.BOSS_CASTS + 1, "lancer acheté : +50 % au suivant, un lancer de plus")
 	RS.open_round()
-	_check(RS.casts_left == 9 and RS.bonus_casts == 0, "le lancer acheté sert à la manche suivante")
+	_check(RS.casts_left == RS.BOSS_CASTS + 1 and RS.bonus_casts == 0, "le lancer acheté sert à la manche suivante")
 	# Emplacements : cinq au plus.
 	for it: ItemData in EM.items:
 		if RS.items.size() < RS.max_items():
@@ -1153,7 +1167,7 @@ func _test_shop() -> void:
 	GS.gold = BigNumber.of(10000.0)
 	RS.end_round()
 	_check(RS.items.size() == 5 and not RS.can_buy_item(RS.offers[0]), "cinq emplacements : plus d'achat")
-	_check(RS.item_price(RS.offers[0]).compare(BigNumber.of(roundf(EM.item(RS.offers[0]).price * 1.6))) == 0,
+	_check(RS.item_price(RS.offers[0]).compare(BigNumber.of(roundf(EM.item(RS.offers[0]).price * RS.QUOTA_GROWTH))) == 0,
 		"prix des objets : suivent la hausse des quotas")
 	SM.new_game()
 
@@ -1168,15 +1182,16 @@ func _test_item_effects() -> void:
 	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0).to_float(), roundf(base * 1.5)), "Ver doré : Communs ×1,5")
 	RS.debug_toggle_item(&"ver_dore")
 	RS.debug_toggle_item(&"bouchon_fetiche")
-	_check(_near(EM.catch_value(gardon, gardon.size_min_cm, true, 1.0).to_float(), roundf(base * 2.0)), "Bouchon fétiche : Parfait ×2")
+	_check(EM.perfect_depth() == 4, "Bouchon fétiche : un lancer parfait part de 16 m")
 	RS.debug_toggle_item(&"bouchon_fetiche")
+	_check(EM.perfect_depth() == 2, "lancer parfait : départ à 8 m")
 	RS.debug_toggle_item(&"ecaille_doree")
 	var dore: float = EM.catch_value(gardon, gardon.size_min_cm, false, 1.0, [&"dore"]).to_float()
 	RS.debug_toggle_item(&"ecaille_doree")
 	_check(_near(dore, roundf(EM.catch_value(gardon, gardon.size_min_cm, false, 1.0, [&"dore"]).to_float() * 2.0), 1.0),
 		"Écaille dorée : mutants ×2")
 	RS.debug_toggle_item(&"trefle")
-	_check(_near(EM.luck(false), 0.4), "Trèfle : +40 % de chance")
+	_check(_near(EM.luck(), 0.4), "Trèfle : +40 % de chance")
 	RS.debug_toggle_item(&"trefle")
 	RS.debug_toggle_item(&"plume_heron")
 	var left: int = RS.casts_left
@@ -1189,13 +1204,13 @@ func _test_item_effects() -> void:
 	_check(RS.on_catch_failed() and RS.casts_left == left + 1, "Gant de cuir : premier échec rendu")
 	_check(not RS.on_catch_failed() and RS.casts_left == left + 1, "Gant de cuir : une fois par manche")
 	RS.debug_toggle_item(&"montre")
-	_check(RS.next_casts() == 10 + 2, "Montre à gousset : +2 lancers")
+	_check(RS.next_casts() == RS.CASTS + 1, "Montre à gousset : +1 lancer")
 	RS.debug_toggle_item(&"bas_de_laine")
 	GS.gold = BigNumber.of(100.0)
 	var casts: int = RS.casts_left
 	var r: Dictionary = RS.end_round()
-	var after_bonus: float = 100.0 + 3.0 * casts
-	_check(_near((r["interest"] as BigNumber).to_float(), minf(floorf(after_bonus * 0.1), 12.0)), "Bas de laine : 10 %, au plus 20 % du quota")
+	var after_bonus: float = 100.0 + 8.0 * casts
+	_check(_near((r["interest"] as BigNumber).to_float(), minf(floorf(after_bonus * 0.1), 20.0)), "Bas de laine : 10 %, au plus 20 % du quota")
 	RS.debug_toggle_item(&"hamecon_double")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
@@ -1229,7 +1244,7 @@ func _test_meta_data() -> void:
 	for it: ItemData in EM.items:
 		_check(it.unlock == "" or Conditions.describe(it.unlock) != it.unlock, "objet %s : condition lisible" % it.id)
 	SM.new_game()
-	_check(MM.unlocked_items().size() == 5, "cinq objets disponibles dès le début")
+	_check(MM.unlocked_items().size() == 8, "huit objets disponibles dès le début")
 	var t: TalentData = MM.talent_data(&"bonne_pioche")
 	_check(t.describe(0) == "+5 % de valeur des prises" or t.describe(0).begins_with("+5 %"), "texte d'un talent : " + t.describe(0))
 
@@ -1294,7 +1309,7 @@ func _test_talents() -> void:
 	GS.talents.clear()
 	GS.talents[&"patience"] = 2
 	GS.talents[&"coup_parfait"] = 1
-	_check(_near(EM.wait_factor(), 0.9) and _near(EM.perfect_bonus(), EM.PERFECT_BONUS + 0.05), "Patience et Coup parfait")
+	_check(_near(EM.descent_mods().clean, 0.1) and _near(EM.perfect_bonus(), 1.05), "Patience et Coup parfait")
 	GS.talents.clear()
 	GS.talents[&"sang_froid"] = 1
 	RS.start_run(4321)
@@ -1318,7 +1333,7 @@ func _test_unlocks_and_challenges() -> void:
 	_check(MM.run_challenges.size() >= 1, "défi noté pour le récapitulatif")
 	GS.stats["victories"] = 1
 	MM.check_progress()
-	_check(MM.is_unlocked(&"montre") and MM.unlocked_items().size() == 6, "une victoire débloque la Montre à gousset")
+	_check(MM.is_unlocked(&"montre") and MM.unlocked_items().size() == 9, "une victoire débloque la Montre à gousset")
 	_check(GS.challenges.has(&"champion"), "défi « champion » réussi avec la victoire")
 	var pearls: int = GS.pearls
 	MM.check_progress()
@@ -1345,7 +1360,7 @@ func _test_fishers() -> void:
 	MM.check_progress()
 	_check(MM.select_fisher(&"patiente") and MM.selected_fisher().id == &"patiente", "la Patiente choisie après deux victoires")
 	RS.start_run(4)
-	_check(RS.fisher == &"patiente" and RS.casts_left == RS.CASTS + 2, "la Patiente : deux lancers de plus")
+	_check(RS.fisher == &"patiente" and RS.casts_left == RS.CASTS + 1, "la Patiente : un lancer de plus")
 	_check(RS.quota.compare(RS.quota_for(1, 1.15)) == 0, "la Patiente : quotas +15 %")
 	_check(not MM.select_fisher(&"habitue"), "pas de changement de pêcheur pendant une run")
 	GS.gold = BigNumber.of(1.0e9)
@@ -1405,6 +1420,8 @@ func _test_village_hud() -> void:
 	for page: StringName in [&"talents", &"cabane", &"defis", &"atelier", &"depart"]:
 		panel.open(page)
 		_check(panel.visible and panel._body.get_child_count() >= 3, "panneau du village : page %s" % page)
+		var picked: Control = get_viewport().gui_get_focus_owner()
+		_check(picked != null and panel.is_ancestor_of(picked), "panneau du village : page %s, un choix au clavier dès l'ouverture" % page)
 		panel.close_panel()
 	panel.free()
 	SM.new_game()

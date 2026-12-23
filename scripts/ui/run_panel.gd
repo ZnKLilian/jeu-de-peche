@@ -1,5 +1,5 @@
 class_name RunPanel
-extends Control
+extends Sheet
 ## Panneaux de la run, par-dessus le jeu :
 ## - bilan d'une manche gagnée (bonus des lancers, intérêts, quota prélevé), qui renvoie vers le marchand de l'étal ;
 ## - récapitulatif de fin de run, gagnée ou perdue (prises, or pêché, meilleure prise, durée), avec les perles
@@ -12,147 +12,105 @@ signal village_requested
 ## « Menu principal » après le récapitulatif.
 signal menu_requested
 
-var _panel: PanelContainer
-var _box: VBoxContainer
 ## Action du bouton principal (Entrée) : &"next" ou &"village".
 var _primary: StringName = &""
 
 
 func _ready() -> void:
-	theme = UITheme.get_theme()
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	var dim := ColorRect.new()
-	dim.color = UITheme.shade(0.5)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", UITheme.panel_box(30.0, 28))
-	_panel.custom_minimum_size = Vector2(620.0, 0.0)
-	center.add_child(_panel)
-	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 14)
-	_panel.add_child(_box)
+	build_sheet(700.0)
 
 
 ## Bilan d'une manche gagnée qui n'est pas la dernière.
 func show_round(report: Dictionary) -> void:
-	_clear()
+	clear_body()
 	_primary = &"next"
-	_box.add_child(UITheme.eyebrow("Manche %s%s" % [report["label"], "  ·  boss" if report["boss"] else ""]))
-	_box.add_child(UITheme.title("Quota atteint !", 40))
-	var lines := VBoxContainer.new()
-	lines.add_theme_constant_override("separation", 8)
-	_box.add_child(lines)
+	heading("Manche %s%s" % [report["label"], ", le boss" if report["boss"] else ""], "Quota atteint")
+	var lines: VBoxContainer = column(_body, 1.0, 6)
 	var bonus: BigNumber = report["bonus"]
 	var gold_before: BigNumber = report["gold_before"]
 	var interest: BigNumber = report.get("interest", BigNumber.new())
 	# Or en poche avant bonus et intérêts : ce qui a été pêché, plus le reste de la manche d'avant, moins les achats.
-	lines.add_child(_line(&"coin", "En poche", gold_before.minus(bonus).minus(interest).format(), UITheme.ink()))
+	lines.add_child(_line("En poche", gold_before.minus(bonus).minus(interest).format(), UITheme.ink()))
 	if int(report["casts_left"]) > 0:
-		lines.add_child(_line(&"rod", "Lancers non utilisés (%d)" % int(report["casts_left"]), "+%s" % bonus.format(),
-			UITheme.deep(UITheme.leaf(), 0.2)))
+		lines.add_child(_line("Lancers non utilisés (%d)" % int(report["casts_left"]), "+%s" % bonus.format(), UITheme.lichen()))
 	if not interest.is_zero():
-		lines.add_child(_line(&"bag", "Bas de laine (intérêts)", "+%s" % interest.format(), UITheme.deep(UITheme.leaf(), 0.2)))
-	lines.add_child(_line(&"target", "Quota", "−%s" % (report["quota"] as BigNumber).format(), UITheme.deep(UITheme.coral(), 0.2)))
+		lines.add_child(_line("Bas de laine (intérêts)", "+%s" % interest.format(), UITheme.lichen()))
+	lines.add_child(_line("Quota versé", "−%s" % (report["quota"] as BigNumber).format(), UITheme.ember()))
 	lines.add_child(UITheme.divider())
-	lines.add_child(_line(&"coin", "Il te reste", (report["gold_after"] as BigNumber).format(), UITheme.gold_ink(), 24))
+	lines.add_child(_line("Il te reste", (report["gold_after"] as BigNumber).format(), UITheme.wax(), 34))
+	_body.add_child(UITheme.spacer(6.0))
 	var next: int = RunState.current_round
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.card_box(14.0))
-	_box.add_child(card)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
-	card.add_child(col)
+	var after: VBoxContainer = column(_body, 1.0, 2)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	col.add_child(head)
-	head.add_child(UITheme.make_label("Manche suivante : %s" % RunState.round_label(next), 20, 1.0, &"bold"))
+	head.add_theme_constant_override("separation", 14)
+	after.add_child(head)
+	head.add_child(UITheme.title("Ensuite, la manche %s" % RunState.round_label(next), 30))
 	if RunState.is_boss_round(next):
-		head.add_child(UITheme.pill("BOSS", UITheme.coral(), Color.WHITE, 12, &"eyebrow"))
-	col.add_child(UITheme.make_label("Quota %s  ·  %d lancers" % [RunState.quota.format(), RunState.next_casts()], 17, 0.6, &"bold"))
-	var where := UITheme.make_label("Le marchand t'attend à l'étal du comptoir (E). La manche suivante se lance depuis son étal.",
-		16, 0.6, &"bold")
-	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(where)
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	_box.add_child(buttons)
-	var go := UITheme.icon_button(&"arrow_right", "Aller au marchand", 320.0, &"Primary", 22, 22)
-	go.pressed.connect(_on_next)
-	buttons.add_child(go)
-	_box.add_child(_enter_hint("continuer"))
-	_open()
+		head.add_child(UITheme.stamp("Boss"))
+	after.add_child(UITheme.make_label("Quota %s, %d lancers." % [RunState.quota.format(), RunState.next_casts()], 21, 0.9))
+	after.add_child(note("Le marchand t'attend à l'étal du comptoir ; la manche suivante se lance depuis son étal.", 20, 0.72))
+	_foot([], "Aller au marchand", _on_next, "continuer")
+	appear()
 
 
 ## Récapitulatif de fin de run. `report` : bilan de la dernière manche (vide après un abandon).
 func show_end(summary: Dictionary, report: Dictionary) -> void:
-	_clear()
+	clear_body()
 	_primary = &"village"
 	var won: bool = summary["result"] == &"victoire"
-	_box.add_child(UITheme.eyebrow("Run n° %d  ·  graine %d" % [int(GameState.stat("runs")), int(summary["seed"])]))
-	var title: Label = UITheme.title("Run gagnée !" if won else "Run perdue", 44)
-	title.add_theme_color_override("font_color", UITheme.deep(UITheme.leaf(), 0.3) if won else UITheme.deep(UITheme.coral(), 0.25))
-	_box.add_child(title)
+	var title: Label = heading("Run n° %d, graine %d" % [int(GameState.stat("runs")), int(summary["seed"])],
+		"Run gagnée" if won else "Run perdue", null, null, 58)
+	title.add_theme_color_override("font_color", UITheme.lichen() if won else UITheme.ember())
 	if not won and not report.is_empty():
 		var missing: BigNumber = (report["quota"] as BigNumber).minus(report["gold_before"])
-		var why := UITheme.make_label("Manche %s : il manquait %s pièces pour le quota de %s." % [
-			report["label"], missing.format(), (report["quota"] as BigNumber).format()], 19, 0.7, &"bold")
-		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_box.add_child(why)
+		_body.add_child(note("Manche %s : il manquait %s pièces pour le quota de %s." % [
+			report["label"], missing.format(), (report["quota"] as BigNumber).format()], 22, 0.9))
 	elif won:
-		_box.add_child(UITheme.make_label("Toutes les manches sont passées.", 19, 0.7, &"bold"))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
-	_box.add_child(grid)
-	grid.add_child(_stat(&"target", "Manches gagnées", "%d / %d" % [int(summary["rounds_won"]), int(summary["rounds"])]))
-	grid.add_child(_stat(&"fish", "Prises", str(int(summary["catches"]))))
-	grid.add_child(_stat(&"coin", "Or pêché", (summary["earned"] as BigNumber).format()))
-	grid.add_child(_stat(&"star", "Ferrages Parfaits", str(int(summary["perfects"]))))
-	grid.add_child(_stat(&"clock", "Durée", _duration(float(summary["time"]))))
+		_body.add_child(note("Toutes les manches sont passées.", 22, 0.9))
+	var lines: VBoxContainer = column(_body, 1.0, 4)
+	lines.add_child(_line("Manches gagnées", "%d / %d" % [int(summary["rounds_won"]), int(summary["rounds"])]))
+	lines.add_child(_line("Prises", str(int(summary["catches"]))))
+	lines.add_child(_line("Après un lancer parfait", str(int(summary["perfects"]))))
+	lines.add_child(_line("Or pêché", (summary["earned"] as BigNumber).format(), UITheme.wax()))
 	var best: Dictionary = summary["best"]
 	if best.is_empty():
-		grid.add_child(_stat(&"trophy", "Meilleure prise", "—"))
+		lines.add_child(_line("Meilleure prise", "aucune"))
 	else:
-		grid.add_child(_stat(&"trophy", "Meilleure prise", "%s  ·  %s" % [best["name"], (best["value"] as BigNumber).format()],
-			UITheme.deep(Rarities.color(best["rarity"]), 0.2)))
+		lines.add_child(_line("Meilleure prise", "%s  ·  %s" % [best["name"], (best["value"] as BigNumber).format()],
+			UITheme.rarity(best["rarity"])))
+	lines.add_child(_line("Durée", _duration(float(summary["time"]))))
 	_build_pearls(summary)
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 12)
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	_box.add_child(buttons)
-	var menu := UITheme.icon_button(&"exit", "Menu principal", 240.0, &"Secondary", 22, 20)
-	menu.pressed.connect(_on_menu)
-	buttons.add_child(menu)
-	var home := UITheme.icon_button(&"home", "Retour au village", 300.0, &"Primary", 22, 22)
-	home.pressed.connect(_on_village)
-	buttons.add_child(home)
-	_box.add_child(_enter_hint("retour au village"))
-	_open()
+	_foot([["Menu principal", _on_menu]], "Retour au village", _on_village, "retour au village")
+	appear()
+
+
+## Pied de page : boutons secondaires ([texte, action]), puis le bouton principal (Entrée).
+func _foot(others: Array, text: String, action: Callable, hint: String) -> void:
+	_body.add_child(UITheme.spacer(2.0))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	_body.add_child(foot)
+	foot.add_child(key_hints([["Entrée", hint]]))
+	for other: Array in others:
+		var b := UITheme.make_button(other[0], 190.0)
+		b.pressed.connect(other[1])
+		foot.add_child(b)
+	_main = UITheme.make_button(text, 250.0, &"Primary")
+	(_main as Button).pressed.connect(action)
+	foot.add_child(_main)
 
 
 ## Perles de la run (fin de run, puis défis et Aquapédia en chemin), défis réussis et déblocages.
 func _build_pearls(summary: Dictionary) -> void:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.card_box(14.0))
-	_box.add_child(card)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	card.add_child(col)
+	_body.add_child(UITheme.divider())
+	var col: VBoxContainer = column(_body, 1.0, 2)
+	var total: int = int(summary.get("pearls_total", 0))
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
 	col.add_child(head)
-	var t := UITheme.make_label("Perles gagnées", 20, 1.0, &"bold")
+	var t := UITheme.title("Perles rapportées", 30)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	var total: int = int(summary.get("pearls_total", 0))
-	head.add_child(VillagePanel.pearl_counter(total, 26, "+"))
+	head.add_child(VillagePanel.pearl_counter(total, 32, "+"))
 	var reward: Dictionary = summary.get("pearls", {})
 	var end_total: int = int(reward.get("total", 0))
 	var parts: Array[String] = []
@@ -167,26 +125,20 @@ func _build_pearls(summary: Dictionary) -> void:
 	if total - end_total > 0:
 		parts.append("défis et Aquapédia %d" % (total - end_total))
 	var detail: String = "  ·  ".join(parts) if not parts.is_empty() else "Aucune cette fois : gagne une manche pour en rapporter."
-	col.add_child(UITheme.make_label(detail, 15, 0.6, &"bold"))
+	col.add_child(note(detail, 20, 0.78))
 	var done: Array = summary.get("challenges", [])
 	if not done.is_empty():
-		col.add_child(_tag_line(&"check", "Défis réussis : " + ", ".join(done), UITheme.deep(UITheme.leaf(), 0.25)))
+		col.add_child(_tag_line("Défis réussis : " + ", ".join(done), UITheme.lichen()))
 	var unlocks: Array = summary.get("unlocks", [])
 	if not unlocks.is_empty():
-		col.add_child(_tag_line(&"sparkle", "Débloqué : " + ", ".join(unlocks), UITheme.deep(UITheme.teal(), 0.2)))
-	col.add_child(UITheme.make_label("Au village : %d perles  ·  l'arbre des talents t'attend." % GameState.pearls, 14, 0.5))
+		col.add_child(_tag_line("Débloqué : " + ", ".join(unlocks), UITheme.wax()))
+	col.add_child(note("Au village : %d perle%s. L'arbre des talents t'attend." % [GameState.pearls, "s" if GameState.pearls > 1 else ""], 20, 0.72))
 
 
-func _tag_line(icon: StringName, text: String, col: Color) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.add_child(UIIcon.make(icon, 18, col))
-	var l := UITheme.make_label(text, 15, 1.0, &"bold")
+func _tag_line(text: String, col: Color) -> Label:
+	var l: Label = note(text, 20)
 	l.add_theme_color_override("font_color", col)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
-	return row
+	return l
 
 
 func close_panel() -> void:
@@ -223,60 +175,14 @@ func _on_menu() -> void:
 	menu_requested.emit()
 
 
-func _open() -> void:
-	visible = true
-	modulate.a = 0.0
-	_panel.pivot_offset = _panel.size * 0.5
-	_panel.scale = Vector2(0.94, 0.94)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(self, "modulate:a", 1.0, 0.18)
-	tw.tween_property(_panel, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func _clear() -> void:
-	for c: Node in _box.get_children():
-		_box.remove_child(c)
-		c.queue_free()
-
-
-func _line(icon: StringName, caption: String, value: String, col: Color, font_px: int = 20) -> HBoxContainer:
+## Ligne de compte : ce que c'est à gauche, le montant à droite.
+func _line(caption: String, value: String, col: Color = UITheme.ink(), font_px: int = 23) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.add_child(UIIcon.make(icon, 22, UITheme.ink(0.6)))
-	var l := UITheme.make_label(caption, 19, 0.75, &"bold")
+	var l := UITheme.make_label(caption, 22, 0.82)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
-	var v := UITheme.make_label(value, font_px, 1.0, &"black")
-	v.add_theme_color_override("font_color", col)
-	row.add_child(v)
+	row.add_child(UITheme.colored(value, font_px, col, &"bold"))
 	return row
-
-
-func _stat(icon: StringName, caption: String, value: String, col: Color = UITheme.ink()) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.card_box(12.0))
-	card.custom_minimum_size = Vector2(275.0, 0.0)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	card.add_child(row)
-	row.add_child(UIIcon.make(icon, 26, UITheme.ink(0.6)))
-	var text := VBoxContainer.new()
-	text.add_theme_constant_override("separation", -2)
-	row.add_child(text)
-	text.add_child(UITheme.eyebrow(caption, UITheme.ink(0.5), 11))
-	var v := UITheme.make_label(value, 20, 1.0, &"black")
-	v.add_theme_color_override("font_color", col)
-	text.add_child(v)
-	return card
-
-
-func _enter_hint(what: String) -> HBoxContainer:
-	var hint := HBoxContainer.new()
-	hint.add_theme_constant_override("separation", 8)
-	hint.alignment = BoxContainer.ALIGNMENT_END
-	hint.add_child(UITheme.keycap("Entrée", 13))
-	hint.add_child(UITheme.make_label(what, 15, 0.5))
-	return hint
 
 
 static func _duration(seconds: float) -> String:

@@ -147,6 +147,9 @@ static func _apply_quality() -> void:
 		else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = {LOW: 0.6, MEDIUM: 0.8, HIGH: 1.0}[lvl]
 	vp.msaa_3d = Viewport.MSAA_4X if lvl == HIGH else Viewport.MSAA_DISABLED
+	# Détail des modèles : on en change quand l'écart à l'écran dépasse 1,5 pixel (1 en haute) ; halo lissé simplement.
+	vp.mesh_lod_threshold = 1.0 if lvl == HIGH else 1.5
+	RenderingServer.environment_glow_set_use_bicubic_upscale(lvl == HIGH)
 	# SSAO : jamais éteinte (voir LightingRig), mais au plus bas hors qualité haute.
 	if lvl == HIGH:
 		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)

@@ -6,7 +6,7 @@
 script = ExtResource("1_item")
 id = &"trefle"
 display_name = "Trèfle à quatre feuilles"
-description = "+40 % de chance sur les raretés."
+description = "+40 % de chance à la remontée."
 icon = &"clover"
 price = 10.0
 effect = &"luck"

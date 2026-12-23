@@ -34,8 +34,59 @@ func _ready() -> void:
 	_material.set_shader_parameter("wave_height", wave_height)
 	_material.set_shader_parameter("wave_scale", wave_scale)
 	_material.set_shader_parameter("wave_speed", wave_speed)
+	_material.set_shader_parameter("horizon_color", pal.dread_horizon)
+	_material.set_shader_parameter("ripples", _ripple_texture())
+	_apply_quality()
+	EventBus.graphics_changed.connect(_apply_quality)
 	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Reflets de la scène : plus fins en haute qualité, absents en basse (il reste le ciel, la lune et les lampes).
+func _apply_quality() -> void:
+	_material.set_shader_parameter("ssr_steps", {GameOptions.LOW: 0, GameOptions.MEDIUM: 10, GameOptions.HIGH: 26}[GameOptions.level()])
+
+
+static var _ripples: Texture2D
+
+
+## Rides de la surface : relief continu bord à bord, converti en normales.
+static func _ripple_texture() -> Texture2D:
+	if _ripples == null:
+		var n := FastNoiseLite.new()
+		n.seed = 41
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.017
+		n.fractal_octaves = 4
+		n.fractal_gain = 0.55
+		var img: Image = n.get_seamless_image(256, 256)
+		img.convert(Image.FORMAT_RGBA8)
+		img.bump_map_to_normal_map(9.0)
+		img.generate_mipmaps()
+		_ripples = ImageTexture.create_from_image(img)
+	return _ripples
+
+
+## Lampes devant la caméra (en `eye`), choisies par Atmosphere : leurs traînées sur l'eau. Tout ce qui ne dépend pas du
+## pixel est calculé ici, une fois par image ; les lampes éteintes sont écartées.
+func set_lamps(spots: PackedVector4Array, colors: PackedVector3Array, eye: Vector3) -> void:
+	var axes := PackedVector4Array()
+	var on: int = 0
+	for i in spots.size():
+		var s: Vector4 = spots[i]
+		if s.w <= 0.001:
+			continue
+		var across := Vector2(s.x - eye.x, s.z - eye.z)
+		var span: float = maxf(across.length(), 0.01)
+		spots[on] = s
+		colors[on] = colors[i]
+		axes.append(Vector4(across.x / span, across.y / span, span, span * eye.y / maxf(eye.y + s.y, 0.1)))
+		on += 1
+	axes.resize(spots.size())
+	_material.set_shader_parameter("lamps", spots)
+	_material.set_shader_parameter("lamp_colors", colors)
+	_material.set_shader_parameter("lamp_axes", axes)
+	_material.set_shader_parameter("lamp_count", on)
 
 
 func _process(delta: float) -> void:

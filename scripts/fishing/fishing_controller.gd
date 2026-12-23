@@ -1,60 +1,39 @@
 class_name FishingController
 extends Node
-## Boucle de pêche à un spot : PRÊT → JAUGE → LANCER → ATTENTE → FRÉMISSEMENT → TOUCHE → COMBAT → PRISE.
-## Commandes : maintenir clic gauche ou Espace pour charger le lancer, relâcher pour lancer ;
-## cliquer quand le bouchon plonge pour ferrer ; maintenir pour tendre la ligne pendant le combat.
+## Boucle de pêche à un spot : PRÊT → JAUGE → LANCER → DESCENTE → PRÊT. Maintenir clic gauche ou Espace pour charger
+## le lancer, relâcher pour lancer ; dès que la ligne touche l'eau, DescentSession prend la main (descendre ou remonter).
+## Ici : le lancer, ce que le matériel change aux chances, le choix du poisson, le compte de la prise et de la casse.
 
 signal phase_changed(phase: int)
 signal power_changed(power: float)
-## Texte court à afficher près d'un point du monde (Parfait !, Raté…). `kind` : good, perfect, bad, info.
+## Texte court à afficher près d'un point du monde (Lancer parfait !, Plus de lancers…). `kind` : good, perfect, bad, info.
 signal feedback(text: String, kind: StringName, world_pos: Vector3)
-signal bite_window(open: bool)
-signal fight_changed(tension: float, zone_center: float, zone_width: float, progress: float, danger: float)
 signal caught(info: Dictionary)
+## La ligne a cassé pendant la descente.
+signal broke
 signal combo_changed(count: int, multiplier: float)
-## Annonce d'un coup de force pendant le combat (« Il file ! »), affichée dans le titre de la jauge.
-signal fight_cue(text: String)
-## Combat du boss : phase en cours (1 à 3), 0 à la fin du combat.
-signal boss_phase(phase: int)
 
-enum Phase { OFF, READY, CHARGING, CASTING, WAITING, TREMBLE, BITE, FIGHT, REVEAL, REELING }
+enum Phase { OFF, READY, CHARGING, CASTING, DESCENT, REELING }
 
 const IDLE_AFTER: float = 10.0            ## ligne rentrée depuis ce temps (s) : le joueur ne pêche plus
 const CHARGE_PERIOD: float = 1.4          ## aller-retour complet de la jauge de lancer (s)
-const LUCKY_BONUS: float = 0.10
-const WAIT_MIN: float = 2.0
-const WAIT_MAX: float = 6.0
-const FIRST_WAIT: float = 2.0
-const TREMBLE_TIME: float = 0.25          ## signal avant la plongée
-const TREMBLE_GRACE: float = 0.1          ## un clic dans la fin du frémissement compte comme instantané
-const HOOK_WINDOW: float = 0.8
-const PERFECT_HOOK: float = 0.35
-const GREEN_WIDTH: float = 0.30
-## Textes des coups de force, selon l'annonce du FightModel.
-const CUES := {
-	&"rush": "Il file ! Lâche le moulinet", &"dive": "Il plonge ! Donne du fil",
-	&"shake": "Coups de tête !", &"sulk": "Il se terre : tends la ligne", &"leap": "Il va sauter !",
-	&"phase2": "Elle se débat ! Coups de tête", &"phase3": "Elle plonge vers le fond !",
-}
-## Boss : la présentation dure environ 5 s avec le saut (cahier des charges).
-const BOSS_HOLD: float = 4.3
-const BOSS_WAIT: float = 4.0
-## Le bouchon dérive à cette part de la vitesse du courant (il traîne un peu la ligne).
-const DRIFT_RATE: float = 0.6
 const COMBO_STEP: float = 0.05
 const COMBO_MAX: float = 2.0
-const TROPHY_MAX: float = 0.55             ## longueur maximale du poisson tenu à la main (mètres)
-const TROPHY_HOLD: float = 1.0
 const DANGLE: float = 0.75                ## longueur du fil sous le scion quand le bouchon pend
 
 var fisher: Fisher
 var bobber: Bobber
 var line: FishingLine
 var zone: PondZone
-var species: Array[FishData] = []
-## Débogage : joue tout seul (lancer parfait, ferrage, tension), pour les captures automatiques.
-var debug_bot: bool = false
-## Renvoie vrai quand la souris est occupée par l'interface (boutique) : les clics ne pêchent pas.
+var session: DescentSession
+## Côté de la caméra de pêche pour un spot (-1 : à gauche du pêcheur) ; la remontée se filme du même côté.
+var side_of: Callable
+## Débogage : joue tout seul (lancer parfait, descente, remontée), pour les captures automatiques.
+var debug_bot: bool = false:
+	set(on):
+		debug_bot = on
+		session.debug_bot = on
+## Renvoie vrai quand la souris est occupée par l'interface : les clics ne pêchent pas.
 var input_blocker: Callable = Callable()
 
 var phase: Phase = Phase.OFF
@@ -66,48 +45,33 @@ var _held: bool = false
 var _t: float = 0.0
 var _time: float = 0.0
 var _power: float = 0.0
-var _lucky: bool = false
+var _perfect: bool = false
 var _cast_from: Vector3
 var _cast_to: Vector3
 var _flight: float = 0.6
 var _arc: float = 2.0
-var _wait: float = 3.0
-var _nibbles: Array[float] = []
-var _fish: FishData
-var _first: bool = true
-var _shadow: MeshInstance3D
-var _shadow_from: Vector3
-var _perfect: bool = false
-## Combat en cours : tension, zone verte, progression, façon de se battre de l'espèce.
-var _model: FightModel
 var _reel_from: Vector3
-var _reveal: MeshInstance3D
-var _reveal_from: Vector3
-var _reveal_info: Dictionary = {}
-var _reveal_hold: float = 0.8
-var _announced: bool = false
-## Poisson tenu à bout de bras après la présentation, puis glissé dans la bourriche.
-var _trophy: MeshInstance3D
 var _creel: CreelBasket
-var _leaving: bool = false
-var _trophy_t: float = 0.0
-var _trophy_scale: float = 1.0
-var _click_timer: float = 0.0
-var _meshes: Dictionary = {}
-## Mise en scène de la prise en cours (rangs Rare et au-delà, ou mutation).
-var _show: CatchShow
-var _skip: bool = false
-var _leaping: bool = false
-## Boss : vrai quand le lancer en jeu est le sien ; offrande qui flotte devant le spot ; mise en scène ; bougies.
-var _boss: bool = false
 var _offering: Node3D
+## Mise en scène du boss qu'on remonte : lampes qui faiblissent, faisceaux, eau qui rougit.
 var _stage: BossStage
-var _candles: BossOrnament
-var _boss_phase: int = 0
+## Adieu du boss, dit une fois revenu sur la berge.
+var _farewell: String = ""
+
+
+func _init() -> void:
+	session = DescentSession.new()
+	session.name = "Descente"
 
 
 func _ready() -> void:
 	_rng.randomize()
+	add_child(session)
+	session.blocked = func() -> bool: return input_blocker.is_valid() and input_blocker.call()
+	session.draw_catch = _draw_catch
+	session.caught.connect(_on_caught)
+	session.broke.connect(_on_broke)
+	session.ended.connect(_on_descent_ended)
 	_creel = CreelBasket.new()
 	_creel.name = "Bourriche"
 	add_child(_creel)
@@ -121,7 +85,6 @@ func _ready() -> void:
 
 func start(spot: FishingSpot) -> void:
 	_spot = spot
-	_first = RunState.first_catch_pending()  # la première prise de la run ne peut pas échouer
 	_held = Input.is_action_pressed(&"fish_action")  # un bouton déjà enfoncé n'enclenche rien
 	bobber.floating = false
 	bobber.dip = 0.0
@@ -132,51 +95,41 @@ func start(spot: FishingSpot) -> void:
 	_set_phase(Phase.READY)
 
 
-## Nouvelle manche (ou nouvelle run) : le combo repart de zéro, la première prise de la run est garantie.
+## Nouvelle manche (ou nouvelle run) : la série de prises repart de zéro.
 func _on_round_started(_round: int) -> void:
 	_reset_combo()
-	if phase != Phase.OFF:
-		_first = RunState.first_catch_pending()
 
 
 func stop() -> void:
+	session.abort()
 	_clear_offering()
-	_end_boss_stage()
-	_clear_shadow()
-	_clear_reveal()
-	_clear_trophy()
+	_end_stage()
 	_creel.put_away()
-	fisher.reel_speed = 0.0
-	bite_window.emit(false)
-	fisher.rod_swing = 0.0
-	fisher.rod_bend = 0.0
-	line.tension = 0.0
-	bobber.dip = 0.0
-	bobber.shake = 0.0
+	_rest_rod()
 	_set_phase(Phase.OFF)
 
 
-## Fin de manche forcée (mod menu, essais) pendant un lancer : le poisson en jeu est perdu,
-## la ligne revient sous le scion et la jauge disparaît.
+## Fin de manche forcée (mod menu, essais) pendant un lancer : la descente s'arrête, la ligne revient sous le scion.
 func abandon_cast() -> void:
 	if is_settled():
 		return
-	_end_boss_stage()
-	_clear_shadow()
-	_clear_reveal()
-	fisher.reel_speed = 0.0
-	bite_window.emit(false)
-	fisher.rod_swing = 0.0
-	fisher.rod_bend = 0.0
-	line.tension = 0.0
-	bobber.dip = 0.0
-	bobber.shake = 0.0
-	fight_changed.emit(0.0, 0.5, _green_width(), 0.0, 0.0)
+	session.abort()
+	_end_stage()
+	_rest_rod()
 	power_changed.emit(-1.0)
 	_set_phase(Phase.READY)
 
 
-## Manche boss : pose l'offrande depuis le spot (ligne rentrée). Le boss mordra au prochain lancer.
+func _rest_rod() -> void:
+	fisher.reel_speed = 0.0
+	fisher.rod_swing = 0.0
+	fisher.rod_bend = 0.0
+	line.tension = 0.0
+	bobber.dip = 0.0
+	bobber.shake = 0.0
+
+
+## Manche boss : pose l'offrande depuis le spot (ligne rentrée). Le boss attendra au fond dès le prochain lancer.
 func call_boss() -> bool:
 	if not phase in [Phase.READY, Phase.CHARGING] or _spot == null or not RunState.call_boss():
 		return false
@@ -194,22 +147,19 @@ func refresh_gear() -> void:
 	_creel.refresh()
 
 
-## Angle de la caméra autour du pêcheur (radians) et resserrement du champ (degrés) voulus par la mise en scène.
-func camera_orbit() -> float:
-	return _show.orbit if is_instance_valid(_show) else 0.0
-
-
-func camera_zoom() -> float:
-	return _show.zoom if is_instance_valid(_show) else 0.0
-
-
-func is_busy() -> bool:
-	return phase in [Phase.CASTING, Phase.FIGHT, Phase.REVEAL]
-
-
 func combo_multiplier() -> float:
 	var cap: float = COMBO_MAX + MetaManager.talent(&"combo_max")  # talent Série dorée : jusqu'à ×2,5
 	return minf(cap, 1.0 + maxf(COMBO_STEP, RunState.effect(&"combo_step")) * combo)
+
+
+## Vrai si le joueur ne pêche pas : pas installé, ou ligne rentrée depuis un moment.
+func is_idle() -> bool:
+	return phase == Phase.OFF or (phase == Phase.READY and _t > IDLE_AFTER)
+
+
+## Vrai quand aucun lancer n'est en jeu : ligne rentrée.
+func is_settled() -> bool:
+	return phase in [Phase.OFF, Phase.READY, Phase.CHARGING]
 
 
 # --- Boucle -----------------------------------------------------------------
@@ -219,7 +169,6 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_t += delta
-	_update_trophy(delta)
 	_process_offering(delta)
 	fisher.reel_speed = 1.6 if phase == Phase.REELING else 0.0
 	var pressed: bool = Input.is_action_pressed(&"fish_action")
@@ -255,50 +204,13 @@ func _process(delta: float) -> void:
 				_cast()
 		Phase.CASTING:
 			_update_cast()
-		Phase.WAITING:
-			_update_wait(just_pressed)
-		Phase.TREMBLE:
-			bobber.shake = 0.018
-			_update_shadow(1.0)
-			if just_pressed:
-				if TREMBLE_TIME - _t <= TREMBLE_GRACE:
-					_hook(0.0)
-				else:
-					_miss("Trop tôt !")
-				return
-			if _t >= TREMBLE_TIME:
-				_plunge()
-		Phase.BITE:
-			bobber.dip = lerpf(bobber.dip, -0.2, 1.0 - exp(-18.0 * delta))
-			_update_shadow(1.0)
-			if just_pressed:
-				_hook(_t)
-			elif _t > _hook_window() and not _first and not _boss:
-				_miss("Raté… il a filé")
-		Phase.FIGHT:
-			_update_fight(delta, pressed)
-		Phase.REVEAL:
-			_update_reveal(delta, just_pressed)
 		Phase.REELING:
 			_update_reel()
-
-
-## Vrai si le joueur ne pêche pas : pas installé, ou ligne rentrée depuis un moment (son moulinet auto prend le relais).
-func is_idle() -> bool:
-	return phase == Phase.OFF or (phase == Phase.READY and _t > IDLE_AFTER)
-
-
-## Vrai quand aucun lancer n'est en jeu : ligne rentrée (la prise peut encore être brandie).
-func is_settled() -> bool:
-	return phase in [Phase.OFF, Phase.READY, Phase.CHARGING]
 
 
 func _set_phase(p: Phase) -> void:
 	phase = p
 	_t = 0.0
-	# L'antenne du bouchon s'affole au frémissement et quand ça mord.
-	bobber.alert = 1.0 if p == Phase.BITE else 0.55 if p == Phase.TREMBLE else 0.0
-	_leaping = false
 	phase_changed.emit(p)
 
 
@@ -320,7 +232,7 @@ func _cast() -> void:
 		power_changed.emit(-1.0)
 		_set_phase(Phase.READY)
 		return
-	_lucky = _power >= EconomyManager.perfect_cast_threshold()  # 90 à 100 % (plus tôt avec Poignet souple)
+	_perfect = _power >= EconomyManager.perfect_cast_threshold()  # 90 à 100 % (plus tôt avec Poignet souple)
 	var f: Vector3 = _spot.facing()
 	var side: Vector3 = f.cross(Vector3.UP).normalized()
 	var dist: float = lerpf(_spot.cast_min, _spot.cast_max, _power)
@@ -341,8 +253,8 @@ func _cast() -> void:
 	tw.tween_property(fisher, "rod_swing", 0.0, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	AudioManager.play(&"lancer")
 	power_changed.emit(-1.0)
-	if _lucky:
-		feedback.emit("Lancer parfait !  +10 % de chance", &"perfect", fisher.rod_tip.global_position)
+	if _perfect:
+		AudioManager.play(&"parfait")  # annoncé sous l'eau, avec la profondeur de départ
 	_set_phase(Phase.CASTING)
 
 
@@ -360,251 +272,10 @@ func _update_cast() -> void:
 		bobber.rest_position = _cast_to
 		bobber.floating = true
 		bobber.dip = -0.08
-		_begin_wait()
+		_dive()
 
 
-func _begin_wait() -> void:
-	_fish = _choose_fish()
-	_boss = _fish.boss
-	_wait = FIRST_WAIT if _first else maxf(EconomyManager.MIN_WAIT,
-		_rng.randf_range(WAIT_MIN, WAIT_MAX) * EconomyManager.wait_factor())
-	if _boss:
-		_wait = BOSS_WAIT
-	_nibbles.clear()
-	if _wait > 2.6:
-		for k in _rng.randi_range(1, 3):
-			_nibbles.append(_rng.randf_range(0.7, _wait - 1.3))
-		_nibbles.sort()
-	# Ombre du poisson : arrive d'un côté et rejoint le bouchon.
-	var a: float = _rng.randf() * TAU
-	_shadow_from = _cast_to + Vector3(cos(a), 0.0, sin(a)) * 3.2
-	_shadow = MeshInstance3D.new()
-	_shadow.mesh = _fish_mesh(_fish)
-	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shadow.visible = false
-	get_parent().add_child(_shadow)
-	if _boss:
-		_candles = BossOrnament.attach_for(_shadow, _fish, _fish_scale(_fish, _boss_cm()))
-		_sink_offering()
-	_set_phase(Phase.WAITING)
-
-
-func _update_wait(just_pressed: bool) -> void:
-	bobber.dip = lerpf(bobber.dip, 0.0, 0.08)
-	_drift(get_process_delta_time())
-	if not _nibbles.is_empty() and _t >= _nibbles[0]:
-		_nibbles.pop_front()
-		bobber.dip = -0.06
-		Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 0.45, 0.7)
-		AudioManager.play(&"touche", -4.0, 0.12)
-	_update_shadow(clampf((_t - (_wait - 1.8)) / 1.8, 0.0, 1.0))
-	if just_pressed:
-		feedback.emit("Trop tôt…", &"info", bobber.global_position)
-		_clear_shadow()
-		_reel_back()
-		return
-	if _t >= _wait:
-		AudioManager.play(&"tic")
-		_set_phase(Phase.TREMBLE)
-
-
-## Rivière : le bouchon descend le courant pendant l'attente, sans quitter l'eau ni filer trop loin.
-func _drift(delta: float) -> void:
-	var flow: Vector2 = zone.current_at(Vector2(_cast_to.x, _cast_to.z))
-	if flow == Vector2.ZERO:
-		return
-	var next: Vector3 = _cast_to + Vector3(flow.x, 0.0, flow.y) * delta * DRIFT_RATE
-	var seat: Vector3 = _spot.seat.origin
-	if zone.pond_sdf(Vector2(next.x, next.z)) > -1.0 or Vector2(next.x - seat.x, next.z - seat.z).length() > _spot.cast_max + 3.0:
-		return
-	_shadow_from += next - _cast_to
-	_cast_to = next
-	bobber.rest_position = _cast_to
-
-
-## Force du courant au spot (0 à l'étang).
-func _current_strength() -> float:
-	if _spot == null or zone.current_at(Vector2(_cast_to.x, _cast_to.z)) == Vector2.ZERO:
-		return 0.0
-	return maxf(RunState.current_strength(), 1.0)
-
-
-## Ombre du poisson sous l'eau : `approach` de 0 (au loin, invisible) à 1 (sous le bouchon).
-func _update_shadow(approach: float) -> void:
-	if _shadow == null:
-		return
-	_shadow.visible = approach > 0.0
-	var target: Vector3 = Vector3(_cast_to.x, -0.45, _cast_to.z)
-	var from: Vector3 = Vector3(_shadow_from.x, -0.7, _shadow_from.z)
-	var e: float = smoothstep(0.0, 1.0, approach)
-	var p: Vector3 = from.lerp(target, e)
-	var dir: Vector3 = (target - from).normalized()
-	var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
-	_shadow.global_transform = Transform3D(
-		Basis(Vector3.UP, atan2(-dir.z, dir.x) + sin(_time * 6.0) * 0.12).scaled(Vector3.ONE * s), p)
-
-
-func _plunge() -> void:
-	bobber.shake = 0.0
-	bobber.dip = -0.05
-	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 0.9, 0.9)
-	Splash.spawn(get_parent(), bobber.global_position, 0.25)
-	AudioManager.play(&"bloup")
-	bite_window.emit(true)
-	fisher.express(&"surprise", 0.6)
-	if _first:
-		feedback.emit("Clique pour ferrer !", &"info", bobber.global_position)
-	_set_phase(Phase.BITE)
-
-
-# --- Ferrage et combat ------------------------------------------------------------
-
-func _hook(reaction: float) -> void:
-	bite_window.emit(false)
-	_perfect = reaction <= PERFECT_HOOK * (1.0 + EconomyManager.hook_bonus())
-	if _perfect:
-		feedback.emit("Parfait !  +10 % de valeur" if _boss else "Parfait !  +25 % de valeur", &"perfect", bobber.global_position)
-		AudioManager.play(&"parfait")
-	else:
-		feedback.emit("Ferré !", &"good", bobber.global_position)
-	AudioManager.play(&"ferrage")
-	fisher.rod_swing = -0.35
-	fisher.express(&"effort", 0.4)
-	create_tween().tween_property(fisher, "rod_swing", 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	Splash.spawn(get_parent(), bobber.global_position, 0.6)
-	if _boss:
-		_model = FightModel.for_boss(_green_width(), EconomyManager.reel_bonus(), _rng.randi())
-		_stage = BossStage.spawn(get_parent(), zone.water)
-		_boss_phase = 1
-		boss_phase.emit(1)
-		fight_cue.emit(_fish.boss_cue(FishData.BOSS_CUE_START, "Le boss file vers le large !"))
-	else:
-		_model = FightModel.for_fish(_fish, _first, _green_width(), EconomyManager.reel_bonus(), _rng.randi())
-	_model.current = 0.0 if _model.tutorial else _current_strength()
-	_set_phase(Phase.FIGHT)
-
-
-func _update_fight(delta: float, pressed: bool) -> void:
-	var m: FightModel = _model
-	m.step(delta, pressed)
-	var jerk: float = m.jerk
-	if m.jolt > 0.0:
-		Splash.spawn(get_parent(), bobber.global_position, m.jolt)
-		AudioManager.play(&"eclabousse", -6.0, 0.15)
-	if m.cue != &"":
-		fight_cue.emit(_cue_text(m.cue))
-		AudioManager.play(&"tic", -4.0)
-	if _boss:
-		_update_boss_fight(m)
-
-	# Moulinet : petits clics tant qu'on maintient.
-	fisher.express(&"effort", 0.25)
-	if pressed:
-		fisher.reel_speed = 2.4
-		_click_timer -= delta
-		if _click_timer <= 0.0:
-			_click_timer = 0.07
-			AudioManager.play(&"clic", -3.0, 0.1)
-
-	# Le bouchon est entraîné vers le pêcheur au fil de la progression, avec des embardées ;
-	# une course l'emmène vers le large.
-	var f: Vector3 = _spot.facing()
-	var side: Vector3 = f.cross(Vector3.UP).normalized()
-	var near: Vector3 = _spot.seat.origin + f * 2.6
-	var base: Vector3 = _cast_to.lerp(Vector3(near.x, 0.0, near.z), smoothstep(0.0, 1.0, m.progress))
-	base += side * sin(_t * 2.1) * 0.9 * (1.0 - m.progress * 0.6) * (0.4 + jerk)
-	base += f * m.run * 1.6
-	var drift: Vector2 = zone.current_at(Vector2(_cast_to.x, _cast_to.z))
-	if drift != Vector2.ZERO:
-		var down := Vector3(drift.x, 0.0, drift.y).normalized()
-		base += down * m.current * 1.3 * (1.0 - m.progress * 0.5)  # le courant emporte la ligne
-		if _boss and m.boss_phase == 3 and _fish.boss_finale == &"remonte":
-			base -= down * m.run * 3.2 + f * m.run * 1.2  # le Passeur remonte le courant au lieu de plonger
-	bobber.rest_position = bobber.rest_position.lerp(base, 1.0 - exp(-4.0 * delta))
-	bobber.dip = lerpf(bobber.dip, -0.09 - m.tension * 0.07, 1.0 - exp(-8.0 * delta))
-	bobber.shake = 0.004 + m.tension * 0.008 + m.warning * 0.02
-	if _shadow != null:
-		var sp: Vector3 = Vector3(bobber.rest_position.x, -0.35, bobber.rest_position.z)
-		if _boss and _fish.boss_finale == &"remonte":
-			sp.y = -0.25  # le Passeur reste près de la surface : sa lanterne affleure
-		elif _boss:
-			sp.y -= 0.1 + (0.45 * m.run if m.boss_phase == 3 else 0.0)  # elle sonde, puis plonge vers le fond
-		var heading: float = atan2(-(base - sp).z, (base - sp).x) + PI + sin(_time * 9.0) * 0.35
-		var s: float = _fish_scale(_fish, (_fish.size_min_cm + _fish.size_max_cm) * 0.5)
-		var tilt := Basis.IDENTITY
-		if m.leap >= 0.0:
-			# Saut hors de l'eau : le poisson jaillit en arc, se cambre, et retombe en éclaboussant.
-			sp.y += sin(m.leap * PI) * (0.6 + _fish.length * 0.6)
-			tilt = Basis(Vector3.BACK, lerpf(0.9, -0.9, m.leap))
-			if not _leaping:
-				_leaping = true
-				Splash.spawn(get_parent(), bobber.global_position, 1.0)
-				AudioManager.play(&"eclabousse")
-		elif _leaping:
-			_leaping = false
-			Splash.spawn(get_parent(), sp, 0.9)
-			Ripple.spawn(get_parent(), Vector3(sp.x, 0.02, sp.z), 1.1)
-			AudioManager.play(&"plouf", -2.0)
-		_shadow.global_transform = Transform3D(Basis(Vector3.UP, heading) * tilt.scaled(Vector3.ONE * s), sp)
-	fisher.rod_bend = 0.25 + m.tension * 0.9
-	line.tension = m.tension
-	line.sag = 1.0
-	fight_changed.emit(m.tension, m.zone_center, m.zone_width, m.progress, m.danger())
-
-	if m.outcome == FightModel.Outcome.LANDED:
-		_land()
-	elif m.outcome == FightModel.Outcome.BROKE:
-		_lose("La ligne a cassé !", &"casse")
-	elif m.outcome == FightModel.Outcome.ESCAPED:
-		_lose("Il s'est décroché…", &"rate")
-
-
-func _lose(text: String, sound: StringName) -> void:
-	if _boss:
-		text = _fish.boss_cue(FishData.BOSS_CUE_LOST, "Le boss retourne au fond…")
-		_end_boss()
-	feedback.emit(text, &"bad", bobber.global_position)
-	RunState.on_catch_failed()  # Gant de cuir : lancer rendu (message via EventBus.item_triggered)
-	AudioManager.play(sound)
-	fisher.react(&"epaules")
-	_reset_combo()
-	_clear_shadow()
-	_end_fight_visuals()
-	_reel_back()
-
-
-func _miss(text: String) -> void:
-	bite_window.emit(false)
-	feedback.emit(text, &"bad", bobber.global_position)
-	RunState.on_catch_failed()
-	AudioManager.play(&"rate")
-	fisher.react(&"epaules")
-	_reset_combo()
-	bobber.shake = 0.0
-	if _shadow != null:
-		var sh: MeshInstance3D = _shadow
-		_shadow = null
-		var away: Vector3 = sh.global_position + (sh.global_position - _shadow_from).normalized() * -3.0
-		var tw := sh.create_tween()
-		tw.tween_property(sh, "global_position", Vector3(away.x, -0.9, away.z), 0.8)
-		tw.tween_callback(sh.queue_free)
-	_reel_back()
-
-
-func _end_fight_visuals() -> void:
-	fight_changed.emit(0.0, 0.5, _green_width(), 0.0, 0.0)
-	create_tween().tween_property(fisher, "rod_bend", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	line.tension = 0.0
-	bobber.shake = 0.0
-
-
-func _reset_combo() -> void:
-	if combo > 0:
-		combo = 0
-		combo_changed.emit(combo, combo_multiplier())
-
-
-## Ligne ramenée sans poisson : le bouchon revient sous le scion.
+## Ligne ramenée : le bouchon revient sous le scion.
 func _reel_back() -> void:
 	bobber.floating = false
 	bobber.dip = 0.0
@@ -622,303 +293,108 @@ func _update_reel() -> void:
 		_set_phase(Phase.READY)
 
 
-# --- Prise ------------------------------------------------------------------
+# --- Descente -----------------------------------------------------------------
 
-func _land() -> void:
-	_end_fight_visuals()
-	_clear_trophy()
-	_clear_shadow()
-	combo += 1
-	combo_changed.emit(combo, combo_multiplier())
-	var u: float = pow(_rng.randf(), EconomyManager.SIZE_BIAS)
-	# La toute première prise (tutoriel) n'a jamais de mutation ; le boss non plus.
+## La ligne touche l'eau : on passe dessous.
+func _dive() -> void:
+	var boss: FishData = RunState.boss_fish() if RunState.boss_called() else null
+	var mods: DescentRules.Mods = EconomyManager.descent_mods()
+	if boss != null:
+		mods.risk = DescentRules.BOSS_RISK
+		_sink_offering()
+	if RunState.first_catch_pending():
+		mods.safe = DescentRules.SAFE_LEVEL  # le tout premier lancer de la run ne casse pas près de la surface
+	_set_phase(Phase.DESCENT)
+	session.begin(_spot.seat, side_of.call(_spot) if side_of.is_valid() else 1.0,
+		EconomyManager.perfect_depth() if _perfect else 0, mods, EconomyManager.luck(), boss)
+
+
+## Le poisson que la profondeur a accroché : rang selon la chance, espèce selon la zone. Rien n'est encore compté.
+## `boss` : le boss qui a mordu, ou null.
+func _draw_catch(level: int, luck: float, boss: FishData) -> Dictionary:
+	var fish: FishData = boss
 	var muts: Array[StringName] = []
-	if not _first and not _boss:
-		muts = EconomyManager.roll_mutations(_rng)
-	var cm: float = lerpf(_fish.size_min_cm, _fish.size_max_cm, u)
+	if boss == null:
+		fish = EconomyManager.draw_fish(_spot.zone, level, DescentRules.rank(luck, _rng), _spot.weights, _rng)
+		muts = EconomyManager.roll_mutations(luck, _rng)
+	else:
+		_stage = BossStage.spawn(get_parent(), zone.water)
+		_stage.drive(3, _spot.seat.origin + _spot.facing() * 7.0)
+	var cm: float = lerpf(fish.size_min_cm, fish.size_max_cm, pow(_rng.randf(), EconomyManager.SIZE_BIAS))
 	if &"geant" in muts:
 		cm *= Mutations.GIANT_SIZE
-	var kg: float = _fish.weight_factor * pow(cm / 100.0, 3.0)
-	var previous: float = GameState.records.get(_fish.id, 0.0)
-	var first_of_species: bool = previous <= 0.0
-	var record: bool = not first_of_species and cm > previous
-	var value: BigNumber = EconomyManager.boss_value(_fish, cm, _perfect) if _boss \
-		else EconomyManager.catch_value(_fish, cm, _perfect, combo_multiplier(), muts)
+	return {"fish": fish, "mutations": muts, "length_cm": cm, "weight_kg": fish.weight_factor * pow(cm / 100.0, 3.0),
+		"perfect": _perfect, "boss": boss != null}
+
+
+## Le poisson est présenté : la prise compte, sa valeur est versée et sa fiche s'affiche.
+func _on_caught(info: Dictionary) -> void:
+	var fish: FishData = info["fish"]
+	var cm: float = info["length_cm"]
+	var muts: Array[StringName] = info["mutations"]
+	combo += 1
+	combo_changed.emit(combo, combo_multiplier())
+	var previous: float = GameState.records.get(fish.id, 0.0)
+	var value: BigNumber = EconomyManager.boss_value(fish, cm) if info["boss"] \
+		else EconomyManager.catch_value(fish, cm, _perfect, combo_multiplier(), muts)
 	# Hameçon double : la prise compte deux fois (pas le boss, qui vaut déjà la moitié du quota).
-	if not _boss and RunState.roll_double(_rng):
+	info["doubled"] = not info["boss"] and RunState.roll_double(_rng)
+	if info["doubled"]:
 		value = value.times(2.0)
-		feedback.emit("Hameçon double : ×2 !", &"info", bobber.global_position + Vector3(0.0, 0.6, 0.0))
-	var rank_before: int = EconomyManager.collection_rank(_fish)
-	EconomyManager.register_catch(_fish, cm, _perfect, combo, value, muts)
-	var rank_after: int = EconomyManager.collection_rank(_fish)
-	_reveal_info = {
-		"fish": _fish, "length_cm": cm, "weight_kg": kg, "record": record, "first": first_of_species,
-		"perfect": _perfect, "lucky": _lucky, "combo": combo, "combo_multiplier": combo_multiplier(),
-		"value": value, "mutations": muts,
-		"rank_up": rank_after if rank_after > rank_before else 0, "boss": _boss,
-	}
-	if _boss:
-		_reveal_info["stored"] = false  # trop grande pour la bourriche : elle retourne à l'eau, sa valeur reste
-	_first = false
-	# Le poisson jaillit de l'eau là où se trouve le bouchon.
-	_reveal_from = Vector3(bobber.global_position.x, -0.2, bobber.global_position.z)
-	_reveal = MeshInstance3D.new()
-	_reveal.mesh = _fish_mesh(_fish, muts)
-	_reveal.material_override = Mutations.material(muts)
-	get_parent().add_child(_reveal)
-	_reveal.global_position = _reveal_from
-	var rare: bool = Rarities.rank(_fish.rarity) >= Rarities.rank(&"rare")
-	_reveal_hold = float(REVEAL_HOLD.get(_fish.rarity, 0.8)) + (0.6 if not muts.is_empty() else 0.0)
-	var boss_catch: bool = _boss
-	if boss_catch:
-		_reveal_hold = BOSS_HOLD
-		_end_boss()
-		# Ses bougies, soufflées pendant la plongée, se rallument une à une pendant la présentation.
-		_candles = BossOrnament.attach_for(_reveal, _fish, _fish_scale(_fish, cm))
-		_candles.set_lit(0)
-	if rare or not muts.is_empty():
-		# Halo doux de la couleur du rang (ou de la mutation) autour du poisson présenté.
-		var halo := OmniLight3D.new()
-		halo.light_color = Mutations.color(muts[0]) if not muts.is_empty() else Rarities.color(_fish.rarity)
-		halo.light_energy = 0.45 + 0.2 * float(Rarities.rank(_fish.rarity) - 2)
-		if GameOptions.reduce_flashes:
-			halo.light_energy *= 0.35
-		halo.omni_range = 1.6
-		halo.shadow_enabled = false
-		halo.position = Vector3(0.0, 0.0, 0.6)
-		_reveal.add_child(halo)
-		_end_show()
-		_show = CatchShow.spawn(get_parent(), Rarities.rank(_fish.rarity), halo.light_color, _reveal_from)
-		if boss_catch:
-			# Lueur de ses bougies, sans dorer sa peau grise.
-			halo.light_color = Palette.get_default().folk_flame
-			halo.light_energy *= 0.6
-			halo.omni_range = 3.0
-	_skip = false
-	Splash.spawn(get_parent(), bobber.global_position, 1.0 if rare else 0.7)
-	Ripple.spawn(get_parent(), bobber.global_position + Vector3(0.0, 0.02, 0.0), 1.4)
-	AudioManager.play(&"eclabousse")
-	bobber.floating = false
-	_reel_from = bobber.global_position
-	_announced = false
-	_leaving = false
-	_set_phase(Phase.REVEAL)
-
-
-func _update_reveal(_delta: float, just_pressed: bool) -> void:
-	var cam: Camera3D = get_viewport().get_camera_3d()
-	var info: Dictionary = _reveal_info
-	var scale_f: float = _fish_scale(_fish, info["length_cm"])
-	var length_m: float = float(info["length_cm"]) / 100.0
-	var present: Vector3 = cam.global_position - cam.global_basis.z * (0.75 + length_m * 1.5) \
-		- cam.global_basis.y * 0.04 + cam.global_basis.x * 0.05
-	# Quand la caméra tourne, le poisson monte pour laisser voir le visage du pêcheur.
-	present += cam.global_basis.y * (0.1 + length_m * 0.32) * smoothstep(0.0, 0.8, absf(camera_orbit()))
-	var face := Basis(cam.global_basis.x, cam.global_basis.y, cam.global_basis.z)
-	const JUMP: float = 0.75
-	const LEAVE: float = 0.35
-	const SKIP_AFTER: float = 0.4  # les derniers clics du combat ne passent pas la mise en scène
-	if just_pressed and _t > SKIP_AFTER and not _skip:
-		_skip = true
-		_end_show()
-	if is_instance_valid(_show):
-		_show.drive(_t, JUMP, JUMP + _reveal_hold, _reveal.global_position, _delta)
-	if _candles != null and is_instance_valid(_candles) and info.get("boss", false):
-		var relit: int = clampi(int((_t - JUMP) / (_reveal_hold * 0.6) * (BossOrnament.COUNT + 1)), 0, BossOrnament.COUNT)
-		if relit > _candles.lit:
-			AudioManager.play(&"clic", -10.0, 0.05, 0.6)
-		_candles.set_lit(maxi(relit, _candles.lit))
-	# Le bouchon revient sous le scion pendant le saut.
-	var tip: Vector3 = fisher.rod_tip.global_position + Vector3(0.0, -DANGLE, 0.0)
-	var ub: float = smoothstep(0.0, 1.0, clampf(_t / 0.5, 0.0, 1.0))
-	bobber.global_position = _reel_from.lerp(tip, ub)
-	line.sag = lerpf(1.0, 0.04, ub)
-
-	if _t < JUMP:
-		# Saut avec salto, puis présentation face à la caméra.
-		var u: float = _t / JUMP
-		var e: float = 1.0 - pow(1.0 - u, 2.0)
-		var pos: Vector3 = _reveal_from.lerp(present, e) + Vector3(0.0, sin(u * PI) * (0.5 + length_m * 0.5), 0.0)
-		var spin := Basis(Vector3.BACK, TAU * smoothstep(0.0, 0.85, u))
-		_reveal.global_transform = Transform3D(face * spin, pos).scaled_local(Vector3.ONE * scale_f)
-		if u >= 0.9 and not _announced:
-			_announced = true
-			caught.emit(info)
-			var rank: int = Rarities.rank(_fish.rarity)
-			fisher.express(&"joie", _reveal_hold + 0.5)
-			if rank >= Rarities.rank(&"rare") or info["record"]:
-				fisher.react(&"hourra")
-			AudioManager.play(&"prise_legendaire" if rank >= Rarities.rank(&"legendaire") else &"prise_epique"
-				if rank >= Rarities.rank(&"epique") else &"prise_rare" if rank >= Rarities.rank(&"rare") else &"prise")
-			if info["record"]:
-				AudioManager.play(&"record", -3.0, 0.0)
-		return
-	var hold_end: float = JUMP + _reveal_hold
-	if _skip and _t < hold_end:
-		_t = hold_end  # un clic passe la présentation
-	if _t < hold_end:
-		var wob := Basis(Vector3.UP, sin(_time * 2.4) * 0.25) * Basis(Vector3.BACK, sin(_time * 3.1) * 0.08)
-		_reveal.global_transform = Transform3D(face * wob, present + Vector3(0.0, sin(_time * 2.0) * 0.03, 0.0)) \
-			.scaled_local(Vector3.ONE * scale_f)
-		return
-	_end_show()
-	var v: float = clampf((_t - hold_end) / (LEAVE if info.get("stored", true) else 1.1 if info.get("boss", false) else 0.65), 0.0, 1.0)
-	if info.get("stored", true):
-		# Le poisson file dans la main du pêcheur, qui le brandit pendant qu'on peut déjà relancer.
-		if not _leaving:
-			_leaving = true
-			fisher.react(&"brandir")
-		var hand: Transform3D = fisher.trophy_transform()
-		var held: float = minf(scale_f, TROPHY_MAX / maxf(_fish.length, 0.01))
-		_reveal.global_transform = Transform3D(face.slerp(hand.basis, v), present.lerp(hand.origin, v * v)) \
-			.scaled_local(Vector3.ONE * lerpf(scale_f, held, v))
-		if v >= 1.0:
-			_trophy = _reveal
-			_trophy_scale = held
-			_trophy_t = 0.0
-			_reveal = null
+	value = value.times(float(info.get("gold_eyes", 1.0)))  # yeux dorés de la remontée
+	var rank_before: int = EconomyManager.collection_rank(fish)
+	EconomyManager.register_catch(fish, cm, _perfect, combo, value, muts)
+	var rank_after: int = EconomyManager.collection_rank(fish)
+	info["value"] = value
+	info["first"] = previous <= 0.0
+	info["record"] = previous > 0.0 and cm > previous
+	info["combo"] = combo
+	info["combo_multiplier"] = combo_multiplier()
+	info["rank_up"] = rank_after if rank_after > rank_before else 0
+	if info["boss"]:
+		RunState.boss_over()
+		_farewell = fish.boss_cue(FishData.BOSS_CUE_FAREWELL, "Il retourne au fond")
 	else:
-		# Bourriche pleine : le poisson est relâché et replonge dans l'étang.
-		var water_at: Vector3 = Vector3(_reveal_from.x, 0.0, _reveal_from.z).lerp(Vector3(fisher.global_position.x, 0.0, fisher.global_position.z), 0.3)
-		var pos3: Vector3 = present.lerp(water_at, v) + Vector3(0.0, sin(v * PI) * 0.6, 0.0)
-		var dive := Basis(Vector3.BACK, -PI * 0.5 * v)
-		_reveal.global_transform = Transform3D(face * dive, pos3).scaled_local(Vector3.ONE * scale_f)
-		if not _leaving:
-			_leaving = true
-			if info.get("boss", false):
-				fisher.react(&"hourra")
-				feedback.emit(_fish.boss_cue(FishData.BOSS_CUE_FAREWELL, "Il retourne au fond"),
-					&"perfect", water_at + Vector3(0.0, 0.8, 0.0))
-			else:
-				fisher.react(&"epaules")
-		if v >= 1.0:
-			Splash.spawn(get_parent(), water_at, 0.5)
-			Ripple.spawn(get_parent(), water_at + Vector3(0.0, 0.02, 0.0), 0.9)
-			AudioManager.play(&"plouf", -4.0)
-	if v >= 1.0:
-		_clear_reveal()
-		_set_phase(Phase.READY)
-
-
-func _update_trophy(delta: float) -> void:
-	if _trophy == null:
-		return
-	_trophy_t += delta
-	var hand: Transform3D = fisher.trophy_transform()
-	var u: float = smoothstep(TROPHY_HOLD, TROPHY_HOLD + 0.3, _trophy_t)
-	# Puis il glisse dans la bourriche, posée à côté du pêcheur.
-	var bag: Vector3 = _creel.mouth()
-	var wiggle := Basis(Vector3.UP, sin(_trophy_t * 26.0) * 0.14 * (1.0 - u))
-	_trophy.global_transform = Transform3D(hand.basis * wiggle, hand.origin.lerp(bag, u)) \
-		.scaled_local(Vector3.ONE * _trophy_scale * (1.0 - u * 0.9))
-	if u >= 1.0:
-		_clear_trophy()
-
-
-func _clear_trophy() -> void:
-	if _trophy != null:
-		_trophy.queue_free()
-		_trophy = null
 		_creel.receive()
+	fisher.express(&"joie", 2.5)
+	if info["record"]:
+		AudioManager.play(&"record", -3.0, 0.0)
+	caught.emit(info)
 
 
-# --- Outils -------------------------------------------------------------------
-
-func _hook_window() -> float:
-	return HOOK_WINDOW * (1.0 + EconomyManager.hook_bonus())
-
-
-func _green_width() -> float:
-	return minf(GREEN_WIDTH * (1.0 + EconomyManager.line_bonus()), 0.8)
-
-
-## Rang tiré selon la table des raretés (Chance, pitié), puis espèce selon les affinités du spot.
-## La toute première prise est un gardon.
-func _choose_fish() -> FishData:
-	if RunState.boss_called() and RunState.boss_fish() != null:
-		return RunState.boss_fish()
-	if _first and EconomyManager.species.has(&"gardon"):
-		return EconomyManager.species[&"gardon"]
-	return EconomyManager.draw_fish(_spot.zone, _spot.weights, _lucky, _rng)
+func _on_broke(_level: int) -> void:
+	if RunState.boss_called():
+		RunState.boss_over()  # il ne revient pas de la manche
+	RunState.on_catch_failed()  # Gant de cuir : lancer rendu (message via EventBus.item_triggered)
+	fisher.react(&"epaules")
+	_reset_combo()
+	broke.emit()
 
 
-func _fish_mesh(f: FishData, muts: Array = []) -> ArrayMesh:
-	var key: String = "%s|%s" % [f.id, ",".join(muts.filter(func(m: Variant) -> bool: return m != &"geant"))]
-	if not _meshes.has(key):
-		_meshes[key] = FishMeshBuilder.build(Mutations.looks(f, muts), hash(f.id))
-	return _meshes[key]
+func _on_descent_ended() -> void:
+	_end_stage()
+	if phase == Phase.DESCENT:
+		_held = true  # le clic qui ferme la fiche ne relance pas aussitôt
+		_rest_rod()
+		_reel_back()
+		if _farewell != "":
+			feedback.emit(_farewell, &"perfect", _spot.seat.origin + _spot.facing() * 6.0 + Vector3(0.0, 0.8, 0.0))
+			_farewell = ""
 
 
-## Durée de présentation selon la rareté (cahier des charges, mise en scène complète à l'étape 7).
-const REVEAL_HOLD := {
-	&"commun": 0.8, &"peu_commun": 0.8, &"rare": 1.5, &"epique": 2.0, &"legendaire": 3.0,
-	&"mythique": 4.0,
-}
+func _reset_combo() -> void:
+	if combo > 0:
+		combo = 0
+		combo_changed.emit(combo, combo_multiplier())
 
 
-## Échelle du modèle pour une longueur réelle donnée.
-func _fish_scale(f: FishData, cm: float) -> float:
-	return (cm / 100.0) / maxf(f.length, 0.01)
-
-
-func _clear_shadow() -> void:
-	if _shadow != null:
-		_shadow.queue_free()
-		_shadow = null
-
-
-# --- Boss --------------------------------------------------------------------------
-
-## Texte d'une annonce du combat : les boss ont leurs propres phrases (FishData.boss_cues).
-func _cue_text(cue: StringName) -> String:
-	if _boss and _fish != null:
-		match cue:
-			&"phase2":
-				return _fish.boss_cue(FishData.BOSS_CUE_PHASE2, CUES[cue])
-			&"phase3":
-				return _fish.boss_cue(FishData.BOSS_CUE_PHASE3, CUES[cue])
-			&"dive":
-				if _fish.boss_finale == &"remonte":
-					return "Il remonte le courant ! Donne du fil"
-	return CUES.get(cue, "")
-
-
-## Taille moyenne du boss, pour son ombre avant la prise.
-func _boss_cm() -> float:
-	return (_fish.size_min_cm + _fish.size_max_cm) * 0.5
-
-
-## Combat du boss : phase (annonce, glas), mise en scène, bougies qui s'éteignent en phase 3.
-func _update_boss_fight(m: FightModel) -> void:
-	if m.boss_phase != _boss_phase:
-		_boss_phase = m.boss_phase
-		boss_phase.emit(_boss_phase)
-		AudioManager.play(&"glas", -3.0, 0.0, 0.85 if _boss_phase == 3 else 1.0)
-		fisher.express(&"effort", 0.8)
-	if is_instance_valid(_stage):
-		_stage.drive(_boss_phase, bobber.global_position)
-	if _candles != null and is_instance_valid(_candles):
-		var lit: int = BossStage.candles_lit(_boss_phase, m.progress)
-		if lit < _candles.lit:
-			AudioManager.play(&"chuchotement", -8.0, 0.1)
-		_candles.set_lit(lit)
-
-
-## Fin du combat du boss (pris ou perdu) : il ne revient pas de la manche, la scène revient au calme.
-func _end_boss() -> void:
-	_boss = false
-	_candles = null
-	_boss_phase = 0
-	boss_phase.emit(0)
-	RunState.boss_over()
-	_end_boss_stage()
-
-
-func _end_boss_stage() -> void:
+func _end_stage() -> void:
 	if is_instance_valid(_stage):
 		_stage.release()
 	_stage = null
 
+
+# --- Offrande au boss ---------------------------------------------------------------
 
 ## Offrande : un petit radeau d'écorce avec une bougie, posé sur l'eau devant le spot.
 func _spawn_offering() -> void:
@@ -949,7 +425,7 @@ func _spawn_offering() -> void:
 	AudioManager.play(&"plouf", -8.0)
 
 
-## L'offrande dérive vers le large ; quand le boss arrive, elle est aspirée sous l'eau.
+## L'offrande dérive vers le large ; au lancer suivant, elle est aspirée sous l'eau.
 func _process_offering(delta: float) -> void:
 	if _offering == null:
 		return
@@ -982,35 +458,25 @@ func _clear_offering() -> void:
 		_offering = null
 
 
-func _end_show() -> void:
-	if is_instance_valid(_show):
-		_show.release()
+# --- Débogage -------------------------------------------------------------------------
 
-
-func _clear_reveal() -> void:
-	_end_show()
-	if _reveal != null:
-		_reveal.queue_free()
-		_reveal = null
-
-
-## Débogage : sort tout de suite un poisson (rang imposé par « forcer_<rang> »), sans jouer le combat.
+## Remonte tout de suite un poisson de 28 m (rang imposé par « forcer_<rang> »), sans jouer la descente.
 func debug_catch() -> void:
-	_first = false
-	_fish = _choose_fish()
-	bobber.global_position = _spot.seat.origin + _spot.facing() * 4.5
-	bobber.global_position.y = 0.0
-	_land()
+	debug_dive(7)
+	session.haul()
 
 
-## Débogage : en plein combat du boss, saute au début de la phase `n` (1 à 3, 4 = presque sortie).
-func debug_boss_phase(n: int) -> void:
-	if phase == Phase.FIGHT and _model != null and _model.boss:
-		# 4 : presque sortie (pour voir la présentation).
-		_model.progress = maxf(_model.progress, 0.985 if n >= 4 else (clampi(n, 1, 3) - 1) / 3.0 + 0.01)
+## Commence une descente au palier `level`, sans dépenser de lancer.
+func debug_dive(level: int) -> void:
+	if not is_settled() or _spot == null:
+		return
+	power_changed.emit(-1.0)
+	_perfect = false
+	_set_phase(Phase.DESCENT)
+	session.begin(_spot.seat, side_of.call(_spot) if side_of.is_valid() else 1.0, level, EconomyManager.descent_mods(), EconomyManager.luck(),
+		RunState.boss_fish() if RunState.boss_called() else null)
 
 
-## Joueur automatique (débogage uniquement).
 func _bot_pressed() -> bool:
 	match phase:
 		Phase.READY:
@@ -1019,8 +485,4 @@ func _bot_pressed() -> bool:
 			return _t > 0.6 and RunState.can_cast()
 		Phase.CHARGING:
 			return _power < 0.93 or _t < 0.3
-		Phase.BITE:
-			return _t > 0.18
-		Phase.FIGHT:
-			return _model != null and _model.tension < _model.zone_center
 	return false

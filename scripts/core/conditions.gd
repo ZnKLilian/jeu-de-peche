@@ -10,7 +10,7 @@ extends RefCounted
 ##                              runs gagnées, runs jouées, manches gagnées (toutes runs), manches boss gagnées,
 ##                              manches boss gagnées sans aucun échec, prises, espèces découvertes,
 ##                              prises mutantes, meilleur combo
-##   parfaits_run:N             ferrages Parfaits dans une même run
+##   parfaits_run:N             prises après un lancer parfait, dans une même run
 ##   or_run:N                   or pêché dans une même run
 ##   espece:<id>[:N]            prises d'une espèce (1 par défaut)
 ##   mutation:<espece>:<mut>    une prise de cette espèce avec cette mutation
@@ -24,12 +24,12 @@ const COUNTERS := {
 	"runs": ["runs", "Joue une run", "Joue %s runs"],
 	"manches": ["rounds_won", "Gagne une manche", "Gagne %s manches au total"],
 	"boss": ["bosses_won", "Gagne une manche boss", "Gagne %s manches boss"],
-	"boss_net": ["clean_bosses", "Gagne une manche boss sans casse, fuite ni ferrage raté",
-		"Gagne %s manches boss sans aucun échec"],
+	"boss_net": ["clean_bosses", "Gagne une manche boss sans casser la ligne",
+		"Gagne %s manches boss sans casser la ligne"],
 	"prises": ["catches", "Attrape ton premier poisson", "Attrape %s poissons au total"],
 	"mutant": ["mutations", "Pêche un poisson mutant", "Pêche %s poissons mutants"],
 	"combo": ["best_combo", "Réussis une prise", "Enchaîne %s prises sans en rater"],
-	"parfaits_run": ["best_run_perfects", "Réussis un ferrage Parfait", "Réussis %s ferrages Parfaits dans une même run"],
+	"parfaits_run": ["best_run_perfects", "Remonte un poisson après un lancer parfait", "Remonte %s poissons après un lancer parfait dans une même run"],
 	"or_run": ["best_run_earned", "Pêche de l'or", "Pêche %s pièces d'or dans une même run"],
 	"victoire_sans_objet": ["wins_no_item", "Gagne une run sans aucun objet", "Gagne %s runs sans aucun objet"],
 }

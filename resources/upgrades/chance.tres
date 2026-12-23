@@ -6,7 +6,7 @@
 script = ExtResource("1_upg")
 id = &"chance"
 display_name = "Chance"
-effect_text = "%s de chance sur les raretés"
+effect_text = "%s de chance à la remontée"
 icon = "☘"
 base_cost = 30.0
 cost_growth = 1.5

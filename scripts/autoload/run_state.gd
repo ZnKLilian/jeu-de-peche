@@ -16,32 +16,32 @@ extends Node
 ## talents (lancers, prix, emplacements, relances, bonus des lancers) s'appliquent ; la fin de la run verse
 ## les perles et met à jour les compteurs des défis. Seuls les objets débloqués sont proposés.
 ##
-## Manche boss : une offrande posée depuis le spot appelle le boss de la zone (la Vieille Mère à l'étang, le Passeur à la Rivière) ; il mord
-## au lancer suivant. Le prendre n'est pas obligatoire, mais il vaut la moitié du quota. Un seul combat par manche.
+## Manche boss : une offrande posée depuis le spot appelle le boss du lieu (la Vieille Mère à l'étang, le Passeur à la
+## Rivière). Il attend au fond, à la profondeur de sa tanière, jusqu'à ce qu'on l'atteigne ou que la ligne casse. Le
+## prendre n'est pas obligatoire, mais il vaut la moitié du quota.
 ##
-## Run : quatre manches, deux par zone. 1-A et 1-B à l'étang (boss : la Vieille Mère), puis on descend en barque
-## jusqu'à la Rivière pour 2-A et 2-B (boss : le Passeur). Le courant de la Rivière fait dériver le bouchon et tire
-## sur la ligne pendant le combat ; il est deux fois plus fort en manche boss.
+## Run : quatre manches, deux par zone. 1-A et 1-B à l'étang, puis on descend en barque jusqu'à la Rivière pour 2-A
+## et 2-B.
 
 ## Nombre de manches d'une run.
 const ROUNDS: int = 4
 ## Lancers par manche normale et par manche boss.
-const CASTS: int = 10
-const BOSS_CASTS: int = 8
+const CASTS: int = 6
+const BOSS_CASTS: int = 5
 ## Quota de la manche m : QUOTA_BASE × QUOTA_GROWTH^(m − 1), × BOSS_QUOTA en manche boss.
-const QUOTA_BASE: float = 60.0
-const QUOTA_GROWTH: float = 1.6
-const BOSS_QUOTA: float = 1.3
+const QUOTA_BASE: float = 100.0
+const QUOTA_GROWTH: float = 1.7
+const BOSS_QUOTA: float = 1.2
 ## Or rapporté par chaque lancer non utilisé, en fin de manche.
-const CAST_BONUS: float = 3.0
+const CAST_BONUS: float = 8.0
 
 ## Marchand : objets proposés, emplacements, relance (5, +2 par relance de la même visite),
-## lancer en plus (8, +50 % par achat dans la run), intérêts du Bas de laine plafonnés à 20 % du quota.
+## lancer en plus (15, +50 % par achat dans la run), intérêts du Bas de laine plafonnés à 20 % du quota.
 const OFFER_COUNT: int = 3
 const MAX_ITEMS: int = 5
 const REROLL_BASE: float = 5.0
 const REROLL_STEP: float = 2.0
-const CAST_PRICE: float = 8.0
+const CAST_PRICE: float = 15.0
 const CAST_GROWTH: float = 1.5
 const INTEREST_CAP: float = 0.2
 
@@ -76,10 +76,10 @@ var bonus_casts: int = 0
 var miss_refunded: bool = false
 ## Talent Sang-froid : vrai une fois le lancer rendu dans la run.
 var run_miss_used: bool = false
-## Casses, fuites et ferrages ratés de la manche en cours (une manche boss sans échec compte pour un défi).
+## Lignes cassées dans la manche en cours (une manche boss sans casse compte pour un défi).
 var round_misses: int = 0
 
-## Boss de la manche : &"" endormi, &"appelee" (offrande posée), &"partie" (combat fini, prise ou non).
+## Boss de la manche : &"" endormi, &"appelee" (offrande posée), &"partie" (pris, ou ligne cassée).
 var boss_state: StringName = &""
 
 ## Moment sauvegardé (début de manche ou arrivée chez le marchand).
@@ -195,7 +195,7 @@ func current_zone() -> StringName:
 	return zone_of(current_round) if active else &"etang"
 
 
-## Force du courant (0 : eau dormante, 1 : courant de la Rivière, 2 : en manche boss).
+## Force du courant à la surface (0 : eau dormante, 1 : courant de la Rivière, 2 : en manche boss).
 func current_strength() -> float:
 	if current_zone() != &"riviere":
 		return 0.0
@@ -219,7 +219,7 @@ func can_cast() -> bool:
 	return active and round_open and casts_left > 0
 
 
-## La première prise de la run ne peut pas échouer.
+## Tant que rien n'est pêché dans la run, la ligne ne casse pas près de la surface.
 func first_catch_pending() -> bool:
 	return active and current_round == 1 and int(stats.get("catches", 0)) == 0
 
@@ -395,7 +395,7 @@ func can_call_boss() -> bool:
 		and boss_fish() != null
 
 
-## Pose l'offrande : le boss mordra au prochain lancer. Faux si ce n'est pas possible.
+## Pose l'offrande : le boss attend au fond. Faux si ce n'est pas possible.
 func call_boss() -> bool:
 	if not can_call_boss():
 		return false
@@ -403,12 +403,12 @@ func call_boss() -> bool:
 	return true
 
 
-## Vrai quand le prochain lancer appartient au boss.
+## Vrai tant que le boss attend au fond.
 func boss_called() -> bool:
 	return active and round_open and boss_state == &"appelee"
 
 
-## Le combat du boss est fini (pris, casse ou fuite) : il ne revient pas de la manche.
+## Le boss est pris, ou la ligne a cassé : il ne revient pas de la manche.
 func boss_over() -> void:
 	if boss_state == &"appelee":
 		_set_boss(&"partie")
@@ -435,7 +435,7 @@ func has_item(id: StringName) -> bool:
 	return id in items
 
 
-## Casse, fuite ou ferrage raté : compté pour la manche ; le Gant de cuir rend le lancer, une fois par manche,
+## Ligne cassée : comptée pour la manche ; le Gant de cuir rend le lancer, une fois par manche,
 ## sinon le talent Sang-froid, une fois par run. Vrai si le lancer a été rendu.
 func on_catch_failed() -> bool:
 	if not active or not round_open:

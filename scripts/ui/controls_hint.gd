@@ -1,10 +1,11 @@
 class_name ControlsHint
 extends PanelContainer
-## Rappel des commandes en bas de l'écran : touches dessinées suivies de leur action.
+## Rappel des commandes en bas de l'écran : touches dessinées suivies de leur action, sur un simple lavis.
 ## Affiché au début de la balade (ou en s'installant) puis estompé.
 ## Format du texte : « Touche : action    Touche / Autre : action » (4 espaces entre deux commandes).
 
-const MAX_WIDTH: float = 1240.0
+const MAX_WIDTH: float = 1180.0
+const MARGIN := Vector2(44.0, 34.0)
 
 var _rows: VBoxContainer
 var _tween: Tween
@@ -12,13 +13,10 @@ var _tween: Tween
 
 func _ready() -> void:
 	theme = UITheme.get_theme()
-	var sb: StyleBoxFlat = UITheme.hud_box(12.0, 20)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 18
-	add_theme_stylebox_override("panel", sb)
+	add_theme_stylebox_override("panel", UITheme.wash_box())
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
-	position += Vector2(24.0, -24.0)
+	position += Vector2(MARGIN.x, -MARGIN.y)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", 8)
@@ -45,16 +43,11 @@ func show_custom(text: String, duration: float = 10.0) -> void:
 		if bits.size() < 2:
 			continue
 		var item := HBoxContainer.new()
-		item.add_theme_constant_override("separation", 6)
+		item.add_theme_constant_override("separation", 8)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var keys: PackedStringArray = bits[0].split(" / ")
-		for k in keys.size():
-			if k > 0:
-				item.add_child(UITheme.make_label("/", 15, 0.35, &"bold"))
-			var cap := UITheme.keycap(keys[k].strip_edges(), 14)
-			cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			item.add_child(cap)
-		item.add_child(UITheme.make_label(bits[1], 17, 0.75, &"bold"))
+		for k: String in bits[0].split(" / "):
+			item.add_child(UITheme.keycap(k.strip_edges()))
+		item.add_child(UITheme.on_night(UITheme.make_label(bits[1], 20, 0.85)))
 		line.add_child(item)
 		# Retour à la ligne quand la rangée devient trop large.
 		if line.get_child_count() > 1 and line.get_combined_minimum_size().x > MAX_WIDTH:
@@ -63,13 +56,13 @@ func show_custom(text: String, duration: float = 10.0) -> void:
 			line.add_child(item)
 	size = Vector2.ZERO
 	reset_size()
-	position.y = get_viewport_rect().size.y - 24.0 - get_combined_minimum_size().y
+	position.y = get_viewport_rect().size.y - MARGIN.y - get_combined_minimum_size().y
 	visible = true
 	modulate.a = 0.0
 	if _tween != null:
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_property(self, "modulate:a", 1.0, 0.3)
+	_tween.tween_property(self, "modulate:a", 1.0, 0.4)
 	_tween.tween_interval(duration)
 	_tween.tween_property(self, "modulate:a", 0.0, 0.8)
 	_tween.tween_callback(func() -> void: visible = false)
@@ -77,7 +70,7 @@ func show_custom(text: String, duration: float = 10.0) -> void:
 
 func _new_line() -> HBoxContainer:
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 22)
+	line.add_theme_constant_override("separation", 26)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rows.add_child(line)
 	return line

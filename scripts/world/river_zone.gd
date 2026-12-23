@@ -64,12 +64,17 @@ func _ready() -> void:
 	river_folk.name = "Lavandieres"
 	add_child(river_folk)
 	river_folk.build(self)
+	surroundings = SurroundingsDecor.new()
+	surroundings.name = "Abords"
+	add_child(surroundings)
+	surroundings.build(self)
 	_build_reeds()
 	_build_rocks()
 	_build_trees()
 	_build_bushes()
 	_build_stumps()
 	_build_pebbles()
+	surroundings.grow()
 	_build_grass()
 	_build_flowers()
 
@@ -83,6 +88,7 @@ func set_daylight(sky: Color, night: float) -> void:
 	water.set_sky(sky)
 	decor.set_night(night)
 	stand.set_night(night)
+	surroundings.set_night(night)
 
 
 func arrival_title() -> String:
@@ -128,9 +134,14 @@ func bank_point(x: float, side: float = 1.0) -> Vector2:
 	var o := Vector2(x, center_z(x))
 	var n: Vector2 = outward(x, side)
 	var r: float = _half_width(x) * 0.75
-	while r < 40.0 and ground_height(o + n * r) < 0.0:
-		r += 0.05
-	return o + n * r
+	# À grands pas, puis à pas de 5 cm dans le dernier intervalle.
+	var k: int = 0
+	while r + k * 0.05 < 40.0 and ground_height(o + n * (r + k * 0.05)) < 0.0:
+		k += 10
+	k = maxi(k - 10, 0)
+	while r + k * 0.05 < 40.0 and ground_height(o + n * (r + k * 0.05)) < 0.0:
+		k += 1
+	return o + n * (r + k * 0.05)
 
 
 ## Point du chemin de halage (rive sud) à l'abscisse `x`.
@@ -331,8 +342,7 @@ func _build_stand() -> void:
 ## Chemin de halage le long de la rive sud, et allées vers les spots et le comptoir.
 func _compute_paths() -> void:
 	var n: int = 400
-	_path_image = Image.create_empty(n, n, false, Image.FORMAT_RF)
-	_path_image.fill(Color(3.0, 0.0, 0.0))
+	_open_path_map(n)
 	var prev := Vector2.INF
 	var x: float = -WALK_X - 8.0
 	while x <= WALK_X + 8.0:
@@ -346,7 +356,7 @@ func _compute_paths() -> void:
 	_stamp_path(_piers[1][0], trail_point(SPOT_X[2]))
 	var front: Vector3 = _stand_xform * Vector3(0.0, 0.0, -1.5)
 	_stamp_path(trail_point(SPOT_X[0] - 4.0), Vector2(front.x, front.z))
-	_path_texture = ImageTexture.create_from_image(_path_image)
+	_close_path_map()
 
 
 func _sand_radii() -> Vector2:
@@ -440,12 +450,6 @@ func _shore_willows(lists: Array) -> int:
 
 ## Galets : un banc au gué, et des grappes le long des deux rives.
 func _build_pebbles() -> void:
-	var meshes: Array[ArrayMesh] = []
-	for v in 3:
-		var b := LowPolyMesh.new()
-		var col: Color = [_pal.rock.lightened(0.3), _pal.rock.lerp(_pal.sand, 0.6), _pal.rock.lightened(0.1)][v]
-		LowPolyShapes.blob(b, Vector3.ZERO, Vector3(1.0, 0.5, 0.75), 0, col, _rng, 0.12, 0.05)
-		meshes.append(b.commit(LowPolyShapes.MATTE))
 	var lists: Array = _empty_lists(3)
 	for cluster in 170:
 		var gue: bool = cluster < 30
@@ -456,4 +460,4 @@ func _build_pebbles() -> void:
 			var p: Vector2 = c + Vector2(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.9, 0.9))
 			(lists[_rng.randi() % 3] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(
 				Vector3.ONE * _rng.randf_range(0.05, 0.2 if gue else 0.17)), ground_point(p)))
-	_instance_variants(meshes, lists, false)
+	_instance_variants(DecorModels.variants("galet", 3), lists, false, 80.0, true)

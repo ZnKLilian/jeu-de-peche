@@ -170,7 +170,7 @@ func _build_ducks() -> void:
 		var tangent: Vector3 = (lane[(i + 1) % n] - lane[(i - 1 + n) % n]) / 6.0
 		duck_path.add_point(lane[i % n], -tangent, tangent)
 	# Trois canards noirs au bec d'os, sans petits.
-	var mesh: ArrayMesh = CritterMeshes.duck(_pal, 3)
+	var mesh: Mesh = DecorModels.mesh("canard")
 	for k in 3:
 		var duck := Node3D.new()
 		add_child(duck)
@@ -206,10 +206,8 @@ func _swim(delta: float) -> void:
 
 func _build_songbirds() -> void:
 	_flocks = [0.42, -0.62, 2.75]
-	var body: ArrayMesh = CritterMeshes.crow(_pal)
-	var wings: Array[ArrayMesh] = []
-	for side: float in [-1.0, 1.0]:
-		wings.append(CritterMeshes.wing(side, 0.36, 0.2, _pal.crow_feather.lightened(0.04), _pal.crow_feather, 0.005))
+	var body: Mesh = DecorModels.mesh("corbeau_vol")
+	var wings: Array[Mesh] = [DecorModels.mesh("corbeau_aile_g"), DecorModels.mesh("corbeau_aile_d")]
 	for flock in _flocks.size():
 		for k in 3:
 			var bird := Songbird.new()
@@ -268,10 +266,16 @@ class Songbird extends Winged:
 		_clock = life._rng.randf_range(0.2, 2.0)
 		_fold()
 
+	## Posé : le corps aux ailes repliées remplace le corps en vol et ses deux ailes.
 	func _fold() -> void:
-		flap(-1.2)
-		left.scale.x = 0.62
-		right.scale.x = 0.62
+		body.mesh = DecorModels.mesh("corbeau")
+		left.visible = false
+		right.visible = false
+
+	func _unfold() -> void:
+		body.mesh = DecorModels.mesh("corbeau_vol")
+		left.visible = true
+		right.visible = true
 
 	func take_off(to: Vector3, delay: float) -> void:
 		if flying:
@@ -326,8 +330,7 @@ class Songbird extends Winged:
 		if _wait > 0.0:
 			return
 		if _u == 0.0:
-			left.scale.x = 1.0
-			right.scale.x = 1.0
+			_unfold()
 			rotation.x = 0.0
 		_u = minf(_u + delta / _duration, 1.0)
 		var before: Vector3 = position
@@ -347,7 +350,7 @@ class Songbird extends Winged:
 # --- Grenouilles ------------------------------------------------------------------
 
 func _build_frogs() -> void:
-	var mesh: ArrayMesh = CritterMeshes.frog(_pal)
+	var mesh: Mesh = DecorModels.mesh("grenouille")
 	for k in 9:
 		var frog := Frog.new()
 		add_child(frog)
@@ -471,11 +474,8 @@ class Heron extends Winged:
 
 	func setup(life: PondLife) -> void:
 		_life = life
-		var pal: Palette = life._pal
-		var grey: Color = pal.ambient.lerp(pal.rock, 0.5).lightened(0.12)
-		assemble(CritterMeshes.heron(pal, true), CritterMeshes.wing(-1.0, 0.95, 0.42, grey, pal.cloth_dark, 0.01),
-			CritterMeshes.wing(1.0, 0.95, 0.42, grey, pal.cloth_dark, 0.01), Vector3(0.09, 0.84, 0.0))
-		_standing = LowPolyShapes.make_instance(self, CritterMeshes.heron(pal, false))
+		assemble(DecorModels.mesh("heron_vol"), DecorModels.mesh("heron_aile_g"), DecorModels.mesh("heron_aile_d"), Vector3(0.09, 0.84, 0.0))
+		_standing = DecorModels.place(self, "heron")
 		# Postes dans les hauts-fonds, là où rien ne gêne.
 		for wanted: float in [2.75, 3.75, -0.75, 1.15]:
 			var place: Vector2 = life._zone.shore_along(life._direction(wanted)) - life._direction(wanted)
@@ -537,10 +537,8 @@ class Heron extends Winged:
 # --- Nuée de corbeaux ------------------------------------------------------------------
 
 func _build_gulls() -> void:
-	var body: ArrayMesh = CritterMeshes.crow(_pal)
-	var wings: Array[ArrayMesh] = []
-	for side: float in [-1.0, 1.0]:
-		wings.append(CritterMeshes.wing(side, 0.4, 0.22, _pal.crow_feather.lightened(0.04), _pal.crow_feather, 0.008))
+	var body: Mesh = DecorModels.mesh("corbeau_vol")
+	var wings: Array[Mesh] = [DecorModels.mesh("corbeau_aile_g"), DecorModels.mesh("corbeau_aile_d")]
 	for k in 9:
 		var crow := Winged.new()
 		add_child(crow)
@@ -588,13 +586,16 @@ func _build_owls() -> void:
 			ok = ok and q.distance_to(p) > 28.0
 		if ok:
 			spots.append(p)
-	var body: ArrayMesh = CritterMeshes.owl_body(_pal)
-	var head: ArrayMesh = CritterMeshes.owl_head(_pal)
+	var body: Mesh = DecorModels.mesh("chouette")
+	var head: Mesh = DecorModels.mesh("chouette_tete")
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	eye_mat.vertex_color_use_as_albedo = true
 	eye_mat.vertex_color_is_srgb = true
-	var eyes: ArrayMesh = CritterMeshes.owl_eyes(_pal).commit(eye_mat)
+	var glints := LowPolyMesh.new()
+	for s: float in [-1.0, 1.0]:
+		LowPolyShapes.blob(glints, Vector3(0.04 * s, 0.09, -0.106), Vector3(0.018, 0.018, 0.008), 2, _pal.owl_eye, null, 0.0, 0.0)
+	var eyes: ArrayMesh = glints.commit(eye_mat)
 	for p: Vector3 in spots:
 		var owl := Node3D.new()
 		add_child(owl)
@@ -640,9 +641,9 @@ func _watch_owls(delta: float) -> void:
 
 ## Chauves-souris : vol brisé autour de points du sentier et au-dessus de l'eau du bord.
 func _build_bats() -> void:
-	var body: ArrayMesh = CritterMeshes.bat_body(_pal)
-	var wl: ArrayMesh = CritterMeshes.bat_wing(_pal, -1.0)
-	var wr: ArrayMesh = CritterMeshes.bat_wing(_pal, 1.0)
+	var body: Mesh = DecorModels.mesh("chauve_souris")
+	var wl: Mesh = DecorModels.mesh("chauve_souris_aile_g")
+	var wr: Mesh = DecorModels.mesh("chauve_souris_aile_d")
 	for k in 10:
 		var bat := Winged.new()
 		add_child(bat)
@@ -679,15 +680,14 @@ func _flit(delta: float) -> void:
 # --- Papillons et libellules ---------------------------------------------------------
 
 func _build_insects() -> void:
-	var tints: Array[Color] = [_pal.accent, _pal.flower_yellow, _pal.flower_violet, _pal.foam]
-	var body: ArrayMesh = CritterMeshes.butterfly_body(_pal)
+	var body: Mesh = DecorModels.mesh("papillon")
 	for k in 16:
 		var f := Flutterer.new()
 		add_child(f)
-		f.assemble(body, CritterMeshes.butterfly_wing(_pal, -1.0, tints[k % 4]), CritterMeshes.butterfly_wing(_pal, 1.0, tints[k % 4]), Vector3(0.006, 0.0, 0.0))
+		f.assemble(body, DecorModels.mesh("papillon_aile_%d_g" % (k % 4)), DecorModels.mesh("papillon_aile_%d_d" % (k % 4)), Vector3(0.006, 0.0, 0.0))
 		f.setup(self, _zone.flower_points, false, 1.35)
 		_butterflies.append(f)
-	var wings: Array[ArrayMesh] = [CritterMeshes.dragonfly_wing(_pal, -1.0), CritterMeshes.dragonfly_wing(_pal, 1.0)]
+	var wings: Array[Mesh] = [DecorModels.mesh("libellule_aile_g"), DecorModels.mesh("libellule_aile_d")]
 	var homes: Array[Vector3] = []
 	for pad: Node3D in _zone.pads:
 		homes.append(pad.position)
@@ -698,7 +698,7 @@ func _build_insects() -> void:
 	for k in 9:
 		var f := Flutterer.new()
 		add_child(f)
-		f.assemble(CritterMeshes.dragonfly_body(_pal, [_pal.water_shallow, _pal.accent, _pal.water_deep.lightened(0.2)][k % 3]),
+		f.assemble(DecorModels.mesh("libellule_%d" % (k % 3)),
 			wings[0], wings[1], Vector3(0.012, 0.014, -0.02))
 		f.setup(self, homes, true, 1.3)
 		_dragonflies.append(f)

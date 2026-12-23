@@ -6,7 +6,7 @@
 script = ExtResource("1_upg")
 id = &"ligne"
 display_name = "Ligne"
-effect_text = "%s de tolérance à la tension"
+effect_text = "%s de solidité contre la casse"
 icon = "∿"
 base_cost = 15.0
 cost_growth = 1.5

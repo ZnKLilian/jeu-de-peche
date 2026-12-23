@@ -6,7 +6,8 @@ extends Resource
 ##
 ## Effets (`effect`, `amount` par niveau), lus par MetaManager.talent() :
 ## - perfect_cast : la zone du lancer parfait commence plus tôt (−amount sur le seuil de 90 %) ;
-## - hook : fenêtre de ferrage +amount ; line : zone verte +amount ; reel : remontée +amount ;
+## - line : solidité contre la casse +amount ; plunge : plongées ×2 +amount ; steady : « Remonte » −amount ;
+##   clean : « Accroche » −amount ;
 ## - extra_casts : +amount lancers à chaque manche ;
 ## - value : valeur des prises +amount ; luck : chance +amount ; mutation_chance : mutations +amount ;
 ## - size : les grosses prises sortent plus souvent (−amount sur le biais des tailles) ;
@@ -14,8 +15,8 @@ extends Resource
 ## - discount : prix du marchand −amount ; start_gold : +amount pièces au départ de la run ;
 ## - free_reroll : relances gratuites par visite ; offer_count : objets proposés en plus ;
 ## - item_slots : emplacements d'objets en plus ;
-## - wait : attente avant la touche −amount ; perfect : bonus du ferrage Parfait +amount ;
-##   run_miss : une fois par run, le premier échec rend son lancer ;
+## - perfect : valeur d'une prise après un lancer parfait +amount ;
+##   run_miss : une fois par run, la première casse rend son lancer ;
 ## - mutant_value : valeur des poissons mutés +amount ; boss_pearls : perles en plus par boss vaincu ;
 ##   pearl_gain : perles de fin de run +amount ;
 ## - cast_discount : prix des lancers en plus −amount ; sell_bonus : part du prix rendue à la vente +amount.
@@ -25,7 +26,7 @@ enum Kind { PERCENT_UP, PERCENT_DOWN, FLAT }
 const BRANCHES: Array[StringName] = [&"pecheur", &"fortune", &"marchand"]
 const BRANCH_NAMES := {&"pecheur": "Pêcheur", &"fortune": "Fortune", &"marchand": "Marchand"}
 const BRANCH_TEXTS := {
-	&"pecheur": "Lancer, ferrage et combat",
+	&"pecheur": "Lancer et descente",
 	&"fortune": "Valeur, chance et mutations",
 	&"marchand": "Prix, emplacements et relances",
 }

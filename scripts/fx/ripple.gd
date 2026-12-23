@@ -16,22 +16,30 @@ static func spawn(parent: Node, at: Vector3, max_radius: float = 1.2, duration: 
 ## `inner` : bord intérieur de l'anneau (proche de 1 = anneau fin, pour les très grandes ondes).
 func _play(max_radius: float, duration: float, inner: float) -> void:
 	if not _ring_meshes.has(inner):
-		var b := LowPolyMesh.new()
 		var segs: int = 24 if max_radius < 5.0 else 72
+		# Anneau aux deux bords fondus : une ride de lumière, pas un cerceau de papier.
+		var mid: float = (1.0 + inner) * 0.5
+		var clear := Color(1.0, 1.0, 1.0, 0.0)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for s in segs:
-			var a0: float = TAU * float(s) / float(segs)
-			var a1: float = TAU * float(s + 1) / float(segs)
-			var i0 := Vector3(cos(a0), 0.0, sin(a0)) * inner
-			var i1 := Vector3(cos(a1), 0.0, sin(a1)) * inner
-			b.quad(i0, i1, i1 / inner, i0 / inner, Color.WHITE, Vector3.UP)
-		_ring_meshes[inner] = b.commit(null)
+			var u0 := Vector3(cos(TAU * s / segs), 0.0, sin(TAU * s / segs))
+			var u1 := Vector3(cos(TAU * (s + 1) / segs), 0.0, sin(TAU * (s + 1) / segs))
+			for band: Array in [[inner - (1.0 - inner) * 0.6, clear, mid, Color.WHITE], [mid, Color.WHITE, 1.0, clear]]:
+				for v: Array in [[u0, 0], [u1, 0], [u1, 2], [u0, 0], [u1, 2], [u0, 2]]:
+					st.set_color(band[v[1] + 1])
+					st.set_normal(Vector3.UP)
+					st.add_vertex((v[0] as Vector3) * float(band[v[1]]))
+		_ring_meshes[inner] = st.commit()
 	mesh = _ring_meshes[inner]
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 1.0
 	mat.metallic_specular = 0.0
-	mat.albedo_color = Palette.get_default().foam
+	mat.albedo_color = Color(Palette.get_default().foam.darkened(0.25), 0.6)
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material_override = mat
 	scale = Vector3.ONE * 0.2
 	var tw := create_tween().set_parallel(true)

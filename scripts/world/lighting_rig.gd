@@ -1,7 +1,7 @@
 class_name LightingRig
 extends Node3D
 ## Nuit sans fin : lune voilée, ambiance froide, brouillard proche et lourd, couleurs ternies.
-## La silhouette du ciel (`SkyWatcher`) passe par `apply_watcher` : sa lueur rougit la nuit quand elle approche.
+## Le Guetteur (`SkyWatcher`) passe par `apply_watcher` : sa lueur rougit la nuit quand elle approche.
 
 const SKY_SHADER: Shader = preload("res://shaders/sky.gdshader")
 
@@ -13,6 +13,8 @@ const SKY_SHADER: Shader = preload("res://shaders/sky.gdshader")
 var sun: DirectionalLight3D
 var world_environment: WorldEnvironment
 
+## Couleur de l'horizon : la brume dans laquelle baigne le Guetteur.
+var horizon: Color = Palette.get_default().dread_horizon
 var _sky_mat: ShaderMaterial
 var _dim: float = 0.0
 ## Exposition de la nuit, multipliée par le réglage de luminosité du joueur.
@@ -49,7 +51,6 @@ func _ready() -> void:
 	sky_mat.set_shader_parameter("body_dir", sun.basis.z)
 	sky_mat.set_shader_parameter("cloud_color", pal.cloud_dark)
 	sky_mat.set_shader_parameter("cloud_rim", pal.cloud_rim)
-	sky_mat.set_shader_parameter("watcher_color", pal.watcher_body)
 	sky_mat.set_shader_parameter("eye_color", pal.watcher_eye)
 	var sky := Sky.new()
 	sky.radiance_size = Sky.RADIANCE_SIZE_32  # ni reflets ni ambiance tirés du ciel : inutile de le calculer finement
@@ -85,7 +86,12 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	# Le brouillard s'éclaire vers la lune : toute la carte baigne dans une brume argentée.
 	env.fog_sun_scatter = 0.18
-	env.glow_enabled = false
+	# Lampes, yeux et lune débordent un peu sur l'image, comme à travers un œil humide.
+	env.glow_intensity = 0.55
+	env.glow_strength = 0.95
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 0.85
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = env
@@ -101,6 +107,7 @@ func _ready() -> void:
 ## constaté en captures avec Godot 4.7.2.
 func _apply_quality() -> void:
 	sun.shadow_enabled = GameOptions.level() > GameOptions.LOW
+	world_environment.environment.glow_enabled = GameOptions.level() > GameOptions.LOW
 
 
 ## Lumière de la nuit, calculée par `NightCycle.state_at`.
@@ -113,7 +120,8 @@ func apply_daylight(s: Dictionary) -> void:
 	_apply_tint()
 	_sky_mat.set_shader_parameter("top_color", s["top"])
 	_sky_mat.set_shader_parameter("mid_color", s["sky"])
-	_sky_mat.set_shader_parameter("horizon_color", s["horizon"])
+	horizon = s["horizon"]
+	_sky_mat.set_shader_parameter("horizon_color", horizon)
 	_sky_mat.set_shader_parameter("sun_color", s["light_color"])
 	_sky_mat.set_shader_parameter("body_dir", sun.basis.z)
 	_sky_mat.set_shader_parameter("disc", s["disc"])
@@ -123,17 +131,17 @@ func apply_daylight(s: Dictionary) -> void:
 	_apply_energy()
 
 
-## État de la silhouette du ciel, calculé par `SkyWatcher` : position, hauteur, yeux, lueur.
-func apply_watcher(w: Dictionary) -> void:
-	var dir: Vector2 = w["dir"]
-	_sky_mat.set_shader_parameter("watcher_dir", Vector3(dir.x, 0.0, dir.y))
-	_sky_mat.set_shader_parameter("watcher_rise", w["rise"])
-	_sky_mat.set_shader_parameter("eye_open", w["open"])
-	_sky_mat.set_shader_parameter("eye_count", w["eyes"])
-	_sky_mat.set_shader_parameter("gaze", w["gaze"])
-	_sky_mat.set_shader_parameter("agitation", w["agitation"])
+## Lueur du Guetteur, calculée par `SkyWatcher` ; `head` : direction de sa tête vue de la caméra.
+func apply_watcher(w: Dictionary, head: Vector3) -> void:
+	_sky_mat.set_shader_parameter("watcher_dir", head)
+	_sky_mat.set_shader_parameter("watcher_rise", float(w["rise"]) * (1.0 - float(w["hidden"])))
 	_glow = w["glow"]
 	_apply_tint()
+
+
+## Part d'obscurité en cours (voir `set_dim`).
+func dim() -> float:
+	return _dim
 
 
 ## Plus la silhouette est proche, plus sa lueur rougit l'ambiance et le brouillard.

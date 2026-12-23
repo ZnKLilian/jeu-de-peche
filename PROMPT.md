@@ -61,22 +61,22 @@ Chaque zone décline cette palette. Seules les mutations à effet (Doré, Crista
 ## Une run
 
 1. **Préparation (village) :** choisir le pêcheur de départ, puis partir du grand ponton. Les talents s'appliquent.
-2. **Manche :** le joueur a **N lancers** (10 par défaut, 8 en manche boss). Chaque prise ajoute sa valeur à l'or en poche. Une casse, une fuite ou un ferrage raté consomme le lancer sans rien rapporter.
+2. **Manche :** le joueur a **N lancers** (6 par défaut, 5 en manche boss). Chaque prise ajoute sa valeur à l'or en poche. Une casse consomme le lancer sans rien rapporter.
 3. **Fin de manche :** quand les lancers sont épuisés (ou plus tôt, au choix du joueur), le **quota est prélevé sur l'or en poche**. S'il n'y a pas assez d'or, la run est perdue. Chaque lancer non utilisé rapporte un petit bonus d'or.
 4. **Marchand :** l'or restant se dépense chez le marchand. Garder de l'or aide à tenir le prochain quota : c'est le dilemme central.
 5. **Zone suivante** après chaque manche boss. La 8e manche boss gagnée termine la run en victoire.
 
-- **Quotas :** ils montent à chaque manche (environ ×1,6) ; les montants s'écrivent en K, M, B quand ils explosent.
-- **Manche boss :** une règle spéciale propre à la zone (« les Communs ne valent rien », « courant qui fait dériver le bouchon », « une casse coûte deux lancers »…) et un poisson géant à attraper. Le boss compte fortement dans le quota et a un combat en 3 phases.
+- **Quotas :** ils montent à chaque manche (environ ×1,7) ; les montants s'écrivent en K, M, B quand ils explosent.
+- **Manche boss :** une règle spéciale propre à la zone (« les Communs ne valent rien », « courant qui fait dériver le bouchon », « une casse coûte deux lancers »…) et un poisson géant à attraper. Le boss compte fortement dans le quota ; une fois l'offrande posée, il attend au fond, à une profondeur affichée.
 - **Combo :** +5 % de valeur par prise consécutive dans la manche, jusqu'à ×2. Il retombe à zéro sur un échec et en début de manche.
-- **Première manche :** la première prise de la run ne peut pas échouer. Première prise en moins de 10 s après s'être installé.
+- **Première manche :** tant que rien n'est pêché, la ligne ne casse pas avant 16 m.
 - **Sauvegarde de run :** la run est sauvegardée à chaque début de manche ; quitter puis Continuer reprend au début de la manche en cours. Abandonner une run compte comme une défaite.
 
 ## Marchand de manche
 
 L'étal apparaît entre deux manches, à l'emplacement du comptoir de la zone.
 
-- **Améliorations :** canne (+valeur), appât (−attente), ligne (zone verte plus large), moulinet (remontée plus rapide), hameçon (fenêtre de ferrage), chance (raretés). Elles repartent du niveau 0 à chaque run ; leur coût augmente à chaque achat dans la run.
+- **Améliorations :** canne (+valeur), ligne (moins de casse), hameçon (plus de plongées ×2), moulinet (moins de « Remonte »), appât (moins de « Accroche »), chance (yeux de la remontée). Elles repartent du niveau 0 à chaque run ; leur coût augmente à chaque achat dans la run.
 - **Objets à effet :** 3 objets tirés au hasard (porte-bonheur, appâts spéciaux, flotteurs…), avec des effets qui se combinent : « ×2 sur les poissons de la roselière », « chaque prise Rare ou mieux rend un lancer », « les mutations Dorées valent ×6 »… Nombre d'emplacements d'objets limité (5 au départ).
 - **Lancers en plus** pour la manche suivante (prix croissant).
 - **Relance :** payer pour tirer 3 nouveaux objets (prix qui monte à chaque relance dans la même visite).
@@ -84,13 +84,13 @@ L'étal apparaît entre deux manches, à l'emplacement du comptoir de la zone.
 
 ## Boucle de pêche
 
-1. **Lancer :** maintenir le clic gauche (ou Espace), relâcher. La jauge oscille ; la zone 90 à 100 % donne +10 % de chance.
-2. **Attendre :** 2 à 6 s, jamais moins de 0,5 s après améliorations. Ombres et petites touches font monter l'attente.
-3. **Ferrer :** juste avant la plongée, le bouchon frémit brièvement (~0,25 s). Cliquer en moins de 0,8 s après la plongée. Sous 0,35 s : « Parfait », +25 % de valeur.
-4. **Ramener :** maintenir le clic fait monter la tension, relâcher la fait descendre. La prise avance tant que la tension est dans la zone verte. Casse après 0,5 s à 100 %, fuite après 1,5 s à 0 %.
-5. **Découvrir** la prise (sa valeur s'ajoute à l'or et au compteur du quota), puis relancer.
+1. **Lancer :** maintenir le clic gauche (ou Espace), relâcher. La jauge oscille ; la zone 90 à 100 % fait partir de plus profond.
+2. **Descendre :** la ligne et sa lanterne traversent les zones sous l'eau. Chaque pression tire une issue : descend, plonge ×2, accroche, remonte ou casse. Le risque de casse monte avec la profondeur ; les chances sont affichées.
+3. **Remonter**, quand on veut : la profondeur donne la chance (yeux du Guetteur), la chance donne le rang, la zone donne l'espèce. Mise en scène de plus en plus ample selon le rang.
+4. **Découvrir** la prise (sa valeur s'ajoute à l'or), puis relancer. Si la ligne casse : rien, et la série retombe.
 
-- Combat de 3 s (Commun) à 10 s (Mythique), avec des à-coups propres à chaque espèce ; boss en 3 phases.
+- Frénésie après dix descentes dans le même lancer : plus aucune casse, un court moment.
+- Pas de combat de tension, pour aucun poisson.
 
 ## Raretés et collection
 
@@ -165,7 +165,7 @@ Toute mise en scène se passe d'un clic.
 
 ## Interface et audio
 
-- **Style :** panneaux sombres couleur encre, texte couleur d'os, coins arrondis, ombre profonde, police ronde et lisible, icônes dessinées dans le même style.
+- **Style :** « le registre du passeur » : texte couleur d'os posé sur la nuit, filets d'encre usés, presque pas de boîtes, un seul accent rouge peinture, cire de bougie pour l'or et ce qui est choisi ; titres en caractères d'imprimerie ancienne, icônes comme des gravures sur bois. Sobre avant tout.
 - **HUD de run :** en haut, zone et manche (ex. 3-B), quota et or de la manche, lancers restants. À droite, les objets possédés. Rien ne cache le bouchon. Au village : HUD allégé (perles) et invite « E » près des lieux.
 - **Menus :** marchand, Aquapédia, talents, pêcheurs, défis, succès, statistiques, options ; aucun ne demande plus de 2 clics.
 - **Confort :** tutoriel de moins d'une minute pendant la première manche, infobulles avec valeur avant et après, Espace pour lancer, Échap pour fermer ou se relever, récapitulatif de fin de run.
@@ -197,7 +197,7 @@ Toute mise en scène se passe d'un clic.
 6. **Zones et boss** : les 8 zones, une à une, avec leur boss et leur règle.
 7. **Contenu** : objets, mutations de circonstance, zones à débloquer.
 8. **Finitions** : mise en scène, audio, options, accessibilité, performance, équilibrage par simulation.
-9. À chaque étape : lance le projet si tu le peux, corrige les erreurs, explique comment tester et attends ma validation. Fichiers complets, sans « TODO » ; chaque étape livrée est complète en elle-même.
+9. À chaque étape : teste peu (un contrôle ciblé à la fin, voir CLAUDE.md), corrige les erreurs, dis ce qui n'a pas été vérifié, explique comment tester et attends ma validation. Fichiers complets, sans « TODO » ; chaque étape livrée est complète en elle-même.
 
 ## Critères de réussite
 
@@ -346,3 +346,20 @@ Village et méta, choix par défaut (à contester si besoin) :
   - **brume** : gardée (ambiance), mais effacée près de la caméra et un peu assombrie, car elle n'est pas éclairée et luisait comme un voile blanc au premier plan de la pêche ;
   - **fourrés** plutôt que des arbres sur la rive côté caméra : elle reste sans arbres pour ne jamais masquer l'eau, mais n'est plus un aplat ; ailleurs, des fourrés seulement là où aucun décor n'est à 7 m ;
   - le test de marche autour de l'étang garantit que les fourrés ne coupent pas le passage.
+- **Refonte de toute la 3D** (demande : « professionnel, agréable au regard, beaucoup moins low poly », avec Blockbench). On commence par le pêcheur : mêmes os, proportions et accessoires, mais surfaces lisses et texture peinte. Validé puis intégré : mêmes animations, doigts et visage mobiles (paupières, sourcils, moustache, mâchoire). Choix par défaut, à contester : visage vieux et sévère ; canne lissée aux métaux patinés ; légère lumière propre au pêcheur pour qu'il ne devienne pas une silhouette noire à contre-jour. La direction artistique « low-poly à facettes » reste valable pour le reste, jusqu'à la refonte de chaque élément.
+- **Style de la refonte 3D validé** sur le pêcheur : formes lisses, matières peintes, usure, comme une figurine soignée. Tout le reste du jeu (décor, bâtiments, poissons, personnages, objets) doit suivre ce style.
+- **Décor naturel refait dans ce style** et intégré à l'étang et à la Rivière. Choix par défaut : feuilles peintes et feuilles en relief sur les contours, versions allégées au loin pour garder la fluidité, tirage des emplacements renouvelé avec les mêmes règles.
+- **Bâtiments et objets refaits dans ce style** et intégrés à l'étang, au hameau, à la ferme, au cimetière et à la Rivière. Choix par défaut : matières éclaircies pour rester lisibles la nuit ; inscriptions de l'étal et du mur du souvenir en peinture sombre ; tirage des petits éléments du hameau renouvelé avec les mêmes règles.
+- **Poissons et boss refaits dans ce style** et intégrés. Choix par défaut : grands yeux sur les petites espèces ; corps qui ondule en nageant ; mutations faites en relisant la peinture en trois tons (les écailles et les motifs restent visibles) ; lumière propre un peu plus forte quand le poisson est présenté.
+- **Gameplay : direction demandée le 22/12/2026** (la refonte 3D est en pause). Cœur de la pêche inspiré de **ForgeTax** : descendre par paliers, chaque fois avec une chance de descendre, plonger de deux, remonter ou casser la ligne, et une frénésie après un certain nombre de descentes. Remontée avec de grands effets de chance (vidéo fournie), **sans aucun aspect Roblox : tout dans l'esthétique du jeu**. Premier essai jouable dans `scripts/proto/`, à valider. Choix par défaut, à contester : sept couches sous l'étang, cierges pour la chance, forces du folklore qui viennent tirer la ligne.
+- **Le Guetteur refait en 3D** (demande : « assimilé à un ours, mais pas un ours, avec plein d'yeux rouges » ; faisceaux jugés pas naturels). Modèle de poils sombres derrière les montagnes, 26 yeux ; regard rendu comme une lumière dans la brume. Choix par défaut, à contester : la tête seule dépasse quand la menace est faible, la gueule ne s'ouvre qu'en montée de menace ; dans l'essai de descente, c'est sa vraie patte qui tire la ligne au rang mythique.
+- **Le Guetteur ne se téléporte plus** (demande) : quand on tourne la caméra, il descend doucement derrière les montagnes, puis remonte là où l'on regarde. Si l'on revient vers lui pendant qu'il plonge, il se redresse sur place.
+- **Ambiance : premier lot, l'air** (demande : « pas encore assez immergé », brume et effets jugés insuffisants). Brume en volume qui suit le relief, éclairée par la lune et les lampes ; un vent commun à la brume, aux arbres, à l'herbe, aux feuilles et au son. Choix par défaut, à contester : premier plan toujours net pour ne pas gêner la pêche, brume permanente au cimetière et au hameau, brume plus dense quand la menace monte. Suites proposées : eau et reflets, sons placés dans l'espace, météo, présence du corps (pas, souffle, caméra).
+- **Ambiance : deuxième lot, l'eau** (accepté : « Oui, l'eau »). Surface lisse et ridée au lieu des facettes, reflets de la scène, traînées des lanternes d'une rive à l'autre. Choix par défaut, à contester : traînées volontairement plus longues que dans la réalité, reflet rouge du Guetteur plus étroit qu'avant, nénuphars toujours visibles à droite de chaque place de pêche.
+- **Carte : fin de la refonte 3D et carte garnie** (demande : « terminer tous les éléments 3D qui n'étaient pas terminés au niveau de la map », puis « beaucoup plus garnie et beaucoup plus réaliste au niveau de la composition des alentours et des bâtiments », sans ajouter d'animaux). Folklore, personnages et animaux refaits dans le style validé ; abords de chaque lieu ; quatre lieux nouveaux à l'étang, trois habitations et une tour à la Rivière ; prés clos, sous-bois. Choix par défaut, à contester : les nouveaux lieux sont décoratifs (rien à y faire pour l'instant), le moulin à vent est le repère du fond de l'étang, les murets et haies arrêtent le passage mais laissent toujours des brèches. Eau et brume allégées pour garder la fluidité.
+- **Optimisation « sans nuire au graphique »** (demande du 22/12/2026) : seulement des économies invisibles, vérifiées par comparaison d'images. Écarté pour cette raison : baisser la résolution interne, couper l'occlusion ambiante, réduire l'herbe ou les ombres. Résolution qui s'adapte à la fluidité : proposée en option, refusée (« Non, garder ainsi »).
+- **Interface refaite entièrement** (demande du 23/12/2026 : « matcher l'ambiance du jeu en restant plutôt sobre »). Direction « le registre du passeur ». Deux polices libres ajoutées avec l'accord de Lilian (IM Fell English, Alegreya). Choix par défaut, à contester : aucun cadre autour des informations en jeu ; lancers comptés en bâtonnets ; l'or et le quota sur une seule ligne ; talents fermés sans bouton, juste un cadenas ; portraits réels et ombres dans l'Aquapédia ; animations sans rebond. L'ancien tiroir d'améliorations, impossible à ouvrir depuis le marchand de manche, est supprimé.
+- **La descente devient la pêche du jeu** (23/12/2026 : « ça m'a beaucoup plu, et même au niveau des visuels », « dans le jeu de base »). **Décidé par Lilian** : lancer puis descente aussitôt ; combat de tension supprimé partout ; casse = lancer et série perdus ; espèces par zone et chance de rang par les cierges ; boss tapi au fond ; 6 lancers (5 en boss) ; remontée selon le rang ; améliorations converties ; les cinq chances affichées ; frénésie remise à zéro à chaque lancer ; zones propres à la Rivière tout de suite. **Choix par défaut, à contester** : frénésie limitée à six plongées ; écarts de valeur entre rangs resserrés (×300 au plus au lieu de ×1500) et cotes des hauts rangs relevées (80, 900, 9000) ; quotas de 100 à 590 ; mutations plus probables avec la profondeur ; Montre et Patiente à +1 lancer ; lancer parfait à 8 m ; tanières à 28 et 36 m.
+- **Visuels de la descente et des multiplicateurs** (23/12/2026). **Décidé par Lilian** : de plus en plus noir, mais chaque zone génère sa propre lumière ; gouffre en profondeur vu de côté ; priorité aux parois, aux poissons et aux présences ; vrais passages entre les zones, sans ralentir ; multiplicateurs montrés seulement en haut, portés par les yeux du Guetteur, avec un rythme qui s'emballe ; sur un ×4 ou un ×5, le ciel réagit et le nombre frappe l'écran. Rebords et arrière-plans validés ; blocs posés entre la paroi et le milieu refusés (« pas du tout naturel ») : les saillies sont désormais sculptées dans la roche. Choix par défaut, à contester : yeux ouverts jusqu'à l'apparition du poisson, ×4 bleu froid et ×5 or pâle, image qui perd sa couleur juste avant l'apparition et à la casse, canne cachée pendant la présentation.
+- **Règles des multiplicateurs** (23/12/2026, dans le jeu). **Décidé par Lilian** : valeur d'un œil = fourchette de la zone + actes (+1 plongée ×2, +1 zone traversée sans accroc, −1 si accroché ou remonté, jamais sous ×1) ; yeux spéciaux jumeau, sang (×10 mais ferme un autre œil), doré (or ×2, deux dorés = ×3), aveugle (×1), plus fréquents en profondeur ; le joueur regarde seulement ; le nombre grimpe sous ses yeux avec un petit mot ; bon fond vers ×500, plus de ×10 000 très rarement ; amélioration Chance et Trèfle gardés en pourcentage ; choix des objets laissé à Claude. Choix par défaut, à contester : rien ne compte pendant la frénésie ; sept yeux au plus (huit avant, au-delà de 84 m) ; objets Collyre, Miroir et Aiguille disponibles dès le début ; Obole écartée (or doublé sans risque) ; l'Aiguille attire l'œil de sang et ferme les deux yeux les plus faibles, car fermés au hasard l'objet affaiblissait le joueur ; œil doré valable sur un boss.
+- **Suites demandées, pas encore commencées** (à concevoir avec Lilian, questions d'abord) : ajouter encore des multiplicateurs ; beaucoup plus de zones en profondeur ; au-delà d'une certaine profondeur, casse presque certaine sans l'objet qu'il faut ; beaucoup plus de poissons.

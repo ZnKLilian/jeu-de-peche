@@ -12,8 +12,8 @@ const TABLE := {
 }
 ## Multiplicateur de valeur de chaque rang.
 const VALUE := {
-	&"commun": 1.0, &"peu_commun": 3.0, &"rare": 10.0, &"epique": 40.0, &"legendaire": 200.0,
-	&"mythique": 1500.0,
+	&"commun": 1.0, &"peu_commun": 3.0, &"rare": 8.0, &"epique": 25.0, &"legendaire": 80.0,
+	&"mythique": 300.0,
 }
 ## Ordre des rangs, du plus courant au plus rare.
 const ORDER: Array[StringName] = [&"commun", &"peu_commun", &"rare", &"epique", &"legendaire",

@@ -12,6 +12,32 @@ Cahier des charges : [PROMPT.md](PROMPT.md) · Plan : [PLAN.md](PLAN.md) · Cons
 
 Plusieurs scripts récents n'ont pas encore leur fichier `.uid` (`run_state.gd`, `run_panel.gd`, `shop_panel.gd`, `item_data.gd`, et ceux de l'étape 4 : `meta_manager.gd`, `conditions.gd`, `talent_data.gd`, `fisher_data.gd`, `challenge_data.gd`, `village_places.gd`, `village_panel.gd`) : Godot les crée à la première ouverture du projet (à commiter ensuite).
 
+## La pêche : la descente (dans le jeu depuis le 23/12/2026)
+
+L'essai de descente à risque est devenu la pêche du jeu. L'attente, le ferrage et le combat de tension n'existent plus. Tout est dans `scripts/descent/` ; `FishingController` garde le lancer et compte les prises.
+
+- **Un lancer** : maintenir puis relâcher (jauge). Dès que la ligne touche l'eau, on passe dessous. Un **lancer parfait** part de 8 m.
+- **Descendre** (clic ou Espace) : chaque pression tire une issue (`descent_rules.gd`) : descend de 4 m, plonge ×2, accroche, remonte ou casse. Les cinq chances sont affichées. La casse monte avec la profondeur (10 % vers 20 m, 42 % au plus).
+- **Frénésie** : dix descentes dans le même lancer ouvrent l'œil. Aucune casse pendant 6 s **ou six plongées** ; sans cette seconde limite, elle menait presque toujours au fond.
+- **Remonter** (E ou clic droit) : les yeux du Guetteur s'ouvrent dans le ciel, un par zone entamée ; chacun porte un multiplicateur et leur produit est la chance (voir plus bas). Puis des forces de plus en plus grandes tirent la ligne selon le rang, et le poisson jaillit. Un rang modeste va vite, un beau rang prend son temps ; un clic accélère. Toucher le fond (96 m) oblige à remonter.
+- **Casse** : lancer et série perdus.
+- **Zones** (`resources/descent/etang.tres` et `riviere.tres`) : nom, couleurs, espèces et tanière du boss. Le rang tiré est ramené à ce que la zone peut donner. Étang : Roseaux, Vase, Barques noyées, Village noyé, Ossuaire, Racines, Gueule. Rivière : Courant, Lavoir englouti, Roues, Pont rompu, Barques du Passeur, Mur des noyés, Autre Rive. **Ajouter une zone** : une ligne dans le `.tres`, et son décor dans `descent_set_pond.gd` ou `descent_set_river.gd`.
+- **Boss** : l'offrande (R) l'appelle ; il attend à 28 m (la Vieille Mère) ou 36 m (le Passeur), avec 25 % de risque de casse en plus tant qu'il est là. L'atteindre suffit : il mord et on le remonte. Remonter avant ne le fait pas partir ; une casse, si.
+- **Premier lancer de la run** : pas de casse avant 16 m, tant que rien n'est pêché.
+- **Équilibrage** (simulé, `tests/test_runner.gd`) : en 1-A, sans matériel, s'arrêter à 24 m passe le quota dans 77 % des cas ; viser le fond, 10 %.
+- **Décors sous l'eau** (refaits le 23/12/2026 ; `descent_set*.gd`, `descent_shapes.gd`, `descent_life.gd`) : gouffre vu de côté, en plusieurs plans, caméra flottante. L'ambiance s'assombrit peu à peu, mais **chaque zone fait sa propre lumière** (rais de lune, spores, fanaux, fenêtres, feux follets, sève, yeux ; linges, étincelles, lampes froides, lanternes, cierges, porte blanche). Réglages dans les `.tres` : `wall`, `width`, `glow`, `glow_energy`, `beat`, `rays`.
+  - **Parois** : relief continu, taillé dans d'autres fils pendant le lancer ; les saillies qui portent le décor (`_shelf`) sont sculptées dans la roche, jamais posées. Matières peintes par `tools/descente/parois.py [noms…]` dans `assets/textures/descente/` (couleur + lumière propre, relief + rugosité), puis réimporter.
+  - **Présences** : bancs qui fuient la lanterne, une ombre géante par descente, noyés qui se tournent, griffes et tentacules quand la casse menace.
+- **Yeux du Guetteur** (`haul_eyes.gd`, `sky_eye.gdshader`, `gaze_beam`, `sky_ring`) : le premier prend son temps, les derniers tombent en rafale. Plus le nombre est fort, plus l'œil est grand ; un ×4 ou un ×5 frappe l'écran et teinte le ciel.
+- **Règles des yeux** (`eye_rules.gd` ; fourchettes dans les `.tres` des zones : `eye_min`, `eye_max`, `eye_special`) : un œil par zone entamée, sept au plus. Il s'ouvre à la valeur de sa zone, puis +1 pour une plongée ×2, +1 pour une zone traversée sans accroc (la dernière : en touchant le fond), −1 si la ligne a accroché ou est remontée, jamais sous ×1. Rien ne compte pendant la frénésie.
+  - **Yeux spéciaux** (1 % en haut, 25 % au fond) : jumeau (copie le plus fort déjà ouvert), sang (×10, ferme un autre œil au hasard), doré (or ×2 ; deux dorés, ×3 ; vaut aussi pour un boss), aveugle (×1).
+  - **Objets** : Collyre du passeur (plus de malus), Miroir terni (+15 % d'œil jumeau par zone), Aiguille rouillée (+8 % d'œil de sang par zone ; il vaut ×15 et ferme les deux plus faibles).
+  - **Totaux simulés**, sans matériel : ×6 à 24 m, ×27 à 48 m, ×490 à 84 m ; plus de ×10 000 environ une fois sur cent au fond. Or moyen par lancer, comparé aux anciennes règles : −11 % à 12 m, −1 à −3 % de 24 à 36 m, +20 % à 84 m. Quotas inchangés.
+- **Effets plein écran** (`screen_shock.gdshader`, `DescentUI.shock/haze/hush/slam/strain`) : passent derrière les chiffres ; très réduits avec l'option « réduire les éclairs ».
+- **Planches** : `art/descente/zones_etang.jpg`, `zones_riviere.jpg`, `yeux_du_guetteur.jpg`, `yeux_speciaux.jpg`.
+- **Essais** : `--auto=…,pecher1,plonge_8` (descente au palier 8), `yeux_23jsda5` (yeux imposés : chiffres, j(umeau), s(ang), d(oré), a(veugle)), `objet_<nom>`, `dplus`, `dissue_<0-4>` (issue imposée), `dremonte`, `forcer_<rang>`, `touche_<lettre>`, `bot`.
+- **Pas essayé** : une run entière jouée à la main, le son. Fluidité au fond de l'Étang, qualité Moyenne, 1280×720 : 22 ms par image sur le PC de Lilian ; pas mesurée pendant la remontée ni en Haute.
+
 ## Changement de cap : rogue-lite (refonte en cours)
 
 Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (normale puis boss), un quota d'or à tenir avec un nombre de lancers limité, un marchand entre les manches, et une méta-progression (perles, arbre de talents, Aquapédia, pêcheurs de départ, défis) au village autour de la mare. Cahier des charges : [PROMPT.md](PROMPT.md) v4 ; inventaire de ce qui est gardé, transformé ou supprimé : [PLAN.md](PLAN.md).
@@ -21,35 +47,56 @@ Le jeu devient un **rogue-lite** : une run de 8 zones, deux manches par zone (no
 **Il fait toujours nuit, et quelque chose regarde.** L'ambiance est lourde et menaçante. Vérifié par les tests (583, aucun échec) et en captures OpenGL avec Godot 4.8 (sans carte graphique) : menu, village, vue de pêche avec menace faible et forte, combat, manche boss, talents, Aquapédia, pause, bilan de manche et marchand. Pas encore vu : en Vulkan, sur une vraie machine, et le son (pas de carte son ici).
 
 - **Nuit sans fin** (`scripts/world/night_cycle.gd`) : il ne fait jamais jour. Lune pâle et voilée qui glisse très lentement, ambiance froide, brouillard proche (la rive d'en face se devine, les montagnes ne sont plus que des ombres), couleurs ternies. Lanternes, feu de camp, vitres et lucioles restent allumés. Le réglage « Moment de la journée » a disparu des options et du mod menu.
-- **La silhouette** (`scripts/world/sky_watcher.gd`, dessinée dans `shaders/sky.gdshader`) : une forme colossale voûtée, cornue, qui se dresse derrière les montagnes ; ses longs doigts s'agrippent aux crêtes, des nuages lourds passent devant. Elle se tient face au regard et ne se déplace vraiment que lorsqu'on ne la regarde pas : hors du champ, elle se replace d'un coup. Un halo de brume la découpe sur le ciel. Les anciens cumulus en 3D ont été retirés : les nuages sont dessinés dans le ciel, où ils ne passent pas devant elle. Jusqu'à huit yeux rougeoyants s'ouvrent un à un, clignent chacun à leur rythme, et leurs pupilles fendues suivent le pêcheur. Sa lueur rougit l'ambiance et le brouillard quand elle approche.
+- **Le Guetteur** (`scripts/world/watcher_body.gd`, modèle `assets/models/guetteur.glb` produit par `tools/blockbench/guetteur.py`, placé par `sky_watcher.gd`) : un colosse qui ressemble à un ours sans en être un, dressé derrière les montagnes : bosse, oreilles rondes dont une déchirée, gueule fendue jusqu'aux joues, doigts trop longs posés sur la crête, arbres poussés sur le dos, et 26 yeux rouges sur la tête, le cou et le poitrail. Toujours à 520 m de la caméra, juste derrière la crête qu'il a devant lui. Quand on se tourne ailleurs, il ne se téléporte plus : il s'enfonce derrière la crête (2,6 s), change de place une fois caché, attend que le regard se pose, puis remonte lentement (4,2 s), les pattes d'abord ; son regard s'éteint et se rallume avec lui (`SkyWatcher.relocate`). Il respire, penche la tête, ouvre la gueule quand la menace monte ; ses yeux s'ouvrent un à un et clignent chacun à leur rythme. Il a sa propre brume (`watcher.gdshader`), celle de la carte l'effacerait. Triangles : environ 69 000.
+- **L'air** (`scripts/world/atmosphere.gd`, `shaders/atmosphere.gdshader`) : un seul système pour la brume et le vent.
+  - *Brume* en une passe sur toute l'image : une nappe qui suit le relief et que le vent déchire en bancs, une vapeur légère qui étage les lointains, la lune qui la blanchit, et les dix lampes les plus proches qui y font une boule de lumière. Au cimetière, au hameau et à la ferme, une couche basse rampe entre les tombes. Le premier plan reste net ; elle se referme quand la menace monte.
+  - *Vent commun* : des rafales au hasard (paramètres globaux `rafale` et `derive`, déclarés dans `project.godot`) poussent la brume, courbent les arbres et l'herbe l'un après l'autre, emportent des feuilles et enflent dans le son.
+  - *Vie* : poussières en suspension, papillons de nuit autour des lampes, fumée de cabane molle, léger débordement lumineux des lampes et des yeux (Moyenne et Haute), ciel sans trou noir, bords de l'image assombris.
+  - Vérifié à l'étang en Moyenne (captures et film `art/ambiance/air.mp4`) et par les tests (912, aucun échec). Vue aussi à la Rivière. Pas vu : qualités Basse et Haute, première personne. Coût : quelques images par seconde. Essai : action `rafale`.
+- **L'eau** (`shaders/water.gdshader`, `scripts/world/water_surface.gd`) : surface lisse que le vent ride par plaques (rafales comprises), à la place des facettes.
+  - *Reflets de la scène* calculés dans l'image (canards, nénuphars, barque, arbres) : ce qui est hors de l'écran ne se reflète pas. 10 pas en Moyenne, 26 en Haute, aucun en Basse (ciel, lune et lampes restent).
+  - *Lampes* : les 16 plus proches devant le joueur (`Atmosphere`) étirent chacune une traînée brisée par les rides, d'une rive à l'autre.
+  - *Bord* : le fond se devine et se tord, filets de lumière, écume plus fine ; les ondes (`ripple.gd`) ont des bords fondus.
+  - Une touffe de nénuphars est toujours posée à droite de chaque place de pêche (tirage à part dans `pond_zone.gd`).
+  - Vérifié à l'étang et à la Rivière en Moyenne (captures, film `art/ambiance/eau.mp4`) et par les tests (912, aucun échec). Pas vu : qualités Basse et Haute, combat de boss (eau rouge).
+- **Son regard** (`watcher_beams.gd`, `watcher_beam.gdshader`) : plus de cônes dessinés. La lumière est calculée dans l'épaisseur de la brume : diffuse en l'air, dense au ras de l'eau, avec des volutes. Il fixe un point quelques secondes puis glisse vers un autre ; tache au sol aux bords fondus. Vérifié en captures à l'étang (Moyenne) et par les tests (911, aucun échec) ; environ 25 images par seconde, comme avant. Pas vu : à la Rivière, pendant un combat de boss, en qualité Haute.
 - **Elle réagit sans rien changer aux règles** : elle se dresse et ouvre des yeux à mesure que les lancers filent sans que le quota suive (`SkyWatcher.pressure`) ; ouvre grand les yeux et fixe le bouchon pendant une touche et le combat ; plisse les yeux quand un poisson s'échappe ; s'agite en manche boss ; se retire un peu quand le quota est tenu ; se penche, tous les yeux ouverts, sur une manche perdue. Au menu, elle reste tapie, les yeux mi-clos. Aucun chiffre de la partie ne dépend d'elle.
 - **Vue de pêche** : la caméra vise 1,5 m au-dessus de l'eau (`SKY_LIFT` dans `main.gd`), pour que le tiers haut de l'image montre le ciel. Pendant l'attente et le combat, elle suit le bouchon de côté seulement, sans baisser le regard : la tête de la silhouette reste entière dans le cadre.
 - **Bouchon lumineux** (`bobber.gd`, `shaders/bobber_glow.gdshader`) : son antenne luit d'un vert pâle de bâton chimique, avec un halo qui perce le brouillard et une petite lumière sur l'eau. Elle respire doucement pendant l'attente, s'affole au frémissement et vire au doré, en battant vite, quand ça mord (battement adouci avec « Réduire les flashs »). Couleurs `bobber_glow` et `bobber_alert` de la palette.
 - **Luminosité** (Options > Affichage, 60 à 180 %) : multiplie l'exposition de la scène 3D, sans toucher à l'interface. Enregistrée dans `options.cfg` (`luminosite`).
 - **Son** : bourdon grave qui enfle avec la présence de la silhouette, souffle immense au loin de temps en temps, grillons qui se taisent quand elle approche.
-- **Interface sombre** : panneaux couleur encre, texte couleur d'os, ombres presque noires (`ui_paper`, `ui_ink`, `ui_shade` dans la palette). Les couleurs vives écrites sur un panneau passent par `UITheme.deep`, qui les éclaircit.
+- **Interface sombre** : depuis le 23/12/2026, « le registre du passeur » (voir « Interface » plus bas).
 - **Essais** : `--auto=…,menace_0.9` impose la présence de la silhouette (0 à 1), `menace` la rend à la partie.
 
 À vérifier sur une vraie machine : le rendu Vulkan, le son (bourdon, souffle), et si l'image est assez claire sur un écran ordinaire (sinon, le réglage de luminosité). Non vus en captures : options, récapitulatif de fin de run, cabane, défis, atelier.
+
+## Performances (22/12/2026, PC de Lilian : Ryzen 5 7520U, carte graphique intégrée, qualité Moyenne)
+
+Le jeu est limité par la carte graphique, surtout par le nombre de sommets traités ; les scripts prennent environ 7 ms par image. Optimisé sans changer l'image (comparée avant et après sur cinq vues de l'étang) :
+
+- **Regard du Guetteur** : son bruit 3D est lu dans une image de 32 × 32 × 32 au lieu d'être recalculé 28 fois par pixel (5 à 13 ms → environ 1,3 ms). Même principe pour le bruit du sol.
+- **Fleurs et galets** regroupés par carrés de 30 m (`_instance_variants(…, spread)`) : ils étaient dessinés partout, même derrière le joueur.
+- **Herbe** : un carré lointain ne dessine que les touffes encore visibles (`GrassField.LEVELS`).
+- **Sol** en 100 dalles, avec un maillage nu pour la profondeur et les ombres.
+- **Eau** : lampes préparées une fois par image, reflets cherchés plus simplement.
+- **Démarrage** : sons gardés dans `user://sons.cache` (refait si `audio_manager.gd` change), relief calculé sur tous les cœurs, rives cherchées à grands pas. Le reste est surtout la lecture des scripts.
+- **Mesurer** : `--gpu-profile` détaille les passes ; actions `mesure` / `finmesure` (durée médiane, 95 %, 99 %, pire image, saccades), `cout`, `cache_<nœud>`. Comparer dans un même lancement : la puce ralentit de 30 à 40 % quand elle chauffe.
+- **Essayé sans gain, donc laissé** : matières sans reflet, filtrage simple des textures, ombres moins longues.
 
 ## Boss de la zone 1 : la Vieille Mère (vérifié en tests et en captures Vulkan, qualité Basse)
 
 **Une silure de 3 à 4 m, peau grise piquée de mousse, bougies et ex-voto plantés dans le dos, yeux laiteux, barbillons immenses.** Les gens de l'étang la nourrissent pour qu'elle les protège de la chose du ciel. Captures : `captures/boss_vieille_mere.png` (offrande, trois phases, présentation, retour au fond).
 
-- **L'appeler** (manche boss 1-B) : pendant la pêche, ligne rentrée, **R** pose une offrande (radeau d'écorce et bougie) qui dérive devant le spot. Elle mord au **lancer suivant** et aspire l'offrande en arrivant. Une seule offrande par manche ; la pastille BOSS du haut d'écran rappelle la touche, puis « elle vient » et « passé ». Un « Trop tôt » ou un ferrage manqué ne la fait pas partir ; elle ne fuit pas à la touche.
-- **Pas obligatoire, mais lourde** : elle vaut **la moitié du quota** de la manche (×0,9 à ×1,1 selon sa taille, +10 % au ferrage Parfait), sans combo, mutation ni Hameçon double. Si le combat est perdu (casse, décrochage), elle retourne au fond pour la manche : il faut rattraper avec les autres prises.
-- **Combat en trois phases** (`FightModel.for_boss`) : mêmes commandes, 30 s dans la zone verte, zone 10 % plus étroite. Phase 1, longues courses (lâche le moulinet) ; phase 2, rafales de coups de tête ; phase 3, plongée finale (la zone descend, donne du fil). Chaque tiers de la jauge ouvre la phase suivante ; **une phase gagnée reste gagnée**.
-- **Mise en scène** (`scripts/fx/boss_stage.gd`) : phase 1, les lampes de l'étang, du village et de l'étal faiblissent (`PondDecor.dread`) ; phase 2, les faisceaux de la silhouette se braquent sur elle, serrés (`WatcherBeams.focus`) ; phase 3, l'eau rougit par plaques (`boss_blood` dans la palette) et ses bougies s'éteignent une à une (`scripts/fx/boss_candles.gd`) ; glas à chaque phase, bourdon qui monte. Tout revient au calme après le combat. Plus doux avec « Réduire les flashs ».
-- **Prise** : présentation Mythique d'environ 5 s ; ses bougies se rallument une à une, puis elle retourne au fond (trop grande pour la bourriche), sa valeur reste acquise.
-- **Aquapédia** : sa carte ferme la page de l'étang (pastille BOSS, « trois phases », seuils Mythique 1, 2, 5, 15). Elle n'est jamais tirée au hasard (`EconomyManager.bosses`, hors de `species`).
-- **Essais** : `--auto=…,manche_2,pecher1,offrande,bot,bossphase_2,bossphase_3,bossphase_4` (manche boss, offrande, phases ; 4 = presque sortie, pour voir la présentation). Le joueur automatique pose l'offrande tout seul en manche boss.
-- **Pas encore vérifié** : le son (glas, chuchotements, bourdon), le combat joué à la main (durée réelle, difficulté), les qualités Moyenne et Haute, une vraie carte graphique. Les captures ont sauté les phases avec `bossphase_n` : un combat entier n'a été joué que par les tests (environ 33 s pour un joueur parfait).
+- **L'appeler** (manche boss 1-B) : pendant la pêche, ligne rentrée, **R** pose une offrande (radeau d'écorce et bougie) qui dérive devant le spot. Elle attend alors à 28 m (voir « La pêche : la descente »). Le tampon « Boss » rappelle la touche, puis « elle vient » et « passé ».
+- **Pas obligatoire, mais lourde** : elle vaut **la moitié du quota** de la manche (×0,9 à ×1,1 selon sa taille), sans série, mutation ni Hameçon double.
+- **Mise en scène** (`scripts/fx/boss_stage.gd`) : pendant qu'on la remonte, les lampes de la rive faiblissent, les faisceaux se braquent sur l'eau, et l'eau rougit.
+- **Essais** : `--auto=…,manche_2,pecher1,offrande,bot`.
 
 ## Lot 2 : terrain et décor (vérifié en tests et en captures Vulkan, qualité Basse)
 
 - **Sol** (`shaders/ground.gdshader`) : sur l'herbe, la teinte par facette est à moitié ramenée à l'herbe moyenne, et le shader peint par-dessus des **plaques de mousse et d'herbe sèche** (8 à 15 m), des **touffes** (1 à 2 m) et un **grain fin** ; les grands triangles du terrain ne se lisent presque plus. Deux couleurs de palette : `ground_moss`, `ground_dry`.
 - **Sentier** : bord mangé par l'herbe, **deux ornières** de charrette, **cailloux** épars, **flaques** rares et courtes qui prennent le reflet de la lune. Même shader à l'étang et à la Rivière.
-- **Brume de l'étang** (`mist.gdshader`, `folk_decor.gd`) : elle s'efface à moins de 14 m de la caméra et elle est un peu plus sombre. C'était elle, le voile pâle sur la moitié droite de l'eau pendant la pêche.
+- **Brume de l'étang** : remplacée par la brume de toute la scène (`Atmosphere`), qui laisse net le premier plan.
 - **Fourrés** (`PondZone._build_thickets`) : 34 groupes de 4 à 7 buissons serrés (gros au cœur, petits en bordure) posés sur le sol resté nu, dont 12 d'abord sur la rive côté caméra (restée sans arbres pour ne pas masquer l'eau ; ces fourrés-là restent bas). Les deux cartes en ont ; on peut toujours faire le tour de l'étang (test de marche).
 - **Vu en captures** (avant/après) : vue d'ensemble, rive sud, camp, rive, pêche à l'étang, vue d'ensemble et berge de la Rivière. **Pas vérifié** : les qualités Moyenne et Haute, une vraie carte graphique (coût du shader du sol, a priori faible : quelques bruits par pixel).
 - Vu en passant, non corrigé : dans les vues de debug, un faisceau rouge qui traque le pêcheur peut passer juste devant la caméra et teinter tout l'écran (le pêcheur est ailleurs que la caméra) ; en jeu la caméra suit le pêcheur.
@@ -66,7 +113,7 @@ Audit de tout ce qui gênait la lecture de l'image, puis premier lot de correcti
 - **Carte « Village · entre deux runs »** : elle s'efface quand un panneau est ouvert (talents, défis, Aquapédia…) au lieu de dépasser derrière.
 - **Petites étiquettes** (Manche, perles, « finir la manche », touches de la carte du village, combo, jauge de tension) : plus grandes et plus contrastées ; petits titres en capitales plus lisibles partout (`UITheme.eyebrow`).
 - **Vu en captures** (avant/après, même scénario) : menu, hameau, ferme, cimetière, pêche et combat à l'étang, pont et lavoir, combat du Passeur. **Pas vérifié** : les qualités Moyenne et Haute (ombres réelles + nouveau matériau), une vraie carte graphique, la lanterne du Passeur vue de près (présentation).
-- **Restent de l'audit** (pas encore faits) : panneau des talents dense (pastilles « Fermé »), silhouettes grises de l'Aquapédia ; pendant les phases 2 et 3 d'un boss l'écran reste très rouge (mise en scène voulue, à juger en jeu).
+- **Reste de l'audit** (pas encore fait) : pendant les phases 2 et 3 d'un boss l'écran reste très rouge (mise en scène voulue).
 
 ## Zone 2 : la Rivière (vérifiée en tests et en captures Vulkan, qualité Basse)
 
@@ -75,11 +122,11 @@ Audit de tout ce qui gênait la lecture de l'image, puis premier lot de correcti
 - **Voyage en barque** : après le bilan de la manche 1-B, fondu sombre (« La barque descend vers la Rivière… ») et arrivée sur le ponton des barques, à côté du **Comptoir de la Rivière** (marchand). En rentrant au village (fin de run, menu), la barque remonte vers l'étang. La Rivière est une carte à part (`scripts/world/river_zone.gd`, `RiverZone` hérite de `PondZone`), construite au premier voyage puis gardée.
 - **Carte** : vallée de 250 m qui serpente d'ouest en est, chemin de halage sur la rive sud, rive nord inaccessible. Trois spots : **Ponton des barques**, **Pierre du gué**, **Saules noyés**, chacun avec ses espèces de prédilection. Voyage rapide (T) avec le plan de la Rivière.
 - **14 espèces** (`resources/fish/riviere/`) : vandoise, chevesne, spirlin, hotu ; barbeau, truite fario, lotte ; ombre, anguille, aspe ; saumon, lamproie ; truite marbrée (Légendaire) ; anguille blême (Mythique). Elles valent 1,8 fois celles de l'étang (`EconomyManager.ZONE_VALUE`).
-- **Courant** : l'eau coule (le motif de la surface défile vers l'aval). Pendant l'attente, le bouchon **dérive vers l'aval** (60 % du courant) ; pendant le combat, le courant **tend la ligne** et pousse un peu la zone verte vers le haut (`FightModel.current`). **Deux fois plus fort en manche boss.** Pas de courant pendant le tutoriel.
+- **Courant** : l'eau coule (le motif de la surface défile vers l'aval, deux fois plus vite en manche boss). Sous l'eau, il pousse la ligne et les poussières de côté.
 - **Folklore des lavandières de nuit** (`scripts/world/river_folk.gd`) : lavoir couvert au bord de l'eau (pierres à laver, garde-genoux, battoirs, panier de linge, lanterne) ; **linceuls blancs** qui ondulent sur des cordes, surtout sur la rive d'en face ; **moulin dont la roue tourne à l'envers**, à contre-courant, en grinçant ; **pont rompu des noyés** (l'arche du milieu est tombée dans le courant) avec, sur sa culée, plaques, croix, couronne et bougies, « À nos noyés » ; **lavandières** agenouillées (deux au lavoir, trois sur la rive d'en face) qui battent le linge : le claquement arrive avec le retard du son ; elles **s'effacent en chuchotant quand on approche** (16 m) ou qu'on les fixe trop longtemps, et reviennent plus tard quand on s'est éloigné ; des battoirs claquent aussi au loin, sans personne en vue. Son « battoir » généré (`AudioManager`).
-- **Boss : le Passeur** (`resources/fish/riviere/boss.tres`) : esturgeon de 3,8 à 4,4 m, **cuirasse de plaques osseuses**, **pièces de cuivre incrustées** dans le dos (les oboles des noyés), **lanterne de passeur pendue à une tige de fer plantée dans son museau**, œil ambré (`scripts/fx/boss_lantern.gd`). Même offrande (R) et même combat en trois phases que la Vieille Mère, mais dans un courant deux fois plus fort ; en **phase 3, il remonte le courant** (le bouchon part vers l'amont) et **sa lanterne vacille** de plus en plus jusqu'à s'éteindre ; elle se rallume à la présentation. Ses annonces sont les siennes (« Il remonte le courant, la lanterne vacille ! »).
-- **Boss génériques** : les phrases de chaque boss sont dans ses données (`FishData.boss_wake`, `boss_cues`, `boss_finale`) et ce qu'il porte est un `BossOrnament` (bougies de la Vieille Mère, lanterne du Passeur).
-- **Essais** : `manche_3` / `manche_4` débarquent directement à la Rivière ; `bilan` referme le bilan de manche comme le joueur (déclenche le voyage) ; vues `plan_riviere`, `plan_barque`, `plan_berge`, `plan_lavoir`, `plan_moulin`, `plan_pont`, `plan_exvoto`. Combat du Passeur : `--auto=0.3:qualite_0,1.0:entrer,4.0:partir,7.0:manche_4,9.0:pecher1,13.0:offrande,16.0:bot,26.0:bossphase_2,31.0:bossphase_3,39.0:bossphase_4`.
+- **Boss : le Passeur** (`resources/fish/riviere/boss.tres`) : esturgeon de 3,8 à 4,4 m, **cuirasse de plaques osseuses**, **pièces de cuivre incrustées** dans le dos (les oboles des noyés), **lanterne de passeur pendue à une tige de fer plantée dans son museau**, œil ambré (`scripts/fx/boss_lantern.gd`). Même offrande (R) que la Vieille Mère ; il attend à 36 m.
+- **Boss génériques** : les phrases de chaque boss sont dans ses données (`FishData.boss_wake`, `boss_cues`) et ce qu'il porte est un `BossOrnament` (bougies de la Vieille Mère, lanterne du Passeur).
+- **Essais** : `manche_3` / `manche_4` débarquent directement à la Rivière ; `bilan` referme le bilan de manche comme le joueur (déclenche le voyage) ; vues `plan_riviere`, `plan_barque`, `plan_berge`, `plan_lavoir`, `plan_moulin`, `plan_pont`, `plan_exvoto`. Le Passeur : `--auto=…,manche_4,pecher1,offrande,bot`.
 - **Vu en captures Vulkan (qualité Basse)** : bilan, voyage, comptoir et marchand de la Rivière, pêche aux trois spots, vue d'ensemble, ponton et barque, chemin de halage, lavoir et lavandières (bras levé), moulin et sa roue, pont rompu, ex-voto éclairés, combat du Passeur (offrande, phases, « Il remonte le courant »), présentation. **Pas encore vérifié** : le son (battoirs, grincement, chuchotements), le courant et le combat du Passeur joués à la main, la disparition des lavandières à l'écran (vérifiée seulement par les tests), les qualités Moyenne et Haute, une vraie carte graphique. Le pont et le lavoir ont reçu le matériau des bâtiments (voir « Lot lisibilité ») : la pierre se lit enfin de nuit.
 
 ## Zone 1, l'Étang : folklore inquiétant (étape 5, écrit, pas encore lancé)
@@ -95,7 +142,7 @@ Audit de tout ce qui gênait la lecture de l'image, puis premier lot de correcti
   - poupées de brindilles à cornes et squelettes de poissons pendus aux arbres ;
   - empreintes de pieds nus qui quittent le sentier et entrent dans l'eau ; aucune ne revient ;
   - petites barques d'écorce portant une bougie, qui tournent lentement sur l'étang ;
-  - brume au ras de l'eau (`shaders/mist.gdshader`).
+  - brume au ras de l'eau (désormais `Atmosphere`).
 - **Présences discrètes** (jamais de sursaut) :
   - une silhouette encapuchonnée, trop grande, masque pâle, longues mains, apparaît là où l'on ne regarde pas (lisière d'en face, hauts-fonds, sous-bois) ; elle se tourne vers le pêcheur quand on ne la regarde pas, et **n'est plus là quand on regarde à nouveau** ;
   - en pêchant, elle peut aussi apparaître très lentement sur l'autre rive, puis s'effacer pendant qu'on la regarde ;
@@ -168,10 +215,23 @@ Retours du joueur : décor apprécié mais carte trop vide, oiseaux trop mignons
   - quelques fenêtres luisent encore : **elles s'éteignent quand on approche** (moins de 14 m) et se rallument lentement quand on s'en va ;
   - la cloche de la chapelle sonne le glas dans l'espace quand on est à moins de 120 m (sinon, glas lointain comme avant).
 - **Sur toute la carte** : 34 arbres morts, calvaires au bord du sentier (niche à figurine sans visage ou croix de pierre ficelée, bougies éteintes), cabanes de pêcheurs en ruine près de la rive, gibets avec leur cage, crânes cornus sur des pieux, tas de bois, charrettes, meules, bouts de clôture, cairns, tombes isolées. Tout bloque le passage là où il y a de la matière.
-- **Faune** (`pond_life.gd`, `critter_meshes.gd`) : les passereaux deviennent des **corbeaux** qui picorent le sentier et s'envolent en croassant ; les mouettes deviennent une **nuée de corbeaux** qui tourne haut au-dessus de l'étang ; les canards sont noirs, au bec d'os, sans canetons ; nouvelles **chouettes** sur les branches mortes et les faîtages (yeux qui luisent jusqu'à 95 m, tête qui suit le pêcheur par à-coups, hululement) ; **chauves-souris** au vol brisé le long du sentier et au-dessus du bord de l'eau ; les lucioles deviennent des **feux follets** pâles. Sons générés : `hululement`, `chauve_souris`.
+- **Faune** (`pond_life.gd`, modèles `decor_animaux.glb`) : les passereaux deviennent des **corbeaux** qui picorent le sentier et s'envolent en croassant ; les mouettes deviennent une **nuée de corbeaux** qui tourne haut au-dessus de l'étang ; les canards sont noirs, au bec d'os, sans canetons ; nouvelles **chouettes** sur les branches mortes et les faîtages (yeux qui luisent jusqu'à 95 m, tête qui suit le pêcheur par à-coups, hululement) ; **chauves-souris** au vol brisé le long du sentier et au-dessus du bord de l'eau ; les lucioles deviennent des **feux follets** pâles. Sons générés : `hululement`, `chauve_souris`.
 - **Comptoir de l'étang refait** (`market_stand.gd`) : baraque de planches noircies au toit de bardeaux affaissé, filet troué, poissons pendus aux crochets (dont un squelette et une anguille), billot taché et hachoir, bocaux d'anguilles, lanternes qui vacillent, enseigne pendue à des chaînes. Le marchand est un vieux pêcheur voûté, long et maigre, en ciré et chapeau de pluie, visage pâle, lueur au fond des yeux, longs doigts ; il lève lentement la main et incline la tête après une vente.
 - **Palette** : groupes « Hameau abandonné » et « Faune de nuit ».
-- **Personnage refait** (`fisher.gd`, `fisher_body.gd`, groupe de palette « Pêcheur ») : même squelette, mêmes articulations, mêmes volumes de collision ; seul l'habillage change. C'est un vieux pêcheur de nuit :
+- **Décor naturel lisse et texturé** (refonte 3D, `decor_models.gd`, `lod_field.gd`, `assets/models/decor_*.glb`, produits par `tools/blockbench/decor.py`) : arbres, arbres morts, rochers, galets, souches, buissons, roseaux, nénuphars, dalle de pêche, ponton et barques, à l'étang comme à la Rivière. `LodField` montre la version détaillée près de la caméra (34 m pour les arbres, 24 m pour le reste ; moins en qualité moyenne et basse) et une version allégée au loin. Les emplacements suivent les mêmes règles qu'avant, mais le tirage a changé : arbres et rochers ne sont plus exactement aux mêmes endroits. Vérifié : 849 vérifications sans échec, six points de vue à l'étang. Pas encore vu : la Rivière, et les rochers après leur éclaircissement.
+- **Bâtiments et objets lisses et texturés** (refonte 3D, `assets/models/decor_hameau.glb` et `decor_village.glb`, produits par `tools/blockbench/batiments.py`) : étal, cabane, musée, atelier, arbre des talents, tableau, arche et cloche, bancs, feu de camp, clôtures, lanternes, panneaux ; maisons, chapelle, grange, puits, cimetière, calvaires, gibets ; lavoir, moulin, pont et ex-voto de la Rivière. `DecorModels.place` pose un modèle, `DecorBatch` regroupe les pièces répétées (poteaux, lisses, tombes). Les vitres éclairées, lampes, flammes, textes, perles et animations restent dans le code. Vérifié sur le PC en captures (Moyenne à l'étang, Basse à la Rivière) et par les tests : 849 vérifications, aucun échec. Pas essayé : fluidité mesurée, vue à la première personne, cloche en mouvement, lanterne du Passeur en combat. Encore à facettes : effigies, totems, autels, séchoirs, linge, marchand, lavandières.
+- **Folklore, personnages et animaux lisses et texturés** (refonte 3D, `decor_folklore.glb` et `decor_animaux.glb`, produits par `tools/blockbench/folklore.py` et `animaux.py`) : effigies, totems, autels, séchoirs, pierres levées, choses pendues, draps et haillons, barques-bougies, présence encapuchonnée, marchand, lavandières ; canards, corbeaux, héron, chouettes, chauves-souris, grenouilles, papillons, libellules. **Il ne reste plus de modèle de décor à facettes sur les deux cartes**, sauf les fleurs des champs, les flammes et le sol.
+- **Abords : la carte garnie** (`scripts/world/surroundings_decor.gd`, modèles `decor_abords.glb` et `decor_flore.glb`, produits par `abords.py` et `flore.py`)
+  - *Autour de chaque lieu* : cour, potager clos, remise, bûcher, outils, matériel de rive, haies et murets ; lierre, orties et digitales au pied des murs.
+  - *Quatre lieux nouveaux à l'étang* (`PondZone.OUTER_SITES`), chacun au bout de son chemin : hameau des pêcheurs, verger, moulin à vent sur sa butte (ses ailes tournent avec le vent, on le voit en pêchant), ruines de l'abbaye.
+  - *À la Rivière* : hameau des passeurs, maison isolée, halte du gué, tour en ruine, moulin à vent sur la rive nord.
+  - *Prés* découpés par des murets, des haies et des palissades, avec des brèches ; pieux, épaves et bois flotté sur les rives.
+  - *Sous-bois* (`near_field.gd`) : fougères, ronces, hautes herbes, arbustes, feuilles mortes ; seules les plantes proches de la caméra sont dessinées. `DecorBatch.flush(…, true)` regroupe le reste par carrés de 30 m et cache les petits objets au loin.
+  - Rien n'est posé sur un chemin ; les tests vérifient que ceux des nouveaux lieux sont libres.
+  - Vérifié en captures aux deux cartes (Moyenne) et par les tests (920, aucun échec). Film : `art/abords/visite.mp4`. Environ 25 images par seconde en pêchant, 28 à 33 ailleurs, sur le PC de Lilian. Pas vu : Basse et Haute, promenade à pied dans les nouveaux lieux, combat de boss.
+  - Essais : `lieu_<id>[_<recul>]` (hameau, ferme, cimetiere, pecheurs, verger, moulin, ruines), `cache_<nœud>` (Abords, Eau, Folklore…), `cout` (images par seconde, temps de la carte graphique, triangles).
+- **Poissons et boss lisses et texturés** (refonte 3D, `assets/models/poissons/`, produits par `tools/blockbench/poissons.py` d'après les fiches de `resources/fish/`) : 28 espèces, la Vieille Mère et le Passeur, un modèle et une texture chacun, chargés à la première rencontre (`fish_model.gd`). `shaders/fish.gdshader` fait onduler le corps et relit la peinture aux couleurs des mutations. Les flammes de la Vieille Mère et la lanterne du Passeur restent dans le code (`boss_candles.gd`, `boss_lantern.gd`) ; leurs points d'attache sont donnés par `poissons.py`. Environ 10 000 triangles par poisson, 18 000 à 28 000 par boss. Vérifié sur le PC : prises, cinq robes de mutation, combats et présentation des boss ; tests : 905 vérifications, aucun échec. Pas essayé : fluidité mesurée, poisson brandi vu de près. Les portraits de l'Aquapédia restent dessinés (`fish_icon.gd`, `fish_pattern.gd`). Nouvelle espèce : ajouter sa fiche, puis son entrée dans `ESPECES` de `poissons.py`.
+- **Pêcheur lisse et texturé** (refonte 3D, `fisher_model.gd`, `assets/models/pecheur.glb`, `materials/pecheur.tres`, produits par `tools/blockbench/`) : il remplace la version à facettes, sans changer les animations ni les collisions. Environ 64 000 triangles, canne comprise, réduits automatiquement avec la distance et la qualité (`FisherModel.LOD_BIAS`). Vérifié avec Godot 4.8 sur le PC (Vulkan) : vingt poses, expressions, village et début de pêche ; 849 vérifications sans échec. Pas encore vu : vue à la 1re personne, combat et présentation d'une prise. Il garde l'allure du vieux pêcheur de nuit :
   - visage tanné aux arcades creusées, nez fort un peu de travers au bout rougi, oreilles, rides du front et pattes d'oie, cicatrice pâle en travers du sourcil gauche, barbe poivre et sel en mèches inégales, moustache tombante, sourcils broussailleux, yeux plus petits avec un reflet et des poches dessous, mèches grises qui dépassent du chapeau ;
   - chapeau de feutre cabossé au bord qui tombe, ruban de cuir, trous, pièce recousue, trois mouches et un hameçon d'os piqués dans le ruban ;
   - pull de laine à col roulé (côtes du tricot visibles), écharpe rouge sombre nouée au cou aux pans effilochés, petit poisson d'os sculpté au bout d'une cordelette ;
@@ -202,7 +262,7 @@ Pendant une run, les lieux affichent « fermé pendant la run ». À la fin d'un
 
 | Branche | Talents (effet par niveau · prix) |
 |---|---|
-| **Pêcheur** | Poignet souple (lancer parfait 4 % plus tôt · 2, 3, 5), Œil vif (fenêtre de ferrage +6 % · 3, 5, 7), Fil tressé (zone verte +6 % · 4, 6, 9), Bras solides (remontée +6 % · 5, 8, 11), Patience (attente −5 % · 5, 8, 11), Coup parfait (Parfait +0,05 · 6, 9, 12), Sang-froid (une fois par run, le premier échec rend son lancer · 14), Endurance (+1 lancer par manche · 20) |
+| **Pêcheur** | Poignet souple (lancer parfait 4 % plus tôt · 2, 3, 5), Œil vif (plongées ×2 +6 % · 3, 5, 7), Fil tressé (solidité +6 % · 4, 6, 9), Bras solides (« Remonte » −6 % · 5, 8, 11), Patience (« Accroche » −5 % · 5, 8, 11), Coup parfait (valeur +5 % après un lancer parfait · 6, 9, 12), Sang-froid (une fois par run, le premier échec rend son lancer · 14), Endurance (+1 lancer par manche · 20) |
 | **Fortune** | Bonne pioche (valeur +5 % · 2, 3, 5), Main heureuse (chance +5 % · 3, 5, 7), Œil pour les écailles (mutations +20 % · 4, 7), Prime des lancers (+1 pièce par lancer non utilisé · 5, 8), Reflets rares (valeur des mutants +15 % · 6, 10), Nacre (+1 perle par boss · 8, 12), Pluie de perles (perles de fin de run +20 % · 12, 16), Série dorée (combo plafonné à ×2,5 · 20) |
 | **Marchand** | Marchandage (prix −5 % · 2, 3, 5), Pécule (+10 pièces au départ · 3, 5, 7), Relance offerte (1re relance gratuite par visite · 8), Étal garni (+1 objet proposé · 12), Prix d'ami (lancers en plus −15 % · 6, 9), Bon revendeur (vente : +15 % du prix payé rendu · 6, 9), Bagou (une relance offerte de plus · 14), Grande sacoche (+1 emplacement · 20) |
 
@@ -222,25 +282,25 @@ Pendant une run, les lieux affichent « fermé pendant la run ». À la fin d'un
 
 | Manche | Lancers | Quota |
 |---|---|---|
-| 1-A | 10 | 60 |
-| 1-B (boss, sans boss ni règle spéciale pour l'instant) | 8 | 125 |
-| 2-A | 10 | 154 |
-| 2-B (boss) | 8 | 319 |
+| 1-A | 6 | 100 |
+| 1-B (boss : la Vieille Mère) | 5 | 204 |
+| 2-A | 6 | 289 |
+| 2-B (boss : le Passeur) | 5 | 590 |
 
 - **Départ au grand ponton** (village) : une run commence. L'or, les améliorations et les objets repartent de zéro (sauf le Pécule) ; l'Aquapédia, les records, les statistiques et toute la méta sont gardés.
-- **En haut à gauche** : or en poche, manche (pastille BOSS), quota (or / quota, jauge qui passe au vert une fois atteint), lancers restants. Entre deux manches : « Avant la manche 1-B », lancers de la prochaine manche et rappel « E : marchand à l'étal ».
-- **Un lancer** est compté quand la ligne part. Casse, fuite ou ferrage raté : le lancer est perdu. Sans lancer, le clic ne fait rien.
-- **Fin de manche** : toute seule un peu après le dernier lancer (ligne rentrée), ou plus tôt avec **Entrée**. Chaque lancer non utilisé rapporte 3 pièces, puis le quota est prélevé sur l'or en poche. Pas assez : la run est perdue.
+- **En haut à gauche** : manche (tampon « Boss »), or en poche face au quota et sa jauge (cire, puis lichen une fois le quota atteint), lancers restants comptés en bâtonnets (rouges aux deux derniers). Entre deux manches : « Avant la manche 1-B » et les lancers de la prochaine.
+- **Un lancer** est compté quand la ligne part. Si elle casse, il est perdu. Sans lancer, le clic ne fait rien.
+- **Fin de manche** : toute seule un peu après le dernier lancer (ligne rentrée), ou plus tôt avec **Entrée**. Chaque lancer non utilisé rapporte 8 pièces, puis le quota est prélevé sur l'or en poche. Pas assez : la run est perdue.
 - **Bilan de manche** (quota atteint) : or en poche, bonus des lancers, intérêts (Bas de laine), quota, reste, prochaine manche. « Aller au marchand » referme le bilan (en pêche, le pêcheur se relève).
 - **Marchand** : entre deux manches, à pied jusqu'à l'étal du comptoir (T : voyage rapide), puis **E**. Pendant une manche, l'étal est fermé. On y trouve :
-  - **Objets à effet** : 3 tirés au hasard parmi les objets débloqués, 5 emplacements. Prix de base 9 à 14, qui suit ensuite la hausse des quotas (×1,6 par manche). Vente : moitié du prix payé.
+  - **Objets à effet** : 3 tirés au hasard parmi les objets débloqués, 5 emplacements. Prix de base 9 à 14, qui suit ensuite la hausse des quotas (×1,7 par manche). Vente : moitié du prix payé.
   - **Relance** de l'offre : 5, +2 à chaque relance de la visite.
-  - **Améliorations** : canne +25 % de valeur, appât −12 % d'attente, ligne +12 % de tolérance, moulinet +15 % de remontée, hameçon +12 % de fenêtre, chance +15 %. Prix : base (15 à 30) × 1,5^niveau. Remises à zéro à chaque run. Plus de tiroir Tab.
-  - **Lancers en plus** pour la manche suivante : 8, +50 % à chaque achat de la run.
+  - **Améliorations** (par niveau) : canne +25 % de valeur, ligne +12 % de solidité contre la casse, hameçon +12 % de plongées ×2, moulinet −15 % de « Remonte », appât −12 % de « Accroche », chance +15 % à la remontée. Prix : base (15 à 30) × 1,5^niveau. Remises à zéro à chaque run.
+  - **Lancers en plus** pour la manche suivante : 15, +50 % à chaque achat de la run.
   - **Lancer la manche** (bouton ou Entrée) ; Échap referme sans lancer.
-- **Les 10 objets** (`resources/items/`) : Trèfle à quatre feuilles (+40 % de chance), Ver doré (Communs et Peu communs ×1,5), Plume de héron (une prise Rare ou mieux rend un lancer), Bouchon fétiche (Parfait ×2), Bas de laine (+10 % de l'or en fin de manche, au plus 20 % du quota), Écaille dorée (mutants ×2), Plomb lesté (combo +10 % par prise), Montre à gousset (+2 lancers par manche), Gant de cuir (le premier échec de la manche rend son lancer), Hameçon double (une prise sur cinq compte deux fois).
+- **Les 13 objets** (`resources/items/`) : Collyre du passeur, Miroir terni et Aiguille rouillée (voir « Règles des yeux »), Trèfle à quatre feuilles (+40 % de chance), Ver doré (Communs et Peu communs ×1,5), Plume de héron (une prise Rare ou mieux rend un lancer), Bouchon fétiche (un lancer parfait part de 16 m), Bas de laine (+10 % de l'or en fin de manche, au plus 20 % du quota), Écaille dorée (mutants ×2), Plomb lesté (combo +10 % par prise), Montre à gousset (+1 lancer par manche), Gant de cuir (le premier échec de la manche rend son lancer), Hameçon double (une prise sur cinq compte deux fois).
 - **Récapitulatif de fin de run** (gagnée ou perdue) : raison de la défaite, manches gagnées, prises, or pêché, Parfaits, durée, meilleure prise, graine, perles. « Retour au village » (Entrée) ou « Menu principal ».
-- **Combo** remis à zéro à chaque manche ; **première prise de la run** garantie.
+- **Combo** remis à zéro à chaque manche ; **premier lancer de la run** protégé près de la surface.
 - **Sauvegarde** : le début de la manche en cours, ou l'arrivée chez le marchand (or, améliorations, objets, compteurs). Quitter chez le marchand puis Continuer revient à l'arrivée chez lui, avec la même offre. Une run finie n'est pas gardée.
 - **Matériel visible** : nouvelle allure tous les deux niveaux d'amélioration (2, 4, 6, 8).
 
@@ -274,6 +334,17 @@ L'or et le matériel donnés deviennent le départ de la manche : ils restent si
 
 Pas essayés non plus dans Godot : le matériel visible et les motifs des poissons.
 
+### Interface : « le registre du passeur » (23/12/2026)
+
+- **Idée** : plus de cartes arrondies ni de boutons en relief. Du texte couleur d'os posé sur la nuit, des filets d'encre un peu usés, un seul accent (la peinture rouge), la cire de bougie pour l'or et ce qui est choisi, le lichen pour ce qui est réussi.
+- **Polices** (OFL, dans `assets/fonts/`) : IM Fell English pour les titres, Alegreya pour le reste. Un titre qui contient un chiffre passe en Alegreya (`UITheme.title_weight`) : le 1 d'IM Fell ressemble à un I. Aucun texte sous 18 px en 1920 × 1080. Nunito n'est plus utilisée.
+- **En jeu** : aucun cadre, seulement un lavis sombre aux bords fondus sous le texte. Tout s'efface quand un panneau ou la pause est ouvert.
+- **Panneaux** : tous héritent de `Sheet` (voile, page, en-tête, touches en pied). Un élément est choisi à l'ouverture, les flèches parcourent la page, le choix reste en place après un achat ; quatre marques d'angle à la cire montrent l'élément choisi.
+- **Aquapédia** : vrais portraits tirés des modèles 3D ; une espèce inconnue n'est qu'une ombre. Si un poisson change : `godot --path . res://tools/portraits/portraits.tscn` (il faut un écran), puis réimporter.
+- **Couleurs** : `ui_*` dans la palette. Raretés, mutations et rangs passent par `UITheme.muted` pour rester dans le ton.
+- **Actions de capture ajoutées** : `voyager`, `essais`, `abandon`, `echap`, et `options` depuis la pause.
+- **Pas essayé** : une vraie manette, un écran plus large que 21:9.
+
 ## Raretés et collection (étape 5, 2e partie)
 
 **Raretés**
@@ -281,10 +352,10 @@ Pas essayés non plus dans Godot : le matériel visible et les motifs des poisso
 - **Tirage** : le rang d'abord (Commun 60 %, Peu commun 25 %, Rare 10 %, Épique 4 %, Légendaire 0,9 %, Mythique 0,1 %), puis l'espèce. Chaque spot a ses affinités : le rocher favorise perche, goujon, sandre et silure ; la roselière, rotengle, tanche, brochet et carpe miroir.
 - **Chance** : nouvelle amélioration (+2 % par niveau, sans palier, plafond +300 %), plus +10 % sur un lancer parfait. Elle multiplie les poids de Rare et au-dessus, puis tout est renormalisé.
 - **Mutations** : Doré 1,5 % (×3), Géant 1 % (×2, plus grand), Albinos 0,3 % (×5), Phosphorescent 0,15 % (×8), Cristal 0,04 % (×20), Cosmique 0,01 % (×50). Chacune a son apparence (satiné, lumineux…). Les mutations de météo (Gelé, Électrique…) sont prêtes et arriveront avec la météo.
-- **Présentation** plus longue pour les grandes raretés (1,5 s Rare, 2 s Épique, 3 s Légendaire, 4 s Mythique), halo coloré et carillon propre à chaque palier.
+- **Présentation** plus longue pour les grandes raretés, carillon propre à chaque palier (voir la remontée).
 
 **Aquapédia (touche C)**
-- Fiche par espèce : portrait, nombre de prises, record de taille, rang Bronze, Argent, Or ou Diamant, et vraie probabilité (au spot où l'on pêche, sinon moyenne de l'étang).
+- Fiche par espèce : portrait, nombre de prises, record de taille, rang Bronze, Argent, Or ou Diamant, et zones sous l'eau où elle vit (même si elle est encore inconnue).
 - Seuils : 1, 10, 40, 150 prises (Commun à Rare) ; 1, 4, 15, 50 (Épique, Légendaire) ; 1, 2, 5, 15 (Mythique).
 - Chaque rang rapporte des perles (1 à la découverte, puis 1, 2, 3) ; une page complète, 5 perles.
 - Espèces inconnues en silhouette « ??? ».
@@ -299,7 +370,7 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 - **Sol** (`shaders/ground.gdshader`) : sable de la rive et sentier peints avec un bord net. Le sentier fait le tour de l'étang et relie les trois spots, le comptoir et la cabane ; fleurs en nappes.
 - **Végétation** (`pond_zone.gd`) : feuillus (quelques-uns dorés), sapins dentelés, bosquets de bouleaux, saules pleureurs près de l'eau, souches et troncs couchés, galets. Les arbres sont découpés en secteurs : ceux qui sont hors champ ne sont pas dessinés.
 - **Lieux marquants** (`pond_decor.gd`) : cabane fumante en face du grand ponton, barque amarrée et barque tirée au sec, clôtures, lanternes, bancs. Chaque spot a son identité : barque et bouée au ponton, feu de camp et cairn au rocher, roselière dense et saules au petit ponton.
-- **Vie** (`pond_life.gd`, maillages dans `critter_meshes.gd`) : famille de canards, héron qui change de poste quand on l'approche, grenouilles qui plongent, passereaux qui s'envolent du sentier, vol d'oiseaux au loin, papillons près des fleurs, libellules au bord de l'eau, pollen et feuilles. Décoratif : aucun effet sur la pêche. Coassements et plongeons suivent le volume « Ambiance ».
+- **Vie** (`pond_life.gd`, modèles `decor_animaux.glb`) : famille de canards, héron qui change de poste quand on l'approche, grenouilles qui plongent, passereaux qui s'envolent du sentier, vol d'oiseaux au loin, papillons près des fleurs, libellules au bord de l'eau, pollen et feuilles. Décoratif : aucun effet sur la pêche. Coassements et plongeons suivent le volume « Ambiance ».
 - **Nuit sans fin** (`night_cycle.gd`) : remplace l'ancien cycle jour-nuit (voir « Ambiance » plus haut). Lune voilée, rares étoiles, lanternes, feu de camp, lucioles et grillons. Aucun effet sur la pêche. Couleurs dans la palette (groupe « Nuit menaçante »).
 - **Placer un nouvel élément** : `zone.reserve()` écarte le décor aléatoire, `zone.block()` bloque le passage, `zone.clear_grass()` retire l'herbe. Un test vérifie que tout reste accessible à pied.
 
@@ -307,11 +378,11 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 
 **Économie**
 - **Or** en haut à gauche. Les grands nombres s'écrivent 1,25 K, 3,4 M, puis B, T, aa, ab…
-- **Valeur d'une prise** : valeur de l'espèce × rareté × taille (×0,8 pour la plus petite, ×1,5 pour la plus grande) × bonus de canne × 1,25 si « Parfait » × combo.
+- **Valeur d'une prise** : valeur de l'espèce × rareté × taille (×0,8 pour la plus petite, ×1,5 pour la plus grande) × bonus de canne × série. Raretés : ×1, 3, 8, 25, 80 et 300.
 - **Comptoir de l'étang**, près du ponton, avec son marchand : « E : Améliorations ».
-- **Améliorations**, chez le marchand entre deux manches : canne (valeur), appât (attente plus courte), ligne (zone verte plus large), moulinet (remontée plus rapide), hameçon (fenêtre de ferrage « Parfait » plus large), chance (raretés). Un niveau à la fois, prix × 1,5 par niveau, sans paliers. L'ancien tiroir à droite (`economy_hud.gd`) n'est plus ouvert.
+- **Améliorations**, chez le marchand entre deux manches (voir « Run et marchand »). Un niveau à la fois, prix × 1,5 par niveau, sans paliers.
 - **Matériel visible** (`gear_look.gd`, `creel_basket.gd`) : aux niveaux 10, 25, 50 et 100, chaque amélioration change d'allure. Canne (brins, ligatures, anneaux), moulinet (couleurs, puis double manivelle), fil, hameçon et appât sous le bouchon, trèfle au chapeau pour la Chance.
-- **Motifs des poissons** (`fish_pattern.gd`) : barres de la perche, virgules du brochet, plaques de la koï, grandes écailles de la carpe miroir, marbrures du silure… Chaque forme est décrite une seule fois sur le flanc déplié, puis posée sur le modèle 3D et sur le portrait de l'Aquapédia. Réglages par espèce : `pattern`, `color_pattern` et `barbels` (barbillons) dans son fichier `.tres`.
+- **Motifs des poissons** : barres de la perche, virgules du brochet, plaques de la koï, grandes écailles de la carpe miroir, marbrures du silure… peints sur les modèles 3D par `tools/blockbench/poissons.py` d'après `pattern`, `color_pattern` et `barbels` dans la fiche de l'espèce (`.tres`).
 
 **Sauvegarde**
 - Automatique toutes les 30 s, à l'entrée en jeu, au retour au menu et à la fermeture. « Continuer » reprend la partie ; « Nouvelle partie » demande confirmation si une sauvegarde existe.
@@ -325,28 +396,10 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 
 - **Trois spots** signalés par un panneau : le bout du ponton, le gros rocher plat et le petit ponton de la roselière. Chacun a ses propres chances d'espèces (le brochet est plus fréquent dans la roselière).
 - **S'installer :** approche-toi d'un spot, « E : Pêcher ici » apparaît. Le pêcheur s'assoit, sort sa canne et la caméra passe en vue de pêche 3/4. **E** ou **Échap** pour se relever.
-- **Lancer :** maintiens le clic gauche (ou Espace), la jauge fait des allers-retours ; relâche. La zone dorée (90 à 100 %) donne « Lancer parfait » : +10 % de chance sur les espèces plus rares.
-- **Attendre :** 2 à 6 s. Petites touches sur le bouchon, l'ombre du poisson approche.
-- **Ferrer :** le bouchon frémit (0,25 s, petit « tic »), puis plonge avec un « ! ». Clique dans les 0,8 s ; en moins de 0,35 s c'est « Parfait » (+25 % de valeur).
-- **Combat :** maintiens pour tendre la ligne, relâche pour la détendre ; garde le curseur dans la zone verte pour faire avancer le poisson. Tension au maximum 0,5 s : la ligne casse ; à zéro 1,5 s : le poisson se décroche (ces compteurs redescendent au lieu de repartir de zéro quand la ligne bouge un instant). La canne plie, la ligne rougit près de la casse.
-- **Chaque espèce se bat à sa façon** (`scripts/fishing/fight_model.gd`, champs `fight_style` et `fight_weight` des fiches) : les coups de force sont annoncés en doré dans le titre de la jauge, et le bouchon tremble juste avant.
-  - **Régulier** (gardon, rotengle) : à-coups au hasard, zone qui oscille doucement.
-  - **Frétillant** (ablette, goujon) : petits à-coups très rapprochés, zone qui tremblote.
-  - **Poids mort** (brème) : rares à-coups, mais la ligne se tend vite : mouliner par petites touches.
-  - **Coups de tête** (perche) : rafales de quatre à-coups alternés, puis un répit.
-  - **Coureur** (sandre) : « Il file ! » ; la zone monte et le bouchon part au large : lâcher le moulinet et le laisser tirer.
-  - **Plongeur** (carpes commune, miroir et koï) : longues plongées, la zone descend : donner du fil.
-  - **Se terre** (tanche, silure, dipneuste) : il colle au fond, la zone monte et rétrécit, la progression ralentit : tenir la ligne plus tendue.
-  - **Sauteur** (brochet, brochet roi) : il jaillit hors de l'eau en arc (on le voit !), la ligne mollit d'un coup : mouliner vite.
-  - **Dérive** (carpe aux étoiles) : la zone verte glisse loin d'un bord à l'autre.
-  - **Poids** : la brème, les carpes et surtout le silure tendent la ligne plus vite et la laissent moins redescendre.
-  - L'Aquapédia montre la façon de se battre d'une espèce déjà pêchée (conseil au survol). La première prise de la run reste un combat régulier qui ne peut pas échouer.
-- **Prise :** le poisson jaillit, fait un salto, se présente face à la caméra ; sa carte indique rareté, taille, poids, « Nouvelle espèce » ou « Record ». Un clic passe la présentation.
-- **Combo :** +5 % par prise consécutive (jusqu'à ×2), remis à zéro sur un ferrage raté, une casse ou une fuite.
-- **Première prise garantie :** attente de 2 s, gardon, combat court qui ne peut pas échouer.
-- **Mise en scène des belles prises** (un clic la passe) : Rare, gerbe d'éclats ; Épique, ralenti, zoom et traînée ; Légendaire, colonne de lumière et ciel assombri ; Mythique, la caméra tourne autour du pêcheur et des ondes parcourent l'étang.
+- **Lancer, descendre, remonter** : voir « La pêche : la descente » en haut de ce fichier.
+- **Série** : +5 % de valeur par prise consécutive (jusqu'à ×2), remise à zéro par une casse.
 - **Ambiance** : vent, clapotis, grillons, bourdon grave et souffle de la silhouette du ciel (plus fort près de l'eau) et bruits de pas selon le sol (planches, sable, herbe). Volumes séparés dans Options > Son.
-- **Sons** doux générés par le jeu (lancer, plouf, touches, ferrage, moulinet, carillons de prise).
+- **Sons** doux générés par le jeu (lancer, plouf, bulles, grincement de la ligne, casse, carillons de prise).
 
 **Animations du pêcheur**
 - **Marche et course** : les jambes sont animées par cinématique inverse. Les pieds restent posés au sol pendant l'appui et déroulent du talon à la pointe. Ils suivent aussi le relief.
@@ -378,7 +431,7 @@ Pas encore là : zones de la run, boss, coffres repêchés.
 En ligne de commande, depuis le dossier du projet (remplacer le chemin par celui de ton exécutable Godot) :
 
 ```powershell
-$godot = "C:\chemin\vers\Godot_v4.8-stable_win64.exe"
+$godot = "$HOME\.local\tools\godot-4.8\Godot_v4.8-stable_win64.exe"
 ```
 
 ```powershell
@@ -432,7 +485,8 @@ Vérifié en captures (Godot 4.7.2, scénario `--auto`) : Basse, Moyenne et Haut
 | F8 | mod menu (si l'option Essais → Mod menu est cochée) |
 | C | Aquapédia |
 | F | inspecter la canne |
-| Clic gauche ou Espace | lancer (maintenir), ferrer, tendre la ligne (maintenir) |
+| Clic gauche ou Espace | lancer (maintenir, relâcher), descendre d'un palier, passer la mise en scène |
+| E ou clic droit | pendant la descente : remonter |
 | R | en manche boss, en pêche, ligne rentrée : poser l'offrande qui appelle le boss (une fois par manche) |
 | Échap | pause (en balade ; abandon de la run depuis la pause) ou se relever (en pêche) |
 | H | masquer ou réafficher le rappel des touches (choix retenu) |
@@ -449,6 +503,7 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 ### Outils pour Claude (cloud) : linter, référence 4.8, captures
 
 - **Environnement cloud « jeu-de-peche »** (personnel, lié au dépôt) : au démarrage d'une session, son script d'installation pose Godot 4.8 (`godot`, dans `/opt/godot`), Xvfb et Vulkan logiciel (captures), gdtoolkit et Pillow, génère la référence des classes de la 4.8 (`godot --doctool`, dans `/opt/godot/doc`) et importe le projet. Accès réseau : registres de paquets et téléchargements GitHub. Le script a été essayé à la main sur une machine ; pas encore au démarrage d'une session neuve.
+- **Sur le PC Windows** (hors du dépôt) : Godot 4.8 et sa référence des classes dans `~\.local\tools\godot-4.8`, commandes `godot` et `gdlint` dans `~\.local\bin`. `api.py` et `gdlint` y marchent ; `capture.sh` reste réservé au cloud (Xvfb).
 - **Linter** : `gdlint scripts tests` (gdtoolkit 4.8), réglé dans `gdlintrc` sur les conventions du projet (lignes de 160 caractères au plus, `L`, `H`, `W` pour les dimensions, alias en capitales des autoloads dans les tests ; ordre des déclarations et nombre de méthodes non vérifiés). Aucun problème aujourd'hui.
 - **Skills Godot de la communauté** (`.claude/skills/godot-*`) : 12 skills de [godot-claude-code-skills](https://github.com/MindsMaster/godot-claude-code-skills) (MIT, Godot 4.7.2) sur GDScript, 3D, shaders, audio, animation, performance, interface, données, architecture, tests sans affichage et entrées ; détail et choix dans `.claude/skills/THIRD_PARTY.md`. Les règles du projet passent avant leurs conseils.
 - **Skill `godot-4-8`** (`.claude/skills/godot-4-8/`) : marche à suivre pour vérifier une API, tester et capturer. `scripts/api.py Camera3D frustum` affiche les signatures et valeurs par défaut exactes de la 4.8 (classes parentes comprises), `--find look_at` cherche un membre dans toutes les classes ; `scripts/capture.sh <dossier> "<actions>" "<instants>"` fait des captures Vulkan en qualité Basse et une planche contact.
@@ -467,21 +522,22 @@ Grands nombres, formules des améliorations, valeur des prises, prises et achats
 & $godot --path . -- --auto=0.3:qualite_0,1.0:entrer,3.6:avancer,5.0:stop --shots=0.8:actuel,4.6:actuel
 ```
 
-Actions possibles pour `--auto` : entrer, partir (départ d'une run au grand ponton), village (referme le récapitulatif et rentre au village), talents / cabane / defis / atelier / ponton (ouvre ou referme le panneau du lieu), perles (+50), avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot ; une run part d'elle-même si besoin), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir ou marchand (va à l'étal et ouvre le marchand entre deux manches), finmanche / suivante (referme le bilan ou le marchand et lance la manche suivante) / nouvellerun (run), relance / acheterobjet (premier objet de l'offre) / objet_<id> (donne ou retire un objet, ex. objet_trefle), or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / plan_hameau / plan_ferme / plan_cimetiere / plan_lune / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / menace_<x> (présence de la silhouette du ciel imposée, de 0 à 1) / menace (la rend à la partie) / manche_<n> (saute à la manche n ; 2 = 1-B, manche boss ; 3 et 4 = 2-A et 2-B, à la Rivière) / bilan (referme le bilan de manche comme le joueur) / plan_riviere / plan_barque / plan_berge / plan_lavoir / plan_moulin / plan_pont / plan_exvoto (vues de la Rivière) / offrande (appelle le boss) / bossphase_<n> (en plein combat du boss, saute à la phase n ; 4 = presque sortie) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
+Actions possibles pour `--auto` : regard_<lacet>_<hauteur> (regard du joueur imposé, en degrés), voir_talents / voir_musee / voir_atelier / voir_defis / voir_depart (caméra devant un lieu du village), entrer, partir (départ d'une run au grand ponton), village (referme le récapitulatif et rentre au village), talents / cabane / defis / atelier / ponton (ouvre ou referme le panneau du lieu), perles (+50), avancer, gauche, stop, vue, pause, menu, debout (pêcheur debout sans quitter le menu), pecher1 / pecher2 / pecher3 (s'installer à un spot ; une run part d'elle-même si besoin), bot (le jeu pêche tout seul), lever, courir / marcher, inspecter, geste0 à geste5 (gestes d'attente), brandir / epaules / hourra (réactions), profil / face / cameranormale (caméra de contrôle sur le pêcheur), continuer, comptoir ou marchand (va à l'étal et ouvre le marchand entre deux manches), finmanche / suivante (referme le bilan ou le marchand et lance la manche suivante) / nouvellerun (run), relance / acheterobjet (premier objet de l'offre) / objet_<id> (donne ou retire un objet, ex. objet_trefle), or (+500), acheter (un niveau de canne), sauver, aquapedia, forcer_<rang> (ex. forcer_legendaire) et mutation_<id> (ex. mutation_dore) pour imposer les prochains tirages, normal pour revenir au hasard, prises_<n> (simule n prises), attraper (prise immédiate), clic / declic, sanshud, plan_rive / plan_cabane / plan_comptoir / plan_camp / plan_prairie / plan_eau / plan_haut / plan_soleil / plan_hameau / plan_ferme / plan_cimetiere / plan_lune / suivre_<animal> (canards, heron, grenouille, nenuphar, oiseau, mouettes, papillon, libellule) / menace_<x> (présence de la silhouette du ciel imposée, de 0 à 1) / menace (la rend à la partie) / manche_<n> (saute à la manche n ; 2 = 1-B, manche boss ; 3 et 4 = 2-A et 2-B, à la Rivière) / bilan (referme le bilan de manche comme le joueur) / plan_riviere / plan_barque / plan_berge / plan_lavoir / plan_moulin / plan_pont / plan_exvoto (vues de la Rivière) / offrande (appelle le boss) / bossphase_<n> (en plein combat du boss, saute à la phase n ; 4 = presque sortie) / qualite_<0-3>, msaa_<0-3>, echelle_<x>, ssao_<0|1>, ombres_<0|1> (réglages graphiques un par un, pour isoler un défaut d'affichage) / materiel_<n> (toutes les améliorations au niveau n) / effrayer (tous les animaux s'enfuient) (cadres fixes pour comparer avant et après ; plan_fin pour revenir), mesure / finmesure (temps par image). Avec `--auto` ou `--shots`, la partie est sauvegardée dans `user://debug/` : la vraie sauvegarde n'est jamais touchée. Points de vue pour `--shots` : actuel, principal, pecheur, poissons, visage, canne, debout, dos. Les images vont dans `captures/`.
 
 ## Organisation
 
 | Dossier | Contenu |
 |---|---|
 | `scenes/` | une scène par système (zone, éclairage, pêcheur, bouchon, ligne, menus, joueur) |
-| `scripts/ui/` | thème (`ui_theme.gd` : couleurs, polices, boutons à relief, pastilles, touches), icônes dessinées en code (`ui_icon.gd`, aucune image), boutons à icône, HUD, boutique, Aquapédia, menus, rappel des commandes |
+| `scripts/ui/` | thème (`ui_theme.gd` : couleurs, polices, boutons, touches, tampons), boîtes tracées à la main (`worn_box.gd`), feuillet commun des panneaux et choix au clavier (`sheet.gd`), jauge à l'encre (`ink_bar.gd`), icônes gravées en code (`ui_icon.gd`), portraits d'espèces (`fish_icon.gd`), HUD, marchand, Aquapédia, menus, rappel des touches |
 | `scripts/player/` | déplacement et caméra de balade |
 | `scripts/meshes/` | générateurs low-poly (formes biseautées, poissons) |
 | `scripts/world/` | étang, eau, éclairage, comptoir et marchand, lieux du village (`village_places.gd`) |
 | `scripts/fishing/` | pêcheur, bouchon, ligne, poissons, contrôleur de la boucle de pêche |
+| `scripts/descent/` | la descente : règles, déroulé, décors sous l'eau, affichage, remontée |
 | `scripts/autoload/` | EventBus (signaux), GameState (état sauvegardé), EconomyManager (or, prises, améliorations), RunState (manches, lancers, quota), MetaManager (perles, talents, déblocages, défis, pêcheurs), SaveManager, AudioManager (sons générés) |
-| `scripts/core/` | BigNumber (grands nombres), CatchTable (tirage des raretés, rangs de collection), Conditions (déblocages et défis), touches |
-| `scripts/data/` | raretés, mutations, améliorations, objets, talents, pêcheurs, défis |
+| `scripts/core/` | BigNumber (grands nombres), CatchTable (rangs de collection), Conditions (déblocages et défis), touches |
+| `scripts/data/` | raretés, mutations, améliorations, objets, talents, pêcheurs, défis, zones sous l'eau |
 | `tests/` | tests sans affichage de l'économie et de la sauvegarde |
 | `resources/` | palette centrale, données des poissons, améliorations, objets, talents, pêcheurs et défis (.tres) |
 | `shaders/` | ciel, eau, sol, herbe, balancement au vent |

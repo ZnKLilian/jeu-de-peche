@@ -1,104 +1,48 @@
 class_name PauseMenu
-extends Control
+extends Sheet
 ## Menu de pause (Échap pendant la balade) : reprise, options, menu, et un petit bilan de la partie.
 ## Pendant une run : « Abandonner la run », qui demande confirmation (la run est alors perdue).
 
 signal resume_requested
 signal main_menu_requested
-## Bouton « Mod menu » (visible seulement si l'option est cochée).
+## Entrée « Mod menu » (visible seulement si l'option est cochée).
 signal mod_menu_requested
 ## Abandon de la run confirmé.
 signal abandon_requested
 
-var _panel: PanelContainer
-var _resume: IconButton
-var _stats: HBoxContainer
+var _resume: Button
+var _stats: VBoxContainer
 var _options_center: CenterContainer
 var _options: OptionsPanel
-var _mod_button: IconButton
-var _abandon: IconButton
-## Le bouton d'abandon attend une seconde pression pour confirmer.
+var _mod_button: Button
+var _abandon: Button
+## L'abandon attend une seconde pression pour confirmer.
 var _abandon_armed: bool = false
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	theme = UITheme.get_theme()
-	visible = false
-	var dim := ColorRect.new()
-	dim.color = UITheme.shade(0.5)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", UITheme.panel_box(30.0, 28))
-	center.add_child(_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	_panel.add_child(box)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 14)
-	box.add_child(head)
-	var tile := PanelContainer.new()
-	var tsb := UITheme.box(UITheme.teal(), 16, 0.0, 0.0)
-	tsb.border_width_bottom = 4
-	tsb.border_color = UITheme.teal().darkened(0.25)
-	tile.add_theme_stylebox_override("panel", tsb)
-	tile.custom_minimum_size = Vector2(60.0, 60.0)
-	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var tc := CenterContainer.new()
-	tile.add_child(tc)
-	tc.add_child(UIIcon.make(&"pause", 28, Color.WHITE))
-	head.add_child(tile)
-	var titles := VBoxContainer.new()
-	titles.add_theme_constant_override("separation", 0)
-	head.add_child(titles)
-	titles.add_child(UITheme.eyebrow("Le temps s'arrête"))
-	titles.add_child(UITheme.title("Pause", 44))
-	_stats = HBoxContainer.new()
-	_stats.add_theme_constant_override("separation", 10)
-	box.add_child(_stats)
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 4.0)
-	box.add_child(spacer)
-	_resume = UITheme.icon_button(&"play", "Reprendre", 460.0, &"Primary", 22, 24)
-	_resume.custom_minimum_size.y = 70.0
-	_resume.pressed.connect(func() -> void: resume_requested.emit())
-	box.add_child(_resume)
-	var options := UITheme.icon_button(&"gear", "Options", 460.0, &"Secondary", 22, 22)
-	options.pressed.connect(func() -> void:
-		_options.refresh()
-		_panel.visible = false
-		_options_center.visible = true)
-	box.add_child(options)
-	_mod_button = UITheme.icon_button(&"sparkle", "Mod menu", 460.0, &"Secondary", 22, 22)
+	build_sheet(560.0, 6)
+	_body.add_child(UITheme.title("Pause", 58))
+	_body.add_child(UITheme.divider())
+	_body.add_child(UITheme.spacer(8.0))
+	_resume = _entry("Reprendre", func() -> void: resume_requested.emit())
+	_main = _resume
+	_entry("Options", _open_options)
+	_mod_button = _entry("Mod menu", func() -> void: mod_menu_requested.emit())
 	_mod_button.tooltip_text = "Touche F8 en jeu"
-	_mod_button.pressed.connect(func() -> void: mod_menu_requested.emit())
-	box.add_child(_mod_button)
-	_abandon = UITheme.icon_button(&"flag", "Abandonner la run", 460.0, &"Secondary", 22, 22)
-	_abandon.pressed.connect(_on_abandon)
-	box.add_child(_abandon)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	box.add_child(row)
-	var menu := UITheme.icon_button(&"home", "Menu", 224.0, &"Secondary", 22, 22)
-	menu.pressed.connect(func() -> void: main_menu_requested.emit())
-	row.add_child(menu)
-	var quit := UITheme.icon_button(&"exit", "Quitter", 224.0, &"Ghost", 22, 22)
-	quit.pressed.connect(func() -> void:
+	_abandon = _entry("Abandonner la run", _on_abandon)
+	_entry("Menu principal", func() -> void: main_menu_requested.emit())
+	_entry("Quitter le jeu", func() -> void:
 		if SaveManager.enabled:
 			SaveManager.save_game()
 		get_tree().quit())
-	row.add_child(quit)
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 6)
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(foot)
-	foot.add_child(UITheme.keycap("Échap", 13))
-	foot.add_child(UITheme.make_label("reprendre  ·  partie sauvegardée en quittant", 15, 0.5))
+	_body.add_child(UITheme.spacer(8.0))
+	_body.add_child(UITheme.divider())
+	_stats = VBoxContainer.new()
+	_stats.add_theme_constant_override("separation", 2)
+	_body.add_child(_stats)
+	_body.add_child(UITheme.spacer(6.0))
+	_body.add_child(key_hints([["Échap", "reprendre  ·  la partie est sauvegardée en quittant"]]))
 
 	_options_center = CenterContainer.new()
 	_options_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,19 +53,27 @@ func _ready() -> void:
 	_options_center.add_child(_options)
 
 
+func _entry(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = &"Entry"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 32)
+	b.custom_minimum_size.y = 48.0
+	b.pressed.connect(action)
+	focus_on_move(b)
+	_body.add_child(b)
+	return b
+
+
 func open() -> void:
-	visible = true
 	_mod_button.visible = Cheats.enabled()
 	_abandon.visible = RunState.active
 	_disarm()
-	_close_options()
+	_options_center.visible = false
+	_panel.visible = true
 	_refresh_stats()
-	modulate.a = 0.0
-	create_tween().tween_property(self, "modulate:a", 1.0, 0.2)
-	_panel.pivot_offset = _panel.size * 0.5
-	_panel.scale = Vector2(0.96, 0.96)
-	create_tween().tween_property(_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_resume.grab_focus()
+	appear()
 
 
 func close() -> void:
@@ -129,12 +81,13 @@ func close() -> void:
 	_disarm()
 
 
-## Première pression : le bouton demande confirmation ; seconde pression : la run est abandonnée.
+## Première pression : l'entrée demande confirmation ; seconde pression : la run est abandonnée.
 func _on_abandon() -> void:
 	if not _abandon_armed:
 		_abandon_armed = true
-		_abandon.set_label("Confirmer : la run sera perdue")
-		_abandon.theme_type_variation = &"Primary"
+		_abandon.text = "Encore une fois : la run est perdue"
+		for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color"]:
+			_abandon.add_theme_color_override(c, UITheme.ember())
 		AudioManager.play(&"clic", -6.0, 0.05, 0.8)
 		return
 	_disarm()
@@ -143,9 +96,9 @@ func _on_abandon() -> void:
 
 func _disarm() -> void:
 	_abandon_armed = false
-	if _abandon != null:
-		_abandon.set_label("Abandonner la run")
-		_abandon.theme_type_variation = &"Secondary"
+	_abandon.text = "Abandonner la run"
+	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color"]:
+		_abandon.remove_theme_color_override(c)
 
 
 ## Échap : ferme d'abord les options, sinon reprend la partie.
@@ -159,30 +112,25 @@ func handle_back() -> void:
 func _refresh_stats() -> void:
 	for c: Node in _stats.get_children():
 		c.free()
-	_stats.add_child(_stat(&"clock", "Temps de jeu", MainMenu.play_time_text(GameState.stat("play_time")), UITheme.teal()))
-	_stats.add_child(_stat(&"fish", "Prises", "%d" % int(GameState.stat("catches")), UITheme.deep(UITheme.coral(), 0.1)))
-	_stats.add_child(_stat(&"coin", "Or gagné", GameState.gold_earned.format(), UITheme.gold_ink()))
+	for pair: Array in [["Temps de jeu", MainMenu.play_time_text(GameState.stat("play_time"))],
+			["Prises", "%d" % int(GameState.stat("catches"))], ["Or gagné", GameState.gold_earned.format()]]:
+		var row := HBoxContainer.new()
+		_stats.add_child(row)
+		var name_l := UITheme.make_label(pair[0], 20, 0.72)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_l)
+		row.add_child(UITheme.make_label(pair[1], 20, 1.0, &"bold"))
 
 
-func _stat(icon: StringName, caption: String, value: String, col: Color) -> Control:
-	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override("panel", UITheme.box(UITheme.paper2(), 16, 0.0, 10.0))
-	chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	chip.add_child(row)
-	row.add_child(UIIcon.make(icon, 24, col))
-	var col_box := VBoxContainer.new()
-	col_box.add_theme_constant_override("separation", -2)
-	row.add_child(col_box)
-	col_box.add_child(UITheme.eyebrow(caption, UITheme.ink(0.5), 11))
-	var v := UITheme.make_label(value, 20, 1.0, &"black")
-	col_box.add_child(v)
-	return chip
+func _open_options() -> void:
+	_options.refresh()
+	_panel.visible = false
+	_options_center.visible = true
+	_options.focus_first()
 
 
 func _close_options() -> void:
 	_options_center.visible = false
-	if _mod_button != null:
-		_mod_button.visible = Cheats.enabled()
+	_mod_button.visible = Cheats.enabled()
 	_panel.visible = true
+	focus_main()

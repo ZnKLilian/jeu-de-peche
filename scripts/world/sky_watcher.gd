@@ -1,13 +1,17 @@
 class_name SkyWatcher
 extends Node
-## La silhouette colossale du ciel. Elle se tient face au regard, derrière les montagnes,
-## et ne se déplace vraiment que lorsqu'on ne la regarde pas (elle se replace alors d'un coup). Elle se dresse quand les lancers filent
+## Le Guetteur, la silhouette colossale du ciel. Elle se tient face au regard, derrière les montagnes. Quand on se
+## tourne ailleurs, elle s'enfonce derrière la crête et remonte lentement là où l'on regarde. Elle se dresse quand les lancers filent
 ## sans que le quota suive, fixe le bouchon pendant le combat, plisse les yeux quand un poisson s'échappe,
 ## s'agite en manche boss et se penche, tous les yeux ouverts, sur une manche perdue.
-## Ambiance seule : aucun chiffre de la partie ne dépend d'elle. Le dessin est dans `sky.gdshader`.
+## Ambiance seule : aucun chiffre de la partie ne dépend d'elle. Son corps est dans `WatcherBody`.
 
 const SLOW_TURN: float = 0.03     ## rad/s tant qu'elle est dans le champ : on ne la voit presque pas bouger
-const VIEW_MARGIN: float = 0.12   ## marge (rad) sous la moitié du champ horizontal : en deçà, on la voit
+const LEAVE: float = 0.62         ## part du demi-champ au-delà de laquelle on lui a tourné le dos : il plonge
+const PATIENCE: float = 0.35      ## un simple coup d'œil sur le côté ne le fait pas bouger (s)
+const SINK_TIME: float = 2.6      ## durée de la plongée derrière la crête (s)
+const CLIMB_TIME: float = 4.2     ## durée de la remontée, plus lente (s)
+const STILL: float = 0.5          ## il attend que le regard se pose avant de remonter (s)
 const SIDE_OFFSET: float = 0.1    ## se tient un peu à droite du regard (rad)
 const MAX_EYES: float = 8.0
 
@@ -23,6 +27,12 @@ var forced: float = -1.0
 var dir: Vector2 = Vector2(0.0, -1.0)
 ## Présence (0 à 1) : hauteur de la silhouette, nombre d'yeux ouverts, son grave.
 var presence: float = 0.15
+## 0 : dressé ; 1 : entièrement caché derrière les montagnes. Il ne change de place que caché.
+var hidden: float = 0.0
+var _sinking: bool = false
+var _away: float = 0.0            ## depuis combien de temps on regarde ailleurs (s)
+var _still: float = 0.0           ## depuis combien de temps le regard est posé (s)
+var _last_view: Vector2 = Vector2.ZERO
 var _open: float = 0.5
 var _eyes: float = 2.0
 var _gaze: Vector2 = Vector2(0.0, -0.4)
@@ -35,6 +45,8 @@ var _casts_total: int = 0
 var _last_phase: int = 0
 var _got_fish: bool = false
 var _rig: LightingRig
+## Son corps : un modèle derrière les montagnes.
+var body: WatcherBody
 var _rng := RandomNumberGenerator.new()
 
 
@@ -74,15 +86,7 @@ func _process(delta: float) -> void:
 	_stare = maxf(_stare - delta, 0.0)
 	_narrow = maxf(_narrow - delta, 0.0)
 	var phase: int = fishing.phase
-	var fighting: bool = phase in [FishingController.Phase.TREMBLE, FishingController.Phase.BITE,
-		FishingController.Phase.FIGHT]
-	# Poisson échappé : la touche ou le combat s'arrête sans prise.
-	if _last_phase in [FishingController.Phase.BITE, FishingController.Phase.FIGHT] and not fighting \
-			and phase != FishingController.Phase.REVEAL and not _got_fish:
-		_narrow = 2.5
-	if phase == FishingController.Phase.CASTING:
-		_got_fish = false
-	_last_phase = phase
+	var fighting: bool = phase == FishingController.Phase.DESCENT
 
 	# Présence voulue selon le moment de la partie.
 	var boss: bool = RunState.active and RunState.is_boss_round(RunState.current_round)
@@ -111,7 +115,7 @@ func _process(delta: float) -> void:
 	_agitation = move_toward(_agitation, clampf(agit + (0.25 if fighting else 0.0), 0.0, 1.0), delta * 0.5)
 	_eyes = move_toward(_eyes, 2.0 + (MAX_EYES - 2.0) * presence + (1.0 if boss else 0.0), delta * 0.6)
 
-	# Paupières : mi-closes au repos, grandes ouvertes pendant une touche, plissées quand le poisson file.
+	# Paupières : mi-closes au repos, grandes ouvertes pendant la descente, plissées quand la ligne casse.
 	var lid: float = lerpf(0.45, 0.7, presence)
 	if fighting:
 		lid = 1.0
@@ -123,17 +127,9 @@ func _process(delta: float) -> void:
 		lid = 0.35
 	_open = move_toward(_open, lid, delta * 1.6)
 
-	# Elle glisse vers le regard du pêcheur, presque immobile tant qu'on la voit.
-	var view: Vector2 = _view_dir()
-	var target: Vector2 = view.rotated(-SIDE_OFFSET)
-	var gap: float = dir.angle_to(target)
-	var seen: bool = absf(dir.angle_to(view)) < _half_view() - VIEW_MARGIN
-	if seen:
-		dir = dir.rotated(clampf(gap, -SLOW_TURN * delta, SLOW_TURN * delta)).normalized()
-	else:
-		dir = target  # hors du champ, elle se replace d'un coup : quand on la regarde, elle est déjà là
+	relocate(_view_dir(), _half_view(), delta)
 
-	# Regard : sur le pêcheur (un peu vers le bas), sur le bouchon pendant le combat, avec de petits sauts.
+	# Regard : sur le pêcheur (un peu vers le bas), là où plonge la ligne pendant la descente, avec de petits sauts.
 	_saccade_wait -= delta
 	if _saccade_wait <= 0.0:
 		_saccade_wait = _rng.randf_range(0.7, 2.8) * lerpf(1.0, 0.4, _agitation)
@@ -144,9 +140,37 @@ func _process(delta: float) -> void:
 		look.x = clampf(-dir.angle_to(Vector2(to_bob.x, to_bob.z)) * 2.5, -0.8, 0.8)
 		look.y = -0.7
 	_gaze = _gaze.lerp(look + _saccade, 1.0 - exp(-6.0 * delta))
-	_push()
-	# Pendant le combat d'un boss, le bourdon monte avec la mise en scène (BossStage).
+	_push(delta)
+	# Quand on remonte un boss, le bourdon monte avec la mise en scène (BossStage).
 	AudioManager.dread = maxf(presence if in_game else presence * 0.5, PondDecor.dread)
+
+
+## Quand on se tourne ailleurs, il s'enfonce doucement derrière la crête, change de place une fois caché, attend que
+## le regard se pose, puis remonte lentement là où l'on regarde. S'il plonge et qu'on revient vers lui, il se redresse.
+func relocate(view: Vector2, half_view: float, delta: float) -> void:
+	var target: Vector2 = view.rotated(-SIDE_OFFSET)
+	var gone: bool = absf(dir.angle_to(view)) > half_view * LEAVE
+	_away = _away + delta if gone else 0.0
+	var speed: float = absf(_last_view.angle_to(view)) / maxf(delta, 0.0001) if _last_view != Vector2.ZERO else 0.0
+	_last_view = view
+	_still = _still + delta if speed < 0.35 else 0.0
+	if _away > PATIENCE:
+		_sinking = true
+	elif not gone:
+		_sinking = false
+	if hidden >= 1.0:
+		dir = target
+		_away = 0.0
+		_sinking = _still < STILL
+	elif not _sinking:
+		# Dressé, il glisse vers le regard, presque immobile.
+		dir = dir.rotated(clampf(dir.angle_to(target), -SLOW_TURN * delta, SLOW_TURN * delta)).normalized()
+	hidden = move_toward(hidden, 1.0 if _sinking else 0.0, delta / (SINK_TIME if _sinking else CLIMB_TIME))
+
+
+## Enfoncement adouci (0 à 1) : il part et arrive sans à-coup.
+func sunk() -> float:
+	return smoothstep(0.0, 1.0, hidden)
 
 
 ## Ouverture des paupières (0 à 1) : les faisceaux faiblissent quand elle plisse les yeux.
@@ -154,17 +178,18 @@ func eye_open() -> float:
 	return _open
 
 
-## Vrai pendant une touche ou un combat : elle fixe le bouchon.
+## Vrai tant que la ligne est dans les profondeurs : elle fixe l'endroit où elle plonge.
 func is_staring_at_bobber() -> bool:
-	return fishing != null and fishing.phase in [FishingController.Phase.TREMBLE, FishingController.Phase.BITE,
-		FishingController.Phase.FIGHT]
+	return fishing != null and fishing.phase == FishingController.Phase.DESCENT
 
 
-func _push() -> void:
-	if _rig == null:
+func _push(delta: float = 0.0) -> void:
+	if _rig == null or body == null or camera == null:
 		return
-	_rig.apply_watcher({"dir": dir, "rise": presence, "open": _open, "eyes": _eyes, "gaze": _gaze,
-		"agitation": _agitation, "glow": presence * _open})
+	var state: Dictionary = {"dir": dir, "rise": presence, "open": _open, "eyes": _eyes, "gaze": _gaze,
+		"agitation": _agitation, "glow": presence * _open * (1.0 - sunk()), "hidden": sunk()}
+	body.apply(state, camera.global_position, _rig, delta)
+	_rig.apply_watcher(state, (body.eye_world(0) - camera.global_position).normalized())
 
 
 ## Moitié du champ de vision horizontal de la caméra (rad).

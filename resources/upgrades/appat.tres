@@ -6,13 +6,13 @@
 script = ExtResource("1_upg")
 id = &"appat"
 display_name = "Appât"
-effect_text = "%s de temps d'attente"
+effect_text = "%s de « Accroche »"
 icon = "✿"
 base_cost = 15.0
 cost_growth = 1.5
 effect_per_level = 0.12
 kind = 1
-effect_cap = 0.6
+effect_cap = 0.9
 max_level = 0
 has_milestones = false
 sort_order = 3

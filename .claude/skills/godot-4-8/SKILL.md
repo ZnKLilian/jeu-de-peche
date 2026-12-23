@@ -10,7 +10,7 @@ Les autres skills `godot-*` du dossier viennent de la communauté (voir `.claude
 projet passent avant : modèles, sons et scènes générés par le code (pas de contenu posé à la main dans des
 `.tscn`, pas d'asset importé), API vérifiées dans la référence 4.8 ci-dessous.
 
-Rappels de CLAUDE.md : tout en français ; ne lancer Godot, les tests ou les captures que si on le demande ;
+Rappels de CLAUDE.md : tout en français ; tester peu (un contrôle ciblé à la fin) ;
 captures toujours en qualité Basse (`qualite_0`).
 
 ## Vérifier une API (avant d'écrire un appel dont on n'est pas sûr)
@@ -61,4 +61,4 @@ sont normaux (pas de carte son).
 - GDScript typé partout ; données dans des Resources `.tres` (`resources/`).
 - Aucune couleur écrite en dur : palette (`resources/palette.tres`, `Palette.get_default()`) et `UITheme`.
 - Modèles, icônes et sons générés par le code (`LowPolyMesh`, `LowPolyShapes`, `AudioManager`) :
-  aucun asset externe sauf la police Nunito.
+  aucun asset externe sauf les polices IM Fell English et Alegreya.

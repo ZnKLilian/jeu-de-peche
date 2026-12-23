@@ -1,10 +1,10 @@
 class_name Mutations
 extends RefCounted
 ## Mutations des poissons : nom, chance, multiplicateur de valeur et apparence.
-## Permanentes : tirées à chaque prise. De circonstance : seulement quand leur condition est active
-## (météo et zones, plus tard) : 1 % chacune.
+## Permanentes : possibles à chaque prise, d'autant plus que la chance de la remontée est forte (DescentRules).
+## De circonstance : seulement quand leur condition est active (météo et zones, plus tard).
 
-## id → [nom, chance (0 à 1), multiplicateur, couleur d'étiquette, condition ("" = permanente)]
+## id → [nom, poids au tirage, multiplicateur, couleur d'étiquette, condition ("" = permanente)]
 const TABLE := {
 	&"dore": ["Doré", 0.015, 3.0, Color("#E3B23C"), ""],
 	&"geant": ["Géant", 0.01, 2.0, Color("#B98A5E"), ""],
@@ -18,9 +18,11 @@ const TABLE := {
 	&"fantome": ["Fantôme", 0.01, 15.0, Color("#B8B8D0"), "brume"],
 	&"prisme": ["Prisme", 0.01, 30.0, Color("#D49BD9"), "arc_en_ciel"],
 }
-## Les plus rares d'abord : c'est l'ordre du tirage et de l'affichage.
+## Les plus rares d'abord : c'est l'ordre de l'affichage.
 const ORDER: Array[StringName] = [&"cosmique", &"cristal", &"phospho", &"albinos", &"dore", &"geant",
 	&"prisme", &"fantome", &"volcanique", &"electrique", &"gele"]
+## Mutations qui changent la robe du poisson.
+const TINTED: Array[StringName] = [&"dore", &"albinos", &"phospho", &"cristal", &"cosmique"]
 ## Agrandissement des poissons géants (longueur réelle).
 const GIANT_SIZE: float = 1.35
 
@@ -55,23 +57,21 @@ static func multiplier(muts: Array) -> float:
 	return sum
 
 
-## Tire jusqu'à `count` mutations différentes. `active_conditions` liste les circonstances en cours.
-## Un seul nombre aléatoire par tentative : les chances s'empilent (3 % de mutation permanente au total).
-## `boost` multiplie toutes les chances (talent Œil pour les écailles : 1,2 ou 1,4).
-static func roll(rng: RandomNumberGenerator, count: int, active_conditions: Array = [], boost: float = 1.0) -> Array[StringName]:
-	var out: Array[StringName] = []
-	for attempt in count:
-		var r: float = rng.randf() / maxf(boost, 0.01)
-		for id: StringName in ORDER:
-			var cond: String = condition(id)
-			if cond != "" and not cond in active_conditions:
-				continue
-			r -= chance(id)
-			if r < 0.0:
-				if not id in out:
-					out.append(id)
-				break
-	return out
+## Tire une mutation avec la probabilité `p` ; laquelle, selon leurs chances relatives (le Doré bien avant le
+## Cosmique). `active_conditions` liste les circonstances en cours.
+static func roll(rng: RandomNumberGenerator, p: float, active_conditions: Array = []) -> Array[StringName]:
+	if rng.randf() >= p:
+		return []
+	var open: Array[StringName] = ORDER.filter(func(id: StringName) -> bool: return condition(id) == "" or condition(id) in active_conditions)
+	var total: float = 0.0
+	for id: StringName in open:
+		total += chance(id)
+	var r: float = rng.randf() * total
+	for id: StringName in open:
+		r -= chance(id)
+		if r < 0.0:
+			return [id]
+	return [open[-1]]
 
 
 static func label(muts: Array) -> String:
@@ -81,7 +81,7 @@ static func label(muts: Array) -> String:
 	return " + ".join(names)
 
 
-## Copie de l'espèce aux couleurs de la mutation (le modèle est généré à partir de ces couleurs).
+## Copie de l'espèce aux couleurs de la mutation (portrait 2D, et tons de la robe du modèle 3D).
 static func looks(data: FishData, muts: Array) -> FishData:
 	if muts.is_empty():
 		return data
@@ -122,35 +122,15 @@ static func looks(data: FishData, muts: Array) -> FishData:
 	return d
 
 
-## Matériau qui remplace le mat habituel (satiné, lumineux…), ou null.
-static func material(muts: Array) -> Material:
-	var mat: StandardMaterial3D = null
-	for m: Variant in muts:
-		var id := StringName(m)
-		if not id in [&"dore", &"phospho", &"cristal", &"cosmique"]:
-			continue
-		mat = StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		match id:
-			&"dore":
-				mat.metallic = 0.55
-				mat.roughness = 0.42
-			&"phospho":
-				mat.roughness = 0.8
-				mat.emission_enabled = true
-				mat.emission = Color("#7FE8B0")
-				mat.emission_energy_multiplier = 0.55
-			&"cristal":
-				mat.roughness = 0.18
-				mat.metallic = 0.25
-				mat.rim_enabled = true
-				mat.rim = 0.6
-				mat.emission_enabled = true
-				mat.emission = Color("#BFE8FF")
-				mat.emission_energy_multiplier = 0.2
-			&"cosmique":
-				mat.roughness = 0.6
-				mat.emission_enabled = true
-				mat.emission = Color("#6B4FD0")
-				mat.emission_energy_multiplier = 0.35
-	return mat
+## Matière des mutations : satinée, lumineuse, étoilée… (réglages de shaders/fish.gdshader).
+static func finish(mat: ShaderMaterial, id: StringName) -> void:
+	var looks_of: Dictionary = {
+		&"dore": {&"metallic": 0.55, &"roughness": 0.34},
+		&"albinos": {&"roughness": 0.5},
+		&"phospho": {&"roughness": 0.7, &"glow_color": Color("#7FE8B0"), &"glow_energy": 0.6},
+		&"cristal": {&"roughness": 0.14, &"metallic": 0.25, &"rim": 0.6, &"glow_color": Color("#BFE8FF"), &"glow_energy": 0.22},
+		&"cosmique": {&"roughness": 0.5, &"glow_color": Color("#6B4FD0"), &"glow_energy": 0.35, &"stars": 1.0},
+	}
+	var values: Dictionary = looks_of.get(id, {})
+	for k: StringName in values:
+		mat.set_shader_parameter(k, values[k])

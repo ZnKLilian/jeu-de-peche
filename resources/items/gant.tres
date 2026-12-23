@@ -6,7 +6,7 @@
 script = ExtResource("1_item")
 id = &"gant"
 display_name = "Gant de cuir"
-description = "Le premier échec de chaque manche rend son lancer."
+description = "La première casse de chaque manche rend son lancer."
 icon = &"line"
 price = 9.0
 effect = &"miss_refund"

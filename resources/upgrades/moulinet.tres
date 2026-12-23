@@ -6,13 +6,13 @@
 script = ExtResource("1_upg")
 id = &"moulinet"
 display_name = "Moulinet"
-effect_text = "%s de vitesse de remontée"
+effect_text = "%s de « Remonte »"
 icon = "◎"
 base_cost = 15.0
 cost_growth = 1.5
 effect_per_level = 0.15
-kind = 0
-effect_cap = 2.0
+kind = 1
+effect_cap = 0.9
 max_level = 0
 has_milestones = false
 sort_order = 5

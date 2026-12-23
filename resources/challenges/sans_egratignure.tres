@@ -6,7 +6,7 @@
 script = ExtResource("1_s")
 id = &"sans_egratignure"
 display_name = "Sans une égratignure"
-description = "Gagne une manche boss sans casse, fuite ni ferrage raté."
+description = "Gagne une manche boss sans casser la ligne."
 icon = &"medal"
 condition = "boss_net:1"
 pearls = 6

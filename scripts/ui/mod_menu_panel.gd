@@ -1,5 +1,5 @@
 class_name ModMenuPanel
-extends Control
+extends Sheet
 ## Mod menu (option « Mod menu » cochée, touche F8 en jeu) : se donner de l'or et du matériel,
 ## avancer dans la run, imposer les prises, gérer perles, talents et déblocages, débloquer l'Aquapédia,
 ## changer l'heure et la vitesse du jeu.
@@ -17,7 +17,6 @@ const UNCAPPED_MAX: int = 100
 ## Vrai quand le pêcheur est installé et que la ligne est rentrée (la prise immédiate est possible).
 var can_catch: bool = false
 
-var _panel: PanelContainer
 var _status: Label
 var _catch_button: Button
 ## Objet choisi dans le sélecteur « Objet » (index dans EconomyManager.items).
@@ -27,49 +26,19 @@ var _refreshers: Array[Callable] = []
 
 
 func _ready() -> void:
-	theme = UITheme.get_theme()
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	var dim := ColorRect.new()
-	dim.color = UITheme.shade(0.5)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", UITheme.panel_box(26.0, 26))
-	_panel.custom_minimum_size = Vector2(1260.0, 0.0)
-	center.add_child(_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
-	_panel.add_child(box)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 14)
-	box.add_child(head)
-	var titles := VBoxContainer.new()
-	titles.add_theme_constant_override("separation", 0)
-	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(titles)
-	titles.add_child(UITheme.eyebrow("Triche  ·  F8 ou Échap pour fermer", UITheme.deep(UITheme.coral(), 0.2)))
-	titles.add_child(UITheme.title("Mod menu", 38))
-	var close := UITheme.icon_button(&"close", "", 52.0, &"Secondary", 20)
-	close.custom_minimum_size = Vector2(52.0, 52.0)
-	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close.pressed.connect(close_panel)
-	head.add_child(close)
-
+	build_sheet(1380.0, 12)
+	heading("Triche", "Mod menu")
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 20)
-	box.add_child(columns)
-	_build_gold(_column(columns))
-	_build_run(_column(columns))
-	_build_world(_column(columns))
-
-	_status = UITheme.make_label("", 16, 0.6, &"bold")
-	box.add_child(_status)
+	columns.add_theme_constant_override("separation", 34)
+	_body.add_child(columns)
+	_build_gold(column(columns))
+	_build_run(column(columns))
+	_build_world(column(columns))
+	var foot := HBoxContainer.new()
+	_body.add_child(foot)
+	foot.add_child(key_hints([["F8", "ou"], ["Échap", "fermer"]]))
+	_status = UITheme.make_label("", 18, 0.75)
+	foot.add_child(_status)
 
 
 # --- Colonnes -------------------------------------------------------------------------
@@ -107,7 +76,7 @@ func _build_gold(col: VBoxContainer) -> void:
 		line.add_child(name_l)
 		var id: StringName = u.id
 		_small(line, "−", func() -> void: _set_level(id, EconomyManager.level(id) - 1), 40.0)
-		var lvl := UITheme.make_label("", 17, 0.8, &"black")
+		var lvl := UITheme.make_label("", 17, 0.8, &"bold")
 		lvl.custom_minimum_size = Vector2(44.0, 0.0)
 		lvl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		line.add_child(lvl)
@@ -182,7 +151,7 @@ func _build_run(col: VBoxContainer) -> void:
 	_small(act, "10 prises", func() -> void:
 		var rng := RandomNumberGenerator.new()
 		for i in 10:
-			var f: FishData = EconomyManager.draw_fish(&"etang", {}, false, rng)
+			var f: FishData = EconomyManager.debug_fish(RunState.current_zone(), rng)
 			var muts_drawn: Array[StringName] = []
 			if EconomyManager.forced_mutation != &"":
 				muts_drawn = [EconomyManager.forced_mutation]
@@ -249,10 +218,7 @@ func _build_world(col: VBoxContainer) -> void:
 func open() -> void:
 	_status.text = "Ce que tu te donnes reste dans la sauvegarde."
 	refresh()
-	visible = true
-	modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 1.0, 0.15)
+	appear()
 
 
 func close_panel() -> void:
@@ -317,22 +283,11 @@ func _ask(action: StringName, value: Variant = null) -> void:
 
 # --- Construction ------------------------------------------------------------------------
 
-func _column(parent: Control) -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(col)
-	return col
-
-
 func _section(parent: Control, title: String) -> VBoxContainer:
-	parent.add_child(UITheme.eyebrow(title))
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.card_box(12.0))
-	parent.add_child(card)
+	parent.add_child(UITheme.colored(title, 26, UITheme.wax(), &"title"))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
+	box.add_theme_constant_override("separation", 7)
+	parent.add_child(box)
 	return box
 
 
@@ -345,9 +300,9 @@ func _row(parent: Control) -> HBoxContainer:
 
 ## Petit bouton ; `min_width` à 0 : il prend sa part de la ligne.
 func _small(parent: Control, text: String, action: Callable, min_width: float = 0.0) -> Button:
-	var b := UITheme.make_button(text, min_width, &"Light")
-	b.custom_minimum_size.y = 40.0
-	b.add_theme_font_size_override("font_size", 16)
+	var b := small_button(text, true, min_width)
+	b.custom_minimum_size.y = 36.0
+	b.add_theme_font_size_override("font_size", 18)
 	if min_width <= 0.0:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(action)
@@ -381,7 +336,7 @@ func _selector(parent: Control, caption: String, count: int, current: Callable, 
 	var l := UITheme.make_label(caption, 17, 1.0, &"bold")
 	l.custom_minimum_size = Vector2(96.0, 0.0)
 	row.add_child(l)
-	var value := UITheme.make_label("", 17, 0.85, &"black")
+	var value := UITheme.make_label("", 17, 0.85, &"bold")
 	var step := func(d: int) -> void:
 		var i: int = posmod(maxi(int(current.call()), 0) + d, count)
 		pick.call(i)

@@ -15,6 +15,7 @@ uniform vec2 pond_center;
 uniform vec2 pond_radii;
 uniform sampler2D path_map : filter_linear, repeat_disable;  // distance au sentier, en mètres
 uniform float path_span = 160.0;
+uniform sampler2D lattice : filter_linear, repeat_enable;    // 256 × 256 valeurs au hasard
 
 varying vec3 v_albedo;
 varying vec3 v_world;
@@ -37,7 +38,8 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+	// Le filtre de la texture fait lui-même le mélange des quatre cases voisines.
+	return textureLod(lattice, (i + u + 0.5) / 256.0, 0.0).r;
 }
 
 void vertex() {
