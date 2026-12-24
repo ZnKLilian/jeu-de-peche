@@ -410,6 +410,13 @@ func _test_descent_rules() -> void:
 	_check(_near(geared[BREAK], bare[BREAK] * 0.5) and geared[DescentRules.Outcome.DOUBLE] > bare[DescentRules.Outcome.DOUBLE]
 		and geared[DescentRules.Outcome.UP] < bare[DescentRules.Outcome.UP] and geared[DescentRules.Outcome.SNAG] < bare[DescentRules.Outcome.SNAG],
 		"descente : le matériel agit sur les quatre issues")
+	var hair := DescentRules.Mods.new()
+	hair.deep = 24
+	_check(DescentRules.chances(23, false, hair)[BREAK] < 0.5 and DescentRules.chances(24, false, hair)[BREAK] == DescentRules.DEEP_SNAP,
+		"profondeurs : sans crin noir, la ligne casse presque à coup sûr")
+	hair.hair = true
+	_check(_near(DescentRules.chances(40, false, hair)[BREAK], DescentRules.HAIR_SNAP) and DescentRules.chances(40, true, hair)[BREAK] == 0.0,
+		"profondeurs : avec le crin noir, elle tient")
 	var safe := DescentRules.Mods.new()
 	safe.safe = DescentRules.SAFE_LEVEL
 	_check(DescentRules.chances(4, false, safe)[BREAK] == 0.0 and DescentRules.chances(5, false, safe)[BREAK] > 0.0,
@@ -418,8 +425,8 @@ func _test_descent_rules() -> void:
 	rng.seed = 12
 	for zone: StringName in EM.ZONES:
 		var map: DescentMap = EM.descent(zone)
-		_check(map.zone == zone and map.layers.size() == 7 and map.boss_lair < map.bottom(),
-			"%s : sept zones sous l'eau, la tanière au-dessus du fond" % zone)
+		_check(map.zone == zone and map.layers.size() == 14 and map.deep_start() == 24 and map.boss_lair < map.deep_start(),
+			"%s : quatorze zones sous l'eau, la tanière dans les sept premières" % zone)
 		var found: Dictionary = {}
 		for l: DescentLayer in map.layers:
 			for id: StringName in l.species:
@@ -439,7 +446,7 @@ func _test_descent_rules() -> void:
 		add_child(deep)
 		deep.build()
 		print("  dessous de %s construit en %d ms" % [zone, Time.get_ticks_msec() - from])
-		_check(deep._zones.size() == 7 and deep.life._fish.size() > 30 and not deep.life._boss.is_empty() and deep.life._drowned.size() > 3,
+		_check(deep._zones.size() == 14 and deep.life._fish.size() > 30 and not deep.life._boss.is_empty() and deep.life._drowned.size() > 3,
 			"%s : décor, poissons et boss sous l'eau" % zone)
 		deep.free()
 	# Des manches 1-A entières jouées à profondeur fixe : prudent, on passe souvent ; en visant le fond, rarement.
@@ -450,7 +457,7 @@ func _test_descent_rules() -> void:
 		for run in 300:
 			var gold: float = 0.0
 			for k in RS.CASTS:
-				var trail := EyeRules.Trail.new(under.layers.size())
+				var trail := EyeRules.Trail.new(under)
 				var lv: int = _simulated_dive(stop, rng, trail)
 				if lv > 0:
 					var eyes: Array[EyeRules.Eye] = EyeRules.roll(lv, trail, under, DescentRules.Mods.new(), rng)
@@ -499,10 +506,14 @@ func _test_eyes() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var plain := DescentRules.Mods.new()
-	var calm := EyeRules.Trail.new(7)
-	_check(EyeRules.count(0, map) == 0 and EyeRules.count(3, map) == 1 and EyeRules.count(4, map) == 2 and EyeRules.count(24, map) == 7,
-		"yeux : un par zone entamée, sept au plus")
-	var rough := EyeRules.Trail.new(7)
+	var calm := EyeRules.Trail.new(map)
+	_check(EyeRules.count(0, map) == 0 and EyeRules.count(3, map) == 1 and EyeRules.count(4, map) == 2 and EyeRules.count(24,
+		map) == 7 and EyeRules.count(map.bottom(), map) == 14,
+		"yeux : un par zone entamée")
+	var abyss: Array[EyeRules.Eye] = EyeRules.roll(map.bottom(), EyeRules.Trail.new(map), map, plain, rng)
+	_check(abyss.slice(7).all(func(e: EyeRules.Eye) -> bool: return e.kind == EyeRules.Kind.GOLD) and EyeRules.gold(abyss) >= 8.0,
+		"yeux : dorés dans les profondeurs")
+	var rough := EyeRules.Trail.new(map)
 	rough.note(DescentRules.Outcome.SNAG, 4, 4, false)       # Vase : accroc
 	rough.note(DescentRules.Outcome.DOUBLE, 5, 7, false)     # Barques : plongée
 	rough.note(DescentRules.Outcome.DOUBLE, 9, 11, true)     # Village : pendant la frénésie, rien ne compte
@@ -1132,7 +1143,7 @@ func _test_mod_menu() -> void:
 
 ## Marchand : offre, achat, emplacements, vente à moitié prix, relance, lancers en plus.
 func _test_shop() -> void:
-	_check(EM.items.size() == 13, "treize objets chargés depuis resources/items")
+	_check(EM.items.size() == 14, "quatorze objets chargés depuis resources/items")
 	SM.new_game()
 	MM.debug_unlock_all()  # tous les objets peuvent sortir chez le marchand
 	RS.start_run(42)
@@ -1244,7 +1255,7 @@ func _test_meta_data() -> void:
 	for it: ItemData in EM.items:
 		_check(it.unlock == "" or Conditions.describe(it.unlock) != it.unlock, "objet %s : condition lisible" % it.id)
 	SM.new_game()
-	_check(MM.unlocked_items().size() == 8, "huit objets disponibles dès le début")
+	_check(MM.unlocked_items().size() == 9, "neuf objets disponibles dès le début")
 	var t: TalentData = MM.talent_data(&"bonne_pioche")
 	_check(t.describe(0) == "+5 % de valeur des prises" or t.describe(0).begins_with("+5 %"), "texte d'un talent : " + t.describe(0))
 
@@ -1333,7 +1344,7 @@ func _test_unlocks_and_challenges() -> void:
 	_check(MM.run_challenges.size() >= 1, "défi noté pour le récapitulatif")
 	GS.stats["victories"] = 1
 	MM.check_progress()
-	_check(MM.is_unlocked(&"montre") and MM.unlocked_items().size() == 9, "une victoire débloque la Montre à gousset")
+	_check(MM.is_unlocked(&"montre") and MM.unlocked_items().size() == 10, "une victoire débloque la Montre à gousset")
 	_check(GS.challenges.has(&"champion"), "défi « champion » réussi avec la victoire")
 	var pearls: int = GS.pearls
 	MM.check_progress()

@@ -151,6 +151,12 @@ func _draw() -> void:
 			_ring(Vector2(18.6, 5.3), 2.0, 1.5, c)
 			_ring(Vector2(12.5, 5.5), 6.2, 1.1, dark, -0.1, PI * 0.75)
 			_circle(Vector2(6.4, 21.2), 1.3, dark)
+		&"hair":  # mèche de crin nouée
+			for i in 4:
+				_ring(Vector2(12, 10.5), 4.4 + 1.5 * i, 1.0, c if i % 2 == 0 else dark, 0.3 * i, TAU - 0.5)
+			_line(Vector2(9.0, 17.5), Vector2(6.0, 22.5), 1.3, c)
+			_line(Vector2(12.0, 18.5), Vector2(12.6, 23.0), 1.3, dark)
+			_line(Vector2(15.0, 17.5), Vector2(18.6, 21.8), 1.3, c)
 		&"book":
 			_poly([Vector2(2.5, 6), Vector2(11.4, 7.6), Vector2(11.4, 20.5), Vector2(2.5, 18.8)], c)
 			_poly([Vector2(21.5, 6), Vector2(12.6, 7.6), Vector2(12.6, 20.5), Vector2(21.5, 18.8)], c.darkened(0.12))

@@ -47,3 +47,15 @@ derive={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+abyss_deep={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+abyss_light={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+abyss_height={
+"type": "float",
+"value": 0.0
+}

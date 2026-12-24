@@ -15,7 +15,8 @@ extends Resource
 ## - double_chance : probabilité qu'une prise compte deux fois ;
 ## - eye_tame : les accrocs ne baissent plus les yeux du Guetteur (EyeRules) ;
 ## - eye_twin : +amount de risque, à chaque zone, d'un œil jumeau ;
-## - eye_blood : l'œil de sang vient plus souvent, vaut ×amount et ferme les deux yeux les plus faibles.
+## - eye_blood : l'œil de sang vient plus souvent, vaut ×amount et ferme les deux yeux les plus faibles ;
+## - deep_line : la ligne tient dans les profondeurs, sous la septième zone (DescentRules.HAIR_SNAP).
 
 @export var id: StringName
 @export var display_name: String

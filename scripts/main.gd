@@ -116,7 +116,8 @@ var _home_after_stand: bool = false
 ## Cartes : l'étang (le village, manches 1-A et 1-B) et la Rivière (2-A et 2-B), construite à la première descente.
 var _pond: PondZone
 var _river: RiverZone
-## Légende du fondu pendant le voyage en barque.
+## Traversée en cours (null : aucune), et sa légende.
+var _voyage_show: VoyageShow
 var _voyage_label: Label
 
 
@@ -253,6 +254,7 @@ func _build_ui() -> void:
 	_voyage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_voyage_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_voyage_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_voyage_label.anchor_top = 0.72
 	_voyage_label.add_theme_color_override("font_color", UITheme.ink())
 	_voyage_label.modulate.a = 0.0
 	_voyage_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -346,6 +348,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	match state:
+		State.TRAVELLING:
+			if _voyage_show != null and (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
+				_voyage_show.hurry()
+				get_viewport().set_input_as_handled()
 		State.ENTERING:
 			# Un clic ou une touche passe la mise en scène.
 			if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed() and _transition != null:
@@ -893,7 +899,7 @@ func _new_run() -> void:
 
 # --- Cartes : l'étang et la Rivière -------------------------------------------------
 
-## Voyage en barque vers la carte `to` : fondu au noir, la carte change, le pêcheur débarque
+## Voyage en barque vers la carte `to` : fondu, traversée du passage (VoyageShow), fondu, et le pêcheur débarque
 ## (au ponton des barques à la Rivière ; au grand ponton à l'étang si `home`, sinon devant le comptoir).
 func _voyage(to: StringName, home: bool = false) -> void:
 	if _transition != null:
@@ -904,16 +910,47 @@ func _voyage(to: StringName, home: bool = false) -> void:
 	_hint.hide_hint()
 	_hud.show_prompt("")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_voyage_label.text = "La barque descend vers la Rivière…" if to == &"riviere" else "La barque remonte vers l'étang…"
+	_voyage_label.text = "La barque descend vers la Rivière" if to == &"riviere" else "La barque remonte vers l'étang"
 	_fade.color = Color(UITheme.paper(), 0.0)  # la nuit sur l'eau : fondu sombre
 	AudioManager.play(&"plouf", -12.0, 0.1)
+	await _fade_to(1.0, 0.6)
+	if _fishing.phase != FishingController.Phase.OFF:
+		_fishing.stop()
+		_hud.clear_fishing()
+	_set_line_visible(false)
+	fisher.rod_stow = 1.0
+	fisher.pose = 0.0
+	_voyage_show = VoyageShow.new()
+	_voyage_show.position = Vector3(0.0, -1400.0, 0.0)
+	_voyage_show.fisher = fisher
+	_voyage_show.back = to != &"riviere"
+	add_child(_voyage_show)
+	_voyage_show.build()
+	_hud.visible = false
+	_econ.visible = false
+	var label := create_tween()
+	label.tween_interval(0.8)
+	label.tween_property(_voyage_label, "modulate:a", 0.9, 0.9)
+	label.tween_interval(2.6)
+	label.tween_property(_voyage_label, "modulate:a", 0.0, 0.9)
+	_fade_to(0.0, 1.0)
+	await _voyage_show.play()
+	label.kill()
+	_voyage_label.modulate.a = 0.0
+	await _fade_to(1.0, 0.7)
+	_voyage_show.queue_free()
+	_voyage_show = null
+	_hud.visible = true
+	_econ.visible = true
+	camera.make_current()
+	_disembark(to, home)
+	_fade_to(0.0, 1.0)
+
+
+func _fade_to(alpha: float, time: float) -> void:
 	var tw := create_tween()
-	tw.tween_property(_fade, "color:a", 1.0, 0.7)
-	tw.parallel().tween_property(_voyage_label, "modulate:a", 1.0, 0.7).set_delay(0.3)
-	tw.tween_callback(_disembark.bind(to, home))
-	tw.tween_interval(0.9)
-	tw.tween_property(_voyage_label, "modulate:a", 0.0, 0.4)
-	tw.tween_property(_fade, "color:a", 0.0, 1.0)
+	tw.tween_property(_fade, "color:a", alpha, time)
+	await tw.finished
 
 
 ## Débarque sur la carte `to` (sans fondu : le voyage le fait, les essais s'en passent).
@@ -1260,6 +1297,9 @@ func _run_debug(delta: float) -> void:
 			Input.parse_input_event.call_deferred(lift)
 			continue
 		# Descente : plonge_<n> (au palier n), dplus, dissue_<0-4> (issue imposée), dremonte.
+		if action.begins_with("voyage_"):  # traversée vers une carte : voyage_riviere, voyage_etang
+			_voyage(StringName(action.trim_prefix("voyage_")))
+			continue
 		if action.begins_with("yeux_"):  # yeux imposés : yeux_23s5 (chiffres, j, s, d, a)
 			_fishing.session.force_eyes = action.trim_prefix("yeux_")
 			continue

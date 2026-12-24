@@ -85,19 +85,19 @@ func begin(seat: Transform3D, side: float, from: int, mods: DescentRules.Mods, b
 	_seat = seat
 	_side = side
 	_mods = mods
+	_mods.deep = _map.deep_start()
 	_boost = boost
 	_boss = boss
 	_bitten = false
 	_level = from
 	_streak = 0
 	_frenzy = 0.0
-	_trail = EyeRules.Trail.new(_map.layers.size())
+	_trail = EyeRules.Trail.new(_map)
 	sun.light_cull_mask &= ~2
 	for n: Node3D in hidden:
 		n.visible = false
 	if _slide != null:
 		_slide.kill()
-	_set.finish_walls()
 	_set.life.set_lair(_map.boss_lair if boss != null else 0)
 	_set.restore(float(from))
 	_set.visible = true
@@ -256,8 +256,9 @@ func _dive() -> void:
 	_trail.note(out, from, _level, wild)
 	var now: int = _map.layer_index(_level)
 	if now > before and _level < _map.bottom():
-		ui.title("Plus profond", _map.layers[now].display_name, _map.layers[now].tint)
-		AudioManager.play(&"glas", -6.0, 0.0, 1.15 - now * 0.07)
+		var doomed: bool = _map.layers[now].deep and not _mods.hair
+		ui.title("Sans crin noir, la ligne ne tiendra pas" if doomed else "Plus profond", _map.layers[now].display_name, _map.layers[now].tint)
+		AudioManager.play(&"glas", -6.0, 0.0, maxf(1.15 - now * 0.07, 0.5))
 		_set.shake = 0.6
 		_set.cross(now)
 		ui.shock(Vector2(0.5, 0.42), 0.9, _map.layers[now].tint, 0.55)

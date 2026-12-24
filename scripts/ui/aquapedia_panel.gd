@@ -130,7 +130,7 @@ func _card(f: FishData) -> Control:
 			FishingHUD.fr(GameState.records.get(f.id, 0.0), 1)], 19, 0.88))
 	# Où le trouver, même s'il est encore inconnu : de quoi savoir jusqu'où descendre.
 	var where: String = "Tanière à %d m, après l'offrande" % (EconomyManager.descent(f.zone).boss_lair * DescentRules.METRES) if f.boss \
-		else ", ".join(EconomyManager.descent(f.zone).habitat(f.id))
+		else _range(EconomyManager.descent(f.zone).habitat(f.id))
 	box.add_child(note(where, 18, 0.78))
 	if known:
 		var target: int = CatchTable.next_rank_target(f.rarity, count)
@@ -143,3 +143,8 @@ func _card(f: FishData) -> Control:
 		line.add_child(bar)
 		line.add_child(UITheme.make_label("rang Diamant" if target == 0 else "%s à %d" % [CatchTable.RANK_NAMES[rank + 1], target], 18, 0.76))
 	return card
+
+
+## Zones où vit une espèce ; une longue liste se résume à la première et à la dernière.
+static func _range(zones: PackedStringArray) -> String:
+	return ", ".join(zones) if zones.size() <= 3 else "%s… jusqu'à : %s" % [zones[0], zones[-1]]

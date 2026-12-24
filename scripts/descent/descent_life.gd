@@ -4,8 +4,8 @@ extends Node3D
 ## noyés qui tournent la tête, griffes et racines qui se tendent quand la casse menace, et le boss qui rôde.
 
 const TENTACLE: Shader = preload("res://shaders/descent_tentacle.gdshader")
+const SCHOOL_SHADER: Shader = preload("res://shaders/descent_banc.gdshader")
 const SCHOOL: int = 64
-const DEEP: int = 4                     ## première zone où des choses sortent des parois
 
 var _set: DescentSet
 var _rng: RandomNumberGenerator
@@ -41,9 +41,11 @@ func build(owner_set: DescentSet, rng: RandomNumberGenerator) -> void:
 func _build_fish() -> void:
 	for lv in _set.map.bottom() + 1:
 		var pool: Array[StringName] = _set.map.layer_at(lv).species
-		for k in 2 if lv % 3 != 2 else 1:
+		# Dans les profondeurs, on n'en croise plus guère.
+		for k in (1 if lv % 2 == 0 else 0) if _set.map.layer_at(lv).deep else 2 if lv % 3 != 2 else 1:
 			var f: FishData = EconomyManager.species[pool[_rng.randi() % pool.size()]]
-			_add_fish(f, _rng.randf_range(0.7, 1.15) * (0.9 + 0.12 * lv), -lv * DescentSet.STEP + _rng.randf_range(-1.4, 1.4), _rng.randf_range(-6.5, -1.2))
+			_add_fish(f, _rng.randf_range(0.7, 1.15) * (0.9 + 0.12 * mini(lv, 18)), -lv * DescentSet.STEP + _rng.randf_range(-1.4, 1.4),
+				_rng.randf_range(-6.5, -1.2))
 	var boss: FishData = EconomyManager.boss_of(_set.map.zone)
 	if boss != null:
 		_add_fish(boss, 8.5, _boss_rest(), -9.5)
@@ -57,11 +59,11 @@ func _add_fish(f: FishData, size: float, y: float, z: float) -> void:
 	if f.boss:
 		BossOrnament.attach_for(mi, f, size / f.length)
 	_fish.append({"node": mi, "x": _rng.randf_range(-9.0, 9.0), "y": y, "z": z, "dir": -1.0 if _rng.randf() < 0.5 else 1.0,
-		"speed": _rng.randf_range(0.5, 1.1), "phase": _rng.randf() * TAU, "size": size / f.length, "turn": 0.0})
+		"speed": _rng.randf_range(0.5, 1.1), "phase": _rng.randf() * TAU, "size": size / f.length, "turn": 0.0, "half": size * 0.5})
 
 
 func _boss_rest() -> float:
-	return _set._top(5) - 5.0
+	return -(_set.map.boss_lair + 9) * DescentSet.STEP
 
 
 ## Le boss vient attendre au palier `lair` (0 : il retourne au fond).
@@ -82,10 +84,12 @@ func _swim(d: Dictionary, delta: float) -> void:
 	mi.visible = absf(float(d["y"]) - _set.cam.position.y) < 13.0
 	if not mi.visible:
 		return
-	var edge: float = 10.0 - 0.25 * float(d["z"])
+	var ahead: float = signf(float(d["x"]))
+	var edge: float = _set.room(ahead, float(d["y"]), float(d["z"])) - float(d["half"]) - 0.3
 	d["x"] = float(d["x"]) + float(d["dir"]) * float(d["speed"]) * (1.0 + 6.0 * _set.panic) * delta
-	if absf(float(d["x"])) > edge:
-		d["dir"] = -signf(float(d["x"]))
+	if absf(float(d["x"])) > maxf(edge, 0.8):
+		d["dir"] = -ahead
+		d["x"] = move_toward(float(d["x"]), 0.0, delta * 2.0)
 	d["turn"] = move_toward(float(d["turn"]), 0.0 if float(d["dir"]) > 0.0 else PI, delta * 2.6)   # il fait demi-tour, sans se retourner d'un coup
 	var y: float = float(d["y"]) + sin(_time * 0.7 + float(d["phase"])) * 0.18
 	mi.transform = Transform3D(Basis(Vector3.UP, float(d["turn"])).scaled(Vector3.ONE * float(d["size"])), Vector3(d["x"], y, d["z"]))
@@ -96,78 +100,110 @@ func _lunge(delta: float) -> void:
 	var mi: MeshInstance3D = _boss["node"]
 	mi.visible = true
 	var from: float = -1.0 if float(_boss["x"]) < 0.0 else 1.0
-	var goal := Vector3(_set.hook.position.x + from * 3.8, _set.hook.position.y - 0.5, -0.9)
+	var goal := Vector3(_set.hook.position.x + from * 2.7, _set.hook.position.y - 0.5, -3.2)
 	mi.position = mi.position.lerp(goal, 1.0 - exp(-4.5 * delta))
-	mi.basis = Basis(Vector3.UP, 0.0 if from < 0.0 else PI).scaled(Vector3.ONE * float(_boss["size"]))
+	mi.basis = Basis(Vector3.UP, -0.85 if from < 0.0 else PI + 0.85).scaled(Vector3.ONE * float(_boss["size"]))
 	_boss["x"] = mi.position.x
 	_boss["y"] = mi.position.y
 
 
 # --- Bancs --------------------------------------------------------------------------------------
 
-## Petit poisson argenté, en quelques facettes : ils sont des dizaines.
-func _minnow() -> ArrayMesh:
-	var b := LowPolyMesh.new()
-	LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, -0.16), Vector2(0.045, -0.06), Vector2(0.06, 0.05), Vector2(0.035, 0.14), Vector2(0.0, 0.18)]), 6,
-		PackedColorArray([Color.WHITE]), Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3.ZERO), null, 0.0, 0.38)
-	b.double_tri(Vector3(-0.13, 0.0, 0.0), Vector3(-0.25, 0.075, 0.0), Vector3(-0.25, -0.075, 0.0), Color.WHITE, Vector3.BACK, 0.004)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = _pal.folk_dead_fish.lightened(0.35)
-	m.metallic = 0.75
-	m.roughness = 0.28
-	return b.commit(m)
+## Petit poisson d'une unité de long, nez vers +x : corps aplati, nageoires, queue fourchue. Couleurs et nage dans le shader.
+static func minnow() -> ArrayMesh:
+	const RING: int = 10
+	var prof: Array[Vector3] = [Vector3(0.50, 0.012, 0.010), Vector3(0.45, 0.050, 0.036), Vector3(0.36, 0.090, 0.056), Vector3(0.22, 0.128, 0.068),
+		Vector3(0.06, 0.140, 0.068), Vector3(-0.10, 0.122, 0.056), Vector3(-0.24, 0.086, 0.038), Vector3(-0.36, 0.050, 0.020),
+		Vector3(-0.44, 0.036, 0.010)]   # x, demi-hauteur, demi-épaisseur
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p: Vector3 in prof:
+		for k in RING:
+			var a: float = TAU * k / RING
+			var lift: float = 0.012 * sin((p.x + 0.5) * PI)
+			st.set_normal(Vector3((p.x - 0.05) * 0.35, sin(a) / maxf(p.y, 0.01) * 0.08, cos(a) / maxf(p.z, 0.01) * 0.05).normalized())
+			st.add_vertex(Vector3(p.x, sin(a) * p.y + lift, cos(a) * p.z))
+	for r in prof.size() - 1:
+		for k in RING:
+			var a: int = r * RING + k
+			var b: int = r * RING + (k + 1) % RING
+			for v: int in [a, a + RING, b, b, a + RING, b + RING]:
+				st.add_index(v)
+	var from: int = prof.size() * RING
+	# Queue, dorsale, anale, pectorales : des triangles minces, vus des deux côtés.
+	var fins: Array[Vector3] = [Vector3(-0.42, 0.03, 0.0), Vector3(-0.42, -0.03, 0.0), Vector3(-0.50, 0.0, 0.0),
+		Vector3(-0.42, 0.03, 0.0), Vector3(-0.50, 0.0, 0.0), Vector3(-0.66, 0.155, 0.0),
+		Vector3(-0.42, -0.03, 0.0), Vector3(-0.50, 0.0, 0.0), Vector3(-0.66, -0.165, 0.0),
+		Vector3(0.05, 0.142, 0.0), Vector3(-0.13, 0.120, 0.0), Vector3(-0.10, 0.225, 0.0),
+		Vector3(-0.14, -0.095, 0.0), Vector3(-0.28, -0.058, 0.0), Vector3(-0.27, -0.165, 0.0),
+		Vector3(0.24, -0.055, 0.060), Vector3(0.18, -0.080, 0.056), Vector3(0.09, -0.110, 0.135),
+		Vector3(0.24, -0.055, -0.060), Vector3(0.18, -0.080, -0.056), Vector3(0.09, -0.110, -0.135)]
+	for i in fins.size():
+		st.set_normal(Vector3(0.0, 0.25, 1.0).normalized())
+		st.add_vertex(fins[i])
+		st.add_index(from + i)
+	return st.commit()
 
 
+## Deux bancs par zone, chacun sur un chemin en boucle qui tient dans la place libre. Plus on descend, plus ils pâlissent.
 func _build_schools() -> void:
-	var mesh: ArrayMesh = _minnow()
-	for k: int in [0, 1, 2, 3, 5]:
-		for part in 2 if k < 3 else 1:
+	var mesh: ArrayMesh = minnow()
+	var layers: int = _set.map.layers.size()
+	for k in layers:
+		var l: DescentLayer = _set.map.layers[k]
+		var deep: float = float(k) / (layers - 1)
+		for part in 2:
+			var y: float = _set._top(k) - l.span * DescentSet.STEP * (0.24 + 0.46 * part) - _rng.randf_range(0.0, 0.6)
+			var z: float = -2.7 - 0.7 * part
+			var deepness: float = 1.7
+			while deepness > 0.5 and minf(_set.room(-1.0, y, z - deepness), _set.room(1.0, y, z - deepness)) < 1.6:
+				deepness -= 0.3
+			var left: float = minf(_set.room(-1.0, y, z), 9.0)
+			var right: float = minf(_set.room(1.0, y, z), 9.0)
+			var count: int = SCHOOL + 26 * (_rng.randi() % 2)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
 			mm.mesh = mesh
-			mm.instance_count = SCHOOL
+			mm.instance_count = count
+			for i in count:
+				# Serrés au milieu, quelques traînards derrière et sur les bords.
+				var lag: float = clampf(absf(_rng.randfn(0.0, 0.42)) + 0.10 * _rng.randf(), 0.0, 1.5)
+				var width: float = 0.62 * (1.0 - 0.45 * lag / 1.5)
+				mm.set_instance_transform(i, Transform3D.IDENTITY)
+				mm.set_instance_custom_data(i, Color(lag, _rng.randfn(0.0, width), _rng.randfn(0.0, width), _rng.randf()))
+			var m := ShaderMaterial.new()
+			m.shader = SCHOOL_SHADER
+			m.set_shader_parameter(&"center", Vector3((right - left) * 0.5, y, z))
+			m.set_shader_parameter(&"radii", Vector3(maxf((right + left) * 0.5 - 1.7, 1.4), 0.75, deepness))
+			m.set_shader_parameter(&"way", -1.0 if part == 0 else 1.0)
+			m.set_shader_parameter(&"phase", _rng.randf() * TAU)
+			var pale: Color = l.tint.lerp(_pal.deep_glow_pale, 0.5)
+			m.set_shader_parameter(&"back", _pal.water_deep.darkened(0.45).lerp(pale.darkened(0.45), deep))
+			m.set_shader_parameter(&"flank", _pal.folk_dead_fish.lightened(0.30).lerp(pale, deep * 0.7))
+			m.set_shader_parameter(&"belly", _pal.folk_bone.lightened(0.25).lerp(pale, deep * 0.5))
+			m.set_shader_parameter(&"water", l.abyss.lightened(0.35))
+			m.set_shader_parameter(&"clarity", lerpf(0.80, 0.45, deep))
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
-			mi.custom_aabb = AABB(Vector3(-14.0, -90.0, -16.0), Vector3(28.0, 96.0, 22.0))
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.custom_aabb = AABB(Vector3(-14.0, y - 5.0, -12.0), Vector3(28.0, 10.0, 16.0))
 			add_child(mi)
-			var seeds := PackedVector4Array()
-			for i in SCHOOL:
-				seeds.append(Vector4(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
-			_schools.append({"node": mi, "mm": mm, "seeds": seeds, "y": _set._top(k) - 2.5 - part * 4.4, "z": -2.4 - part * 3.0, "phase": _rng.randf() * TAU,
-				"dir": -1.0 if part == 0 else 1.0, "size": _rng.randf_range(0.9, 1.5)})
+			_schools.append({"node": mi, "mat": m, "y": y, "clock": _rng.randf() * TAU, "pace": _rng.randf_range(0.24, 0.34)})
 
 
-## Le banc tourne en ruban autour de la ligne ; chacun s'écarte de la lanterne, d'autant plus vite qu'elle est proche.
-func _school(s: Dictionary) -> void:
+## Le banc avance ; il file quand il a peur ou pendant la frénésie.
+func _school(s: Dictionary, delta: float) -> void:
 	var node: MultiMeshInstance3D = s["node"]
-	node.visible = absf(float(s["y"]) - _set.cam.position.y) < 11.0
+	node.visible = absf(float(s["y"]) - _set.cam.position.y) < 12.0
 	if not node.visible:
 		return
-	var mm: MultiMesh = s["mm"]
-	var seeds: PackedVector4Array = s["seeds"]
-	var lamp: Vector3 = _set.hook.position + Vector3(0.0, -0.4, 0.0)
-	var pace: float = 0.32 * float(s["dir"]) * (1.0 + 2.5 * _set.panic)
-	var center := Vector3(sin(_time * 0.17 + float(s["phase"])) * 1.6, float(s["y"]) + sin(_time * 0.23) * 0.7, float(s["z"]))
-	var flee: float = 2.6 + 2.2 * _fear
-	for i in SCHOOL:
-		var q: Vector4 = seeds[i]
-		var a: float = _time * pace * (0.92 + 0.16 * q.w) + float(s["phase"]) + q.x * 1.9
-		var r: float = 3.6 + 1.1 * (q.y - 0.5) + 0.7 * sin(_time * 0.4 + q.x * 3.0)
-		var p: Vector3 = center + Vector3(cos(a) * r, sin(a * 2.0 + q.z * 1.2) * 0.55 + (q.z - 0.5) * 1.3, sin(a) * r * 0.62)
-		var away: Vector3 = p - lamp
-		var d: float = away.length()
-		if d < flee:
-			p += away / maxf(d, 0.05) * (flee - d) * 0.9
-		var head := Vector3(-sin(a), 0.12 * cos(a * 2.0), cos(a) * 0.62) * signf(pace)
-		if d < flee:
-			head = head.lerp(away.normalized(), (flee - d) / flee)
-		head = head.normalized()
-		var side: Vector3 = head.cross(Vector3.UP).normalized()
-		var wag: float = 0.25 * sin(_time * 13.0 + q.x * 40.0)
-		head = (head + side * wag).normalized()
-		side = head.cross(Vector3.UP).normalized()
-		var size: float = float(s["size"]) * (0.7 + 0.6 * q.w)
-		mm.set_instance_transform(i, Transform3D(Basis(head * size, side.cross(head) * size, side * size), p))
+	s["clock"] = float(s["clock"]) + delta * float(s["pace"]) * (1.0 + 0.35 * sin(_time * 0.37 + float(s["y"])) + 2.2 * _fear + 2.0 * _set.panic)
+	var m: ShaderMaterial = s["mat"]
+	m.set_shader_parameter(&"clock", s["clock"])
+	m.set_shader_parameter(&"hook", _set.hook.position + Vector3(0.0, -0.4, 0.0))
+	m.set_shader_parameter(&"fear", _fear)
 
 
 # --- Ombre immense -------------------------------------------------------------------------------
@@ -261,7 +297,7 @@ func add_claw(parent: Node3D, side: float, y: float, s: float, z: float = -1.6) 
 	var paw: MeshInstance3D = LowPolyShapes.make_instance(n, WatcherBody.mesh(&"patte"), Transform3D(Basis(Vector3.BACK,
 		side * 0.5) * Basis.from_scale(Vector3.ONE * s), Vector3.ZERO), false)
 	paw.material_override = m
-	_claws.append({"node": n, "side": side, "y": y, "z": z, "phase": _rng.randf() * TAU, "reach": 0.0, "wall": _set._half(y, z), "size": s})
+	_claws.append({"node": n, "side": side, "y": y, "z": z, "phase": _rng.randf() * TAU, "reach": 0.0, "wall": _set.room(side, y, z), "size": s})
 
 
 ## Racine ou tentacule vivante, plantée dans la paroi.
@@ -274,14 +310,14 @@ func add_root(parent: Node3D, side: float, y: float, length: float, r: float, k:
 	var l: DescentLayer = _set.layer(k)
 	var m := ShaderMaterial.new()
 	m.shader = TENTACLE
-	m.set_shader_parameter(&"skin", load(DescentSet.TEXTURES + String(l.wall) + "_c.png"))
-	m.set_shader_parameter(&"relief", load(DescentSet.TEXTURES + String(l.wall) + "_n.png"))
+	m.set_shader_parameter(&"skin", load(DescentSet.TEXTURES + String(l.skin) + "_c.png"))
+	m.set_shader_parameter(&"relief", load(DescentSet.TEXTURES + String(l.skin) + "_n.png"))
 	m.set_shader_parameter(&"glow", l.glow)
-	m.set_shader_parameter(&"glow_energy", l.glow_energy)
+	m.set_shader_parameter(&"glow_energy", 0.8 if l.beat == DescentLayer.Beat.HEART else 0.0)
 	m.set_shader_parameter(&"tint", tint)
 	mi.material_override = m
 	mi.extra_cull_margin = length
-	mi.position = Vector3(side * (_set._half(y, z) + 0.8), y, z)
+	mi.position = Vector3(side * (_set.room(side, y, z) + 0.6), y, z)
 	mi.rotation = Vector3(_rng.randf_range(-0.25, 0.25), -side * PI * 0.5 + _rng.randf_range(-0.3, 0.3), 0.0)   # +Z local vers la ligne
 	mi.set_instance_shader_parameter(&"seed", _rng.randf())
 	mi.set_instance_shader_parameter(&"reach", 0.0)
@@ -327,7 +363,7 @@ func live(delta: float) -> void:
 		else:
 			_swim(d, delta)
 	for s: Dictionary in _schools:
-		_school(s)
+		_school(s, delta)
 	for n: Node3D in _drowned:
 		if n.is_visible_in_tree():
 			_watch(n, delta)

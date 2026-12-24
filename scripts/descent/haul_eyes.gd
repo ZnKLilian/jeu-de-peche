@@ -90,8 +90,15 @@ func setup(from: Vector3, forward: Vector3, right: Vector3, water: Vector3, rng:
 	_rng = rng
 
 
-## Prépare les yeux, encore clos, rangés en arc au-dessus des crêtes ; les plus forts plus grands et plus haut.
+## Prépare les yeux, encore clos, rangés en arc au-dessus des crêtes ; ceux des profondeurs, sur un second arc, plus haut.
 func lay_out(eyes: Array[EyeRules.Eye]) -> void:
+	var gilded: Array[EyeRules.Eye] = eyes.filter(func(e: EyeRules.Eye) -> bool: return e.layer.deep)
+	_arc(eyes.filter(func(e: EyeRules.Eye) -> bool: return not e.layer.deep), 0.0 if gilded.is_empty() else -0.055, 1.0 if gilded.is_empty() else 0.82)
+	_arc(gilded, 0.095, 0.66)
+
+
+## Un arc ; les plus forts plus grands et plus haut.
+func _arc(eyes: Array[EyeRules.Eye], lift: float, scale_by: float) -> void:
 	var n: int = eyes.size()
 	var total: float = 0.0
 	for e: EyeRules.Eye in eyes:
@@ -104,9 +111,9 @@ func lay_out(eyes: Array[EyeRules.Eye]) -> void:
 		var az: float = x + w * 0.5
 		x += w
 		var u: float = az / 0.62
-		var el: float = 0.335 - 0.085 * u * u + (0.045 if i % 2 == 0 else -0.045) * (1.0 if n > 2 else 0.0) + 0.10 * (size - 0.085)
+		var el: float = 0.335 + lift - 0.085 * u * u + (0.045 if i % 2 == 0 else -0.045) * (1.0 if n > 2 else 0.0) + 0.10 * (size - 0.085)
 		var dir: Vector3 = (_forward * cos(az) + _right * sin(az)).normalized() * cos(el) + Vector3.UP * sin(el)
-		_eyes.append(_make(eyes[i], _from + dir * DISTANCE, size * maxf(fit, 0.62) * DISTANCE,
+		_eyes.append(_make(eyes[i], _from + dir * DISTANCE, size * maxf(fit, 0.62) * scale_by * DISTANCE,
 			_water + _right * az * 9.0 + _forward * (1.0 - 2.0 * absf(u))))
 
 
@@ -168,7 +175,7 @@ func _make(data: EyeRules.Eye, at: Vector3, r: float, ground: Vector3) -> Dictio
 	word.pixel_size = maxf(r, 7.0) * 0.0066 * NUMBERS / DISTANCE
 	word.position = _near(at - Vector3(0.0, r * 1.15 + maxf(r, 7.0) * 0.72, 0.0))
 	return {"eye": eye, "mat": m, "beam": bm, "light": glow, "label": label, "word": word, "at": at, "r": r, "kind": kind, "value": data.base,
-		"full": data.value, "color": col, "seed": _rng.randf(), "ground": ground, "number": label.pixel_size, "closed": false}
+		"full": data.value, "color": col, "seed": _rng.randf(), "ground": ground, "number": label.pixel_size, "closed": false, "deep": data.layer.deep}
 
 
 ## Même direction que `at`, mais devant la brume.
@@ -216,6 +223,8 @@ func open(i: int, word: String = "") -> void:
 	_pop(e, 0.0)
 	if i > 0:
 		_hush(_eyes[i - 1])
+		if _eyes[i - 1]["deep"]:   # le compteur dit déjà le total
+			(_eyes[i - 1]["label"] as Label3D).visible = false
 	if word != "":
 		_say(e, word, kind != EyeRules.Kind.PLAIN)
 	Ripple.spawn(get_parent(), (e["ground"] as Vector3) * Vector3(1.0, 0.0, 1.0) + Vector3(0.0, 0.03, 0.0), 1.2 + 0.8 * v, 1.3)

@@ -8,7 +8,6 @@ enum Outcome { DOWN, DOUBLE, SNAG, UP, BREAK }
 
 const NAMES: Array[String] = ["Descend", "Plonge ×2", "Accroche", "Remonte", "Casse"]
 const METRES: int = 4          ## profondeur d'un palier
-const LAYER: int = 3           ## paliers par zone
 const FRENZY_AT: int = 10
 ## La frénésie s'arrête au bout de ce temps (s) ou de ce nombre de plongées : sans cette limite, elle menait au fond.
 const FRENZY_TIME: float = 6.0
@@ -20,6 +19,9 @@ const SAFE_LEVEL: int = 4
 const SNAP: float = 0.012
 const SNAP_POWER: float = 1.35
 const SNAP_MAX: float = 0.42
+## Les profondeurs (DescentLayer.deep) : casse à chaque tirage, sans puis avec la Ligne de crin noir.
+const DEEP_SNAP: float = 0.8
+const HAIR_SNAP: float = 0.28
 ## Risque de casse multiplié tant que le boss rôde.
 const BOSS_RISK: float = 1.25
 ## Cote de chaque rang : « 1 sur N ».
@@ -35,6 +37,8 @@ class Mods:
 	var clean: float = 0.0      ## part de « Accroche » retirée
 	var risk: float = 1.0       ## boss dans les parages
 	var safe: int = 0           ## aucun risque de casse jusqu'à ce palier
+	var deep: int = 0           ## premier palier des profondeurs (0 : aucune)
+	var hair: bool = false      ## Ligne de crin noir : elle tient dans les profondeurs
 	# Yeux du Guetteur (objets du marchand) :
 	var tame: bool = false      ## Collyre : les accrocs ne baissent plus les yeux
 	var twin: float = 0.0       ## Miroir : risque en plus, à chaque zone, d'un œil jumeau
@@ -50,6 +54,8 @@ static func chances(level: int, frenzy: bool, mods: Mods = null) -> Array[float]
 	var snap: float = 0.0
 	if level > mods.safe:
 		snap = minf(SNAP * pow(level, SNAP_POWER), SNAP_MAX) * mods.risk / (1.0 + mods.line)
+	if mods.deep > 0 and level >= mods.deep:
+		snap = HAIR_SNAP * mods.risk / (1.0 + mods.line) if mods.hair else DEEP_SNAP
 	var rest: float = 1.0 - snap
 	var twice: float = minf(0.13 * (1.0 + mods.plunge), 0.45)
 	var up: float = 0.11 * (1.0 - mods.steady) if level > 0 else 0.0

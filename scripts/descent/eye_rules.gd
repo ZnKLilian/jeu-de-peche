@@ -3,7 +3,8 @@ extends RefCounted
 ## Règles des yeux du Guetteur : à la remontée, un œil par zone entamée. Sa valeur
 ## vient de la zone (DescentLayer, « Œil du Guetteur »), puis de ce qui s'est passé dedans : +1 pour une plongée ×2, +1
 ## pour une zone traversée sans accroc, -1 si la ligne a accroché ou est remontée, jamais sous ×1. La frénésie ne
-## compte pas. Plus on est profond, plus un œil spécial risque de prendre la place. Fonctions pures, sans état.
+## compte pas. Plus on est profond, plus un œil spécial risque de prendre la place. Dans les profondeurs
+## (DescentLayer.deep), l'œil s'ouvre toujours doré : la chance y est déjà au plus haut. Fonctions pures, sans état.
 
 enum Kind { PLAIN, TWIN, BLOOD, GOLD, BLIND }
 
@@ -19,11 +20,11 @@ class Trail:
 	extends RefCounted
 	enum { PLUNGED = 1, SNAGGED = 2, WILD = 4 }
 	var marks: PackedInt32Array
-	var _last: int
+	var _map: DescentMap
 
-	func _init(layers: int) -> void:
-		_last = layers - 1
-		marks.resize(layers)
+	func _init(map: DescentMap) -> void:
+		_map = map
+		marks.resize(map.layers.size())
 
 	## Une issue tirée : palier avant et après ; `wild` : pendant la frénésie.
 	func note(out: DescentRules.Outcome, before: int, after: int, wild: bool) -> void:
@@ -35,7 +36,7 @@ class Trail:
 			marks[slot(before)] |= SNAGGED
 
 	func slot(level: int) -> int:
-		return mini(level / DescentRules.LAYER, _last)
+		return _map.layer_index(level)
 
 	func has(k: int, mark: int) -> bool:
 		return marks[k] & mark != 0
@@ -61,7 +62,7 @@ class Eye:
 
 ## Nombre d'yeux au palier `level`.
 static func count(level: int, map: DescentMap) -> int:
-	return mini(ceili(level / float(DescentRules.LAYER)), map.layers.size())
+	return map.layer_index(level - 1) + 1 if level > 0 else 0
 
 
 static func roll(level: int, trail: Trail, map: DescentMap, mods: DescentRules.Mods, rng: RandomNumberGenerator) -> Array[Eye]:
@@ -71,7 +72,9 @@ static func roll(level: int, trail: Trail, map: DescentMap, mods: DescentRules.M
 		eye.layer = map.layers[k]
 		var u: float = rng.randf()
 		var blood: float = NEEDLE_RATE if mods.needle > 0 else 0.0
-		if u < mods.twin:
+		if eye.layer.deep:
+			eye.kind = Kind.GOLD
+		elif u < mods.twin:
 			eye.kind = Kind.TWIN
 		elif u < mods.twin + blood:
 			eye.kind = Kind.BLOOD
@@ -86,7 +89,7 @@ static func roll(level: int, trail: Trail, map: DescentMap, mods: DescentRules.M
 				if trail.has(k, Trail.SNAGGED):
 					if not mods.tame:
 						eye.shift("accroc", -1)
-				elif not trail.has(k, Trail.WILD) and (level >= map.bottom() if k == map.layers.size() - 1 else level > (k + 1) * DescentRules.LAYER):
+				elif not trail.has(k, Trail.WILD) and (level >= map.bottom() if k == map.layers.size() - 1 else level > map.start(k + 1)):
 					eye.shift("sans accroc", 1)
 			Kind.TWIN:
 				eye.base = 2

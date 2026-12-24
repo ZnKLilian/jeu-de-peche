@@ -1,9 +1,9 @@
 class_name DescentLayer
 extends Resource
-## Une zone sous l'eau, traversée pendant la descente : son nom, sa paroi, sa lumière et les poissons qu'on y accroche.
+## Une zone sous l'eau, traversée pendant la descente : son nom, son lieu, sa lumière et les poissons qu'on y accroche.
 
-## Façon dont la paroi luit (voir shaders/descent_wall.gdshader).
-enum Beat { STEADY, BREATHES, HEART, FLICKERS, WAKES }
+## Façon dont une lueur vit (pulse, dans shaders/descent_eau.gdshaderinc).
+enum Beat { STEADY, BREATHES, HEART, FLICKERS }
 
 @export var display_name: String
 ## Couleur du nom quand on y entre.
@@ -19,14 +19,15 @@ enum Beat { STEADY, BREATHES, HEART, FLICKERS, WAKES }
 ## Rais de lune et reflets mouvants (près de la surface).
 @export_range(0.0, 1.0) var rays: float = 0.0
 
-@export_group("Paroi")
-## Matière : assets/textures/descente/<wall>_c.png et _n.png (tools/descente/parois.py).
-@export var wall: StringName
-## Demi-largeur du gouffre à cette hauteur (m).
-@export var width: float = 7.0
-## Ce qui luit dans la paroi : couleur, force, rythme ; et de combien elle se gonfle (m).
+@export_group("Lieu")
+## Lieu sculpté : assets/models/descente/<place>.glb et .json (tools/descente/<place>.py, voir DescentPlace).
+@export var place: StringName
+## Hauteur de la zone, en paliers.
+@export var span: int = 3
+## Matière de ce qui sort des parois (racines, bras) : assets/textures/descente/<skin>_c.png.
+@export var skin: StringName = &"ecorce"
+## Ce qui luit : couleur et rythme ; et de combien le sol se gonfle (m).
 @export var glow: Color = Color.WHITE
-@export var glow_energy: float = 0.0
 @export var beat: Beat = Beat.STEADY
 @export var breathe: float = 0.0
 
@@ -36,6 +37,10 @@ enum Beat { STEADY, BREATHES, HEART, FLICKERS, WAKES }
 @export var eye_max: int = 3
 ## Risque qu'un œil spécial (jumeau, sang, doré, aveugle) prenne sa place.
 @export_range(0.0, 1.0) var eye_special: float = 0.1
+
+@export_group("Profondeurs")
+## Au-delà du fond connu : sans la Ligne de crin noir, elle casse presque à coup sûr ; et les yeux y donnent de l'or.
+@export var deep: bool = false
 
 @export_group("Poissons")
 ## Espèces qui y vivent. Le rang tiré à la remontée est ramené entre le plus commun et le plus rare d'entre elles.

@@ -283,7 +283,9 @@ func _panel(r: Rect2) -> void:
 ## Colonne de gauche : les zones, la profondeur, le record et la tanière du boss.
 func _draw_gauge() -> void:
 	var n: int = map.layers.size()
-	var r := Rect2(44.0, size.y * 0.5 - 190.0, 280.0, 100.0 + 54.0 * n)
+	var row: float = minf(54.0, 500.0 / n)       # beaucoup de zones : elles se serrent
+	var small: int = 20 if row > 45.0 else 17
+	var r := Rect2(44.0, size.y * 0.5 - 190.0 - maxf(row * n - 378.0, 0.0) * 0.5, 280.0, 100.0 + row * n)
 	_panel(r)
 	var font: Font = UITheme.font(&"regular")
 	var bold: Font = UITheme.font(&"bold")
@@ -300,12 +302,12 @@ func _draw_gauge() -> void:
 	draw_line(Vector2(x, y0), Vector2(x, y0 + h), UITheme.ink(0.35), 1.6, true)
 	draw_line(Vector2(x, y0), Vector2(x, y_of.call(_depth)), UITheme.wax(), 4.0, true)
 	for k in n:
-		var top: float = y_of.call(float(k * DescentRules.LAYER))
+		var top: float = y_of.call(float(map.start(k)))
 		var here: bool = map.layer_index(level) == k
-		var seen: bool = k * DescentRules.LAYER <= maxi(best, level)
+		var seen: bool = map.start(k) <= maxi(best, level)
 		draw_line(Vector2(x - 6.0, top), Vector2(x + 6.0, top), UITheme.ink(0.7 if seen else 0.35), 1.6, true)
-		draw_string(bold if here else font, Vector2(x + 24.0, top + h / last * DescentRules.LAYER * 0.5 + 6.0), map.layers[k].display_name if seen else "…",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 23 if here else 20, map.layers[k].tint if here else UITheme.ink(0.75 if seen else 0.45))
+		draw_string(bold if here else font, Vector2(x + 24.0, top + h / last * map.layers[k].span * 0.5 + 6.0), map.layers[k].display_name if seen else "…",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, small + 3 if here else small, map.layers[k].tint if here else UITheme.ink(0.75 if seen else 0.45))
 	if lair > 0:
 		var ly: float = y_of.call(float(lair))
 		draw_line(Vector2(x - 9.0, ly), Vector2(x + 200.0, ly), Color(UITheme.ember(), 0.8), 1.8, true)

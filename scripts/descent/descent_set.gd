@@ -1,15 +1,13 @@
 class_name DescentSet
 extends Node3D
 ## Le gouffre sous une carte, vu de côté : la ligne et sa lanterne descendent de zone en zone. Construit loin sous la
-## carte, avec sa propre caméra et sa propre brume. Ici : parois, fond lointain, lanterne, poussières, caméra et
-## lumière d'ensemble ; le décor de chaque carte est dans DescentSetPond et DescentSetRiver, ce qui y vit dans
-## DescentLife ; noms, matières, couleurs et poissons des zones viennent de la DescentMap (resources/descent/).
+## carte, avec sa propre caméra et sa propre brume. Ici : le fond lointain, la surface, la lanterne, les poussières, la caméra
+## et la lumière d'ensemble. Chaque zone est un lieu sculpté (DescentPlace) ; ce qui y vit est dans DescentLife ; noms,
+## couleurs et poissons viennent de la DescentMap (resources/descent/).
 
 const STEP: float = 3.2                 ## hauteur d'un palier (m)
-const HEIGHT: float = STEP * DescentRules.LAYER   ## hauteur d'une zone (m)
 const LAMP: float = 5.0                 ## énergie de la lanterne
 const CAM_Z: float = 11.4
-const WALL: Shader = preload("res://shaders/descent_wall.gdshader")
 const ABYSS: Shader = preload("res://shaders/descent_abyss.gdshader")
 const SNOW: Shader = preload("res://shaders/descent_snow.gdshader")
 const LINE: Shader = preload("res://shaders/descent_line.gdshader")
@@ -33,7 +31,6 @@ var _line: MeshInstance3D
 var _line_mat: ShaderMaterial
 var _lamp: OmniLight3D
 var _glass: StandardMaterial3D
-var _walls: Array[ShaderMaterial] = []
 var _zones: Array[Node3D] = []          ## décor de chaque zone, caché quand on en est loin
 var _at: Node3D                         ## zone en cours de construction
 var _eyes: Array[MeshInstance3D] = []
@@ -54,15 +51,12 @@ var _strain: float = 0.0
 var _flow: float = 0.0
 ## Présences à poser une fois DescentLife prête.
 var life_later: Array[Callable] = []
-var _widths := PackedFloat32Array()
-## Saillies de chaque paroi (voir DescentShapes.wall), et parois en cours de taille.
-var _ledges_left: Array[PackedFloat32Array] = []
-var _ledges_right: Array[PackedFloat32Array] = []
-var _carving: Array[Dictionary] = []
+## Lieux sculptés, un par zone.
+var _places: Array[DescentPlace] = []
 
 
 static func for_map(m: DescentMap) -> DescentSet:
-	var out: DescentSet = DescentSetRiver.new() if m.zone == &"riviere" else DescentSetPond.new()
+	var out := DescentSet.new()
 	out.map = m
 	return out
 
@@ -70,6 +64,7 @@ static func for_map(m: DescentMap) -> DescentSet:
 func build() -> void:
 	_pal = Palette.get_default()
 	_rng.seed = 77
+	_flow = map.flow
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_COLOR
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -93,9 +88,8 @@ func build() -> void:
 		add_child(zone)
 		_zones.append(zone)
 	_build_abyss()
-	_prepare_walls()
-	_decorate()
-	_raise_walls()
+	_build_surface()
+	_build_places()
 	_at = self
 	life = DescentLife.new()
 	add_child(life)
@@ -113,13 +107,8 @@ func build() -> void:
 ## La lune du jeu n'éclaire pas le gouffre (couche de rendu 2) ; seule la lanterne y porte des ombres.
 func _adopt(g: GeometryInstance3D) -> void:
 	g.layers = 2
-	if not _lamp.shadow_enabled:
+	if _lamp != null and not _lamp.shadow_enabled:
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-## Décor propre à la carte, zone par zone.
-func _decorate() -> void:
-	pass
 
 
 # --- Matières ----------------------------------------------------------------------------
@@ -128,72 +117,10 @@ func layer(k: int) -> DescentLayer:
 	return map.layers[clampi(k, 0, map.layers.size() - 1)]
 
 
-func _wall_material(k: int) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = WALL
-	var a: DescentLayer = layer(k)
-	var b: DescentLayer = layer(k + 1)
-	for pair: Array in [["a", a], ["b", b]]:
-		var l: DescentLayer = pair[1]
-		m.set_shader_parameter("color_" + pair[0], load(TEXTURES + String(l.wall) + "_c.png"))
-		m.set_shader_parameter("relief_" + pair[0], load(TEXTURES + String(l.wall) + "_n.png"))
-		m.set_shader_parameter("glow_" + pair[0], l.glow)
-		m.set_shader_parameter("glow_energy_" + pair[0], l.glow_energy)
-		m.set_shader_parameter("beat_" + pair[0], int(l.beat))
-	m.set_shader_parameter(&"seam_y", position.y + _top(k + 1) if k < map.layers.size() - 1 else -99999.0)
-	m.set_shader_parameter(&"origin_y", position.y)
-	m.set_shader_parameter(&"breathe", a.breathe)
-	m.set_shader_parameter(&"caustics", a.rays if k == 0 else layer(0).rays * 0.6 if k == 1 else 0.0)
-	m.set_shader_parameter(&"caustic_color", _pal.deep_ray)
-	return m
-
-
-## Matière simple d'une forme faite ici (côtes, crocs, linteaux) : teinte, grain, et sa lueur propre.
-func _plain(color: Color, glow: Color = Color.BLACK, energy: float = 0.0, rough: float = 0.7) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	m.normal_enabled = true
-	m.normal_texture = load(TEXTURES + "pont_n.png")
-	m.normal_scale = 0.5
-	if energy > 0.0:
-		m.emission_enabled = true
-		m.emission = glow
-		m.emission_energy_multiplier = energy
-	return m
-
-
-## Forme taillée dans la matière de la zone `k`.
-func _carve(mesh: Mesh, at: Vector3, k: int, basis_: Basis = Basis.IDENTITY) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _walls[clampi(k, 0, _walls.size() - 1)]
-	mi.transform = Transform3D(basis_, at)
-	_at.add_child(mi)
-	return mi
-
-
 # --- Outils de décor -------------------------------------------------------------------------
 
 func _top(k: int) -> float:
-	return -k * HEIGHT
-
-
-## Ouvre la zone `k` : ce qui suit y sera rangé. Renvoie la hauteur de son sommet.
-func _enter(k: int) -> float:
-	_at = _zones[k]
-	return _top(k)
-
-
-## Demi-largeur libre à cette hauteur, au plan `z`.
-func _half(y: float, z: float = -2.0) -> float:
-	var f: float = clampf(-y / HEIGHT - 0.5, 0.0, map.layers.size() - 1.0)
-	return DescentShapes.half_width(lerpf(layer(int(f)).width, layer(int(f) + 1).width, smoothstep(0.25, 0.75, f - int(f))), z)
-
-
-func _put(id: String, at: Vector3, yaw: float = 0.0, s: float = 1.0, tilt: float = 0.0, roll: float = 0.0) -> MeshInstance3D:
-	return DecorModels.place(_at, id, Transform3D((Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt) * Basis(Vector3.RIGHT, roll))
-		.scaled(Vector3.ONE * s), at))
+	return -map.start(k) * STEP
 
 
 ## Lampe et son halo. `beat` : façon de vivre (DescentLayer.Beat).
@@ -210,43 +137,6 @@ func _glow(at: Vector3, color: Color, energy: float, reach: float, radius: float
 	if beat != 0:
 		_pulse.append([l, energy, beat, _rng.randf() * TAU])
 	return l
-
-
-## Saillie sculptée dans la paroi, pour porter un élément. `side` : -1 ou 1 ; `out` : avancée (m) ; `wide` : longueur.
-## Renvoie un point de son dessus. (La paroi est taillée une fois tout le décor posé.)
-func _shelf(side: float, y: float, out: float = 2.2, z: float = -2.6, wide: float = 2.0) -> Vector3:
-	y += _rng.randf_range(-0.35, 0.35)
-	var reach: float = out * _rng.randf_range(0.95, 1.2) + 0.5
-	(_ledges_left if side < 0.0 else _ledges_right).append(PackedFloat32Array([y, z, reach, wide * _rng.randf_range(1.2, 1.7),
-		_rng.randf_range(1.0, 2.0) + 0.35 * out, _rng.randf() * 50.0]))
-	return Vector3(side * (_wall_x(side, y, z) - reach * 0.62), y - 0.14, z)
-
-
-## Distance de la roche à l'axe, du côté `side`.
-func _wall_x(side: float, y: float, z: float) -> float:
-	return DescentShapes.rock(side, _widths, HEIGHT, y, z)
-
-
-## Silhouette lointaine, noyée dans la clarté du fond.
-func _far(id: String, x: float, y: float, z: float, s: float, yaw: float = 0.0, tilt: float = 0.0) -> MeshInstance3D:
-	return _put(id, Vector3(x, y, z), yaw, s, tilt)
-
-
-## Tube libre (côte, croc, racine). Points en coordonnées du gouffre.
-func _tube(points: Array[Vector3], r0: float, r1: float, material: Material, sides: int = 12, bumps: float = 0.12) -> MeshInstance3D:
-	var curve := Curve3D.new()
-	for i in points.size():
-		var pull: Vector3 = (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]) * 0.22
-		curve.add_point(points[i], -pull, pull)
-	var path := PackedVector3Array()
-	var n: int = maxi(int(curve.get_baked_length() / maxf(r0 * 0.7, 0.18)), 8)
-	for i in n + 1:
-		path.append(curve.sample_baked(curve.get_baked_length() * i / n, true))
-	var mi := MeshInstance3D.new()
-	mi.mesh = DescentShapes.tube(path, r0, r1, sides, bumps)
-	mi.material_override = material
-	_at.add_child(mi)
-	return mi
 
 
 func _eye(at: Vector3, s: float, huge: bool = false, tilt: float = 0.0) -> void:
@@ -272,11 +162,12 @@ func _motes(k: int, color: Color, amount: int, size: float, rise: float, spread:
 	p.amount = amount
 	p.lifetime = 6.0
 	p.preprocess = 6.0
-	p.position = Vector3(0.0, _top(k) - HEIGHT * 0.5, -3.0)
-	p.visibility_aabb = AABB(Vector3(-12.0, -9.0, -9.0), Vector3(24.0, 18.0, 18.0))
+	var high: float = layer(k).span * STEP
+	p.position = Vector3(0.0, _top(k) - high * 0.5, -3.0)
+	p.visibility_aabb = AABB(Vector3(-12.0, -high, -9.0), Vector3(24.0, high * 2.0, 18.0))
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	m.emission_box_extents = Vector3(spread, HEIGHT * 0.5, 3.5)
+	m.emission_box_extents = Vector3(spread, high * 0.5, 3.5)
 	m.gravity = Vector3(_flow * 0.5, rise * 0.3, 0.0)
 	m.direction = Vector3.UP
 	m.spread = 60.0
@@ -338,96 +229,135 @@ func _build_abyss() -> void:
 	cam.add_child(mi)
 
 
-func _prepare_walls() -> void:
-	for l: DescentLayer in map.layers:
-		_widths.append(l.width)
-	for i in 2:
-		_widths.append(_widths[-1] + 0.6)  # sous la dernière zone, jusqu'au fond
+func _build_places() -> void:
 	for k in map.layers.size():
-		_walls.append(_wall_material(k))
-	for i in 2:
-		_walls.append(_walls[-1])
+		var here := DescentPlace.new()
+		_zones[k].add_child(here)
+		here.build(String(map.layers[k].place), map.layers[k], position.y + _top(k), map.flow)
+		here.position.y = _top(k)
+		_animate(here, k)
+		_places.append(here)
 
 
-## Taille les deux parois dans d'autres fils : c'est le plus long, et le pêcheur est en train de s'asseoir.
-func _raise_walls() -> void:
-	for side: float in [-1.0, 1.0]:
-		var ledges: Array[PackedFloat32Array] = _ledges_left if side < 0.0 else _ledges_right
-		var job := {"side": side, "out": []}
-		job["task"] = WorkerThreadPool.add_task(func() -> void: job["out"] = DescentShapes.wall(side, _widths, HEIGHT, ledges), true)
-		_carving.append(job)
+## Ce qui bouge dans un lieu sculpté, et ce qui y guette (clés de son .json, voir DescentPlace).
+func _animate(here: DescentPlace, k: int) -> void:
+	var d: Dictionary = here.data
+	for l: Node in here.get_children():
+		if l is OmniLight3D and l.has_meta(&"beat"):
+			_pulse.append([l, (l as OmniLight3D).light_energy, l.get_meta(&"beat"), _rng.randf() * TAU])
+	for o: Array in d.get("tourne", []):   # objet, puis tours par seconde
+		var axle := Node3D.new()
+		axle.position = Vector3(o[1], o[2], o[3])
+		axle.rotation.y = o[4]
+		here.add_child(axle)
+		DecorModels.place(axle, o[0], Transform3D(Basis.from_scale(Vector3.ONE * float(o[5])), Vector3.ZERO))
+		_spin.append([axle, Vector3.BACK, o[6]])
+	for o: Array in d.get("balance", []):   # objet pendu par son origine, puis amplitude
+		var pivot := Node3D.new()
+		pivot.position = Vector3(o[1], o[2], o[3])
+		here.add_child(pivot)
+		DecorModels.place(pivot, o[0], Transform3D(Basis(Vector3.UP, o[4]).scaled(Vector3.ONE * float(o[5])), Vector3.ZERO))
+		_sway.append([pivot, o[6], _rng.randf_range(0.6, 1.1), _rng.randf() * TAU])
+	for o: Array in d.get("follets", []):   # feux errants : milieu, rayon, vitesse
+		var pivot := Node3D.new()
+		pivot.position = Vector3(o[0], o[1], o[2])
+		here.add_child(pivot)
+		_at = here
+		_glow(Vector3(o[3], 0.3, 0.0), here.tint(here.data.get("teinte", "lueur")), 1.2, 4.2, 0.8, DescentLayer.Beat.BREATHES, pivot)
+		_spin.append([pivot, Vector3(0.3, 1.0, 0.2).normalized(), o[4]])
+	for o: Array in d.get("yeux", []):
+		_at = _zones[k]
+		_eye(Vector3(o[0], _top(k) + float(o[1]), o[2]), o[3], o[4], o[5])
+	var dust: Array = d.get("poussieres", [])
+	if not dust.is_empty():
+		_motes(k, here.tint(dust[3]) if dust.size() > 3 else layer(k).glow, dust[0], dust[1], dust[2])
+	if d.has("porte"):
+		_at = _zones[k]
+		_gate_rays(Vector3(d["porte"][0], _top(k) + float(d["porte"][1]), d["porte"][2]), _pal.deep_glow_pale)
+	for o: Array in d.get("noyes", []):
+		life_later.append(_drowned_at.bind(_zones[k], Vector3(o[0], _top(k) + float(o[1]), o[2])))
+	for o: Array in d.get("griffes", []):
+		life_later.append(_claw_at.bind(_zones[k], o[0], _top(k) + float(o[1]), o[2]))
+	for o: Array in d.get("tentacules", []):
+		life_later.append(_root_at.bind(_zones[k], o[0], _top(k) + float(o[1]), o[2], o[3], k))
 
 
-## Pose les parois terminées. `wait` : la descente commence, il les faut maintenant.
-func finish_walls(wait: bool = true) -> void:
-	for job: Dictionary in _carving.duplicate():
-		if not wait and not WorkerThreadPool.is_task_completed(job["task"]):
-			continue
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-		_carving.erase(job)
-		var pieces: Array = job["out"]
-		for k in pieces.size():
-			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pieces[k])
-			_at = _zones[mini(k, _zones.size() - 1)]
-			_adopt(_carve(mesh, Vector3.ZERO, k))
-
-
-func _exit_tree() -> void:
-	for job: Dictionary in _carving:
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-	_carving.clear()
-
-
-## Surface vue d'en dessous : la lune la traverse en nappe mouvante, et des rais tombent.
-func _build_surface() -> void:
-	_at = _zones[0]
+## Rais qui s'échappent de la porte et tournent lentement.
+func _gate_rays(at: Vector3, color: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 11:   # vers le haut seulement : en bas, il y a l'escalier, puis une autre zone
+		var a: float = PI * (0.03 + 0.94 * k / 10.0)
+		var w: float = _rng.randf_range(0.04, 0.11)
+		var reach: float = _rng.randf_range(9.0, 17.0)
+		for v: Array in [[0.0, 0.0, 0.26], [a - w, reach, 0.0], [a + w, reach, 0.0]]:
+			st.set_color(Color(color, v[2]))
+			st.add_vertex(Vector3(cos(v[0]), sin(v[0]), 0.0) * float(v[1]))
 	var mi := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(80.0, 60.0)
-	mi.mesh = plane
+	mi.mesh = st.commit()
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = _pal.deep_surface
+	m.disable_fog = true
 	mi.material_override = m
-	mi.position = Vector3(0.0, 2.6, -18.0)
+	mi.position = at
 	_at.add_child(mi)
-	var img := Image.create(48, 96, false, Image.FORMAT_RGBA8)   # rai : bords fondus, s'éteint vers le bas
-	for py in 96:
-		for px in 48:
-			var across: float = sin(PI * (px + 0.5) / 48.0)
-			img.set_pixel(px, py, Color(_pal.deep_ray, across * across * pow(1.0 - py / 95.0, 1.3) * smoothstep(0.0, 22.0, py) * 0.30))
-	var ramp := ImageTexture.create_from_image(img)
-	for k in 9:
+
+
+## Place libre entre la ligne et le décor, du côté `side`, pour ce qui nage (m).
+func room(side: float, y: float, z: float) -> float:
+	var k: int = map.layer_index(-y / STEP)
+	return _places[k].room(side, y - _top(k), z)
+
+
+## Surface vue d'en dessous : une fenêtre sur la nuit et sa lune, brisée par les rides, et des rais qui en tombent.
+func _build_surface() -> void:
+	_at = _zones[0]
+	var ripple := NoiseTexture2D.new()
+	ripple.width = 256
+	ripple.height = 256
+	ripple.seamless = true
+	ripple.normalize = true
+	var f := FastNoiseLite.new()
+	f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	f.frequency = 0.022
+	f.fractal_octaves = 3
+	f.domain_warp_enabled = true
+	f.domain_warp_amplitude = 26.0
+	ripple.noise = f
+	var mi := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(120.0, 90.0)
+	mi.mesh = plane
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/descent_surface.gdshader")
+	m.set_shader_parameter(&"ripple", ripple)
+	m.set_shader_parameter(&"sky", _pal.deep_surface)
+	m.set_shader_parameter(&"moon_color", _pal.deep_glow_pale)
+	m.set_shader_parameter(&"deep", layer(0).water)
+	mi.material_override = m
+	mi.position = Vector3(0.0, 2.6, -30.0)
+	_at.add_child(mi)
+	for k in 6:
 		var ray := MeshInstance3D.new()
 		var q := QuadMesh.new()
-		q.size = Vector2(_rng.randf_range(0.6, 2.8), 19.0)
+		q.size = Vector2(_rng.randf_range(2.6, 5.2), 15.0)
+		q.center_offset = Vector3(0.0, -7.5, 0.0)
 		ray.mesh = q
-		var rm := StandardMaterial3D.new()
-		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rm.albedo_texture = ramp
-		rm.disable_fog = true
-		rm.texture_repeat = false
+		var rm := ShaderMaterial.new()
+		rm.shader = preload("res://shaders/descent_rai.gdshader")
+		rm.set_shader_parameter(&"ripple", ripple)
+		rm.set_shader_parameter(&"tint", _pal.deep_ray)
+		rm.set_shader_parameter(&"seed", _rng.randf())
+		rm.set_shader_parameter(&"strength", _rng.randf_range(0.10, 0.22))
 		ray.material_override = rm
-		ray.position = Vector3(-7.5 + k * 1.9 + _rng.randf_range(-0.6, 0.6), -6.8, _rng.randf_range(-14.0, -1.6))
+		ray.position = Vector3(-9.0 + k * 3.0 + _rng.randf_range(-0.8, 0.8), 2.5, -2.5 - (k * 5 % 7) * 2.0)
 		ray.rotation.z = 0.20
 		_at.add_child(ray)
-		_sway.append([ray, 0.035, _rng.randf_range(0.2, 0.5), _rng.randf() * TAU])
-
-
-## Seuil entre deux zones : la roche se resserre autour de la ligne, à des hauteurs différentes de chaque côté.
-func _lips(k: int, gap: float = 2.6) -> float:
-	var y: float = _enter(k) + 0.2
-	for side: float in [-1.0, 1.0]:
-		for z: float in [-2.8, -8.0]:
-			var at: float = y + _rng.randf_range(-0.7, 0.7)
-			var reach: float = _wall_x(side, at, z) - gap - (0.2 if z > -5.0 else 1.8) - _rng.randf_range(0.0, 0.8)
-			(_ledges_left if side < 0.0 else _ledges_right).append(PackedFloat32Array([at, z, reach, _rng.randf_range(3.6, 5.0),
-				_rng.randf_range(2.4, 3.6), _rng.randf() * 50.0]))
-	return y
+		_sway.append([ray, 0.03, _rng.randf_range(0.10, 0.25), _rng.randf() * TAU])
 
 
 # --- Lanterne et poussières --------------------------------------------------------------------
@@ -572,7 +502,8 @@ func restore(from: float = 0.0) -> void:
 
 
 func _cam_goal() -> Vector3:
-	return Vector3(0.0, -_cam_level * STEP - 1.3, CAM_Z + panic * 0.8)
+	# Tout au fond, elle reste au-dessus du sol.
+	return Vector3(0.0, maxf(-_cam_level * STEP - 1.3, -map.bottom() * STEP - 0.1), CAM_Z + panic * 0.8)
 
 
 ## Force d'une lueur à cet instant, selon sa façon de vivre.
@@ -591,8 +522,6 @@ func _alive(beat: int, phase: float) -> float:
 func _process(delta: float) -> void:
 	if hook == null:
 		return
-	if not _carving.is_empty():
-		finish_walls(false)
 	_time += delta
 	_cam_level = lerpf(_cam_level, level, 1.0 - exp(-7.0 * delta))
 	shake = move_toward(shake, 0.0, delta * 2.2)
@@ -657,10 +586,10 @@ func _move_camera(delta: float) -> void:
 
 ## L'eau, la brume et la clarté du fond glissent d'une zone à l'autre ; loin de là, le décor s'éteint.
 func _light() -> void:
-	var f: float = _cam_level / DescentRules.LAYER
-	var a: DescentLayer = layer(int(f))
-	var b: DescentLayer = layer(int(f) + 1)
-	var w: float = smoothstep(0.72, 1.0, f - floorf(f))
+	var k: int = map.layer_index(_cam_level)
+	var a: DescentLayer = layer(k)
+	var b: DescentLayer = layer(k + 1)
+	var w: float = smoothstep(a.span - 0.85, float(a.span), _cam_level - map.start(k))
 	var water: Color = a.water.lerp(b.water, w).lerp(_pal.deep_frenzy, panic * 0.55)
 	var far: Color = a.abyss.lerp(b.abyss, w).lerp(_pal.ui_ember, panic * 0.6)
 	var ambient: float = lerpf(a.light, b.light, w)
@@ -675,20 +604,31 @@ func _light() -> void:
 	_abyss.set_shader_parameter(&"glow_height", lerpf(a.abyss_from, b.abyss_from, w))
 	_abyss.set_shader_parameter(&"rays", lerpf(a.rays, b.rays, w))
 	_abyss.set_shader_parameter(&"drift", _flow)
+	RenderingServer.global_shader_parameter_set(&"abyss_deep", _linear(water))
+	RenderingServer.global_shader_parameter_set(&"abyss_light", _linear(far * gain * (1.0 + 0.9 * _punch) * lerpf(1.0, beat, 0.35)))
+	RenderingServer.global_shader_parameter_set(&"abyss_height", lerpf(a.abyss_from, b.abyss_from, w))
 	_snow.set_shader_parameter(&"tint", far.lightened(0.2))
 	var at: Vector3 = to_global(hook.position) if is_inside_tree() else hook.position
 	_snow.set_shader_parameter(&"hook", at if not _broken else at + Vector3(0.0, -60.0, 0.0))
-	for m: ShaderMaterial in _walls:
-		m.set_shader_parameter(&"hook", at)
+	for m: ShaderMaterial in _places[k].materials:
 		m.set_shader_parameter(&"haste", panic)
-	for k in _zones.size():
-		_zones[k].visible = absf(k + 0.5 - f) < 1.75 or (k == _zones.size() - 1 and f >= k)
+	# Loin de la caméra, une zone s'éteint.
+	for i in _zones.size():
+		var top: float = _top(i)
+		_zones[i].visible = cam.position.y < top + 7.0 and cam.position.y > top - layer(i).span * STEP - 7.0
+
+
+
+## Une couleur telle que la lisent les shaders.
+static func _linear(c: Color) -> Vector3:
+	var l: Color = c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
 
 
 # --- Présences (posées une fois DescentLife prête) ---------------------------------------------
 
 func _drowned_at(zone: Node3D, at: Vector3) -> void:
-	life.add_drowned(zone, at + Vector3(0.0, 0.75, 0.0))
+	life.add_drowned(zone, at + Vector3(0.0, 0.72, 0.0))
 
 
 func _claw_at(zone: Node3D, side: float, y: float, s: float) -> void:

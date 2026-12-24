@@ -252,7 +252,7 @@ func debug_fish(zone: StringName, rng: RandomNumberGenerator) -> FishData:
 	var level: int = rng.randi_range(1, 18)
 	var found: float = 1.0 + luck()
 	var map: DescentMap = descent(zone)
-	found *= EyeRules.luck(EyeRules.roll(level, EyeRules.Trail.new(map.layers.size()), map, descent_mods(), rng))
+	found *= EyeRules.luck(EyeRules.roll(level, EyeRules.Trail.new(map), map, descent_mods(), rng))
 	return draw_fish(zone, level, DescentRules.rank(found, rng), {}, rng)
 
 
@@ -377,6 +377,7 @@ func descent_mods() -> DescentRules.Mods:
 	m.tame = RunState.effect(&"eye_tame") > 0.0
 	m.twin = RunState.effect(&"eye_twin")
 	m.needle = int(RunState.effect(&"eye_blood"))
+	m.hair = RunState.effect(&"deep_line") > 0.0
 	return m
 
 
