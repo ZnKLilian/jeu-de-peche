@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"colporteur"
+display_name = "Colporteur"
+rarity = &"spectral"
+zone = &"etang"
+base_value = 7.5
+size_min_cm = 130.0
+size_max_cm = 230.0
+weight_factor = 28.0
+length = 1.3
+height_ratio = 0.38
+width_ratio = 0.24
+pattern = 1
+color_back = Color(0.1176, 0.0863, 0.0627, 1)
+color_side = Color(0.2902, 0.2118, 0.1333, 1)
+color_belly = Color(0.5412, 0.4314, 0.2902, 1)
+color_fin = Color(0.2275, 0.1647, 0.1098, 1)
+color_pattern = Color(0.9412, 0.7059, 0.3686, 1)
+tone = 0.0598

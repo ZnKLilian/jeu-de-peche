@@ -17,7 +17,7 @@ var _zone: PondZone
 var _pal: Palette
 var _rng := RandomNumberGenerator.new()
 var _glow: LowPolyMesh
-var _pearls: LowPolyMesh
+var _pearls: SmoothMesh
 var _lamps: Array[OmniLight3D] = []
 var _bell: Node3D
 var _bell_t: float = -1.0
@@ -31,7 +31,7 @@ func build(zone: PondZone) -> void:
 	_pal = Palette.get_default()
 	_rng.seed = 4242
 	_glow = LowPolyMesh.new()
-	_pearls = LowPolyMesh.new()
+	_pearls = SmoothMesh.new()
 	_build_talent_tree(zone.village_sites[&"talents"])
 	_build_museum(zone.village_sites[&"musee"])
 	_build_workshop(zone.village_sites[&"atelier"])
@@ -50,7 +50,9 @@ static func pearl_material(pal: Palette) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.55
+	mat.roughness = 0.22
+	mat.rim_enabled = true
+	mat.rim = 0.6
 	mat.emission_enabled = true
 	mat.emission = pal.panel.lerp(pal.flower_violet, 0.18)
 	mat.emission_energy_multiplier = 0.25
@@ -153,10 +155,19 @@ func _block_at(t: Transform3D, local: Vector3, radius: float) -> void:
 
 
 ## Perle suspendue à un fil sous `hook`.
-func _hanging_pearl(b: LowPolyMesh, hook: Vector3, drop: float, r: float) -> void:
-	LowPolyShapes.limb(b, hook, hook - Vector3(0.0, drop, 0.0), 0.012, 0.01, 4, _pal.panel.darkened(0.25))
-	LowPolyShapes.blob(_pearls, hook - Vector3(0.0, drop + r, 0.0), Vector3.ONE * r, 1,
-		_pal.panel.lerp(_pal.flower_violet, 0.12), _rng, 0.03, 0.04)
+func _hanging_pearl(b: SmoothMesh, hook: Vector3, drop: float, r: float) -> void:
+	b.limb(hook, hook - Vector3(0.0, drop, 0.0), 0.0075, 0.0065, 8, _pal.folk_rope, SmoothMesh.Matter.ROPE)
+	b.lathe(PackedVector2Array([Vector2(r * 0.34, -r * 0.10), Vector2(r * 0.30, r * 0.06), Vector2(0.012, r * 0.22)]), 14, _pal.fisher_brass,
+		SmoothMesh.Matter.METAL,
+		Transform3D(Basis.IDENTITY, hook - Vector3(0.0, drop + r * 0.02, 0.0)))
+	_pearl(hook - Vector3(0.0, drop + r, 0.0), r)
+
+
+## Grosse perle luisante. (L'ancienne boule à facettes tirait ses bosses au hasard : on garde ces tirages, pour que le
+## décor semé ensuite ne change pas de place.)
+func _pearl(at: Vector3, r: float) -> void:
+	LowPolyShapes.blob(LowPolyMesh.new(), at, Vector3.ONE * r, 1, _pal.panel, _rng, 0.03, 0.04)
+	_pearls.blob(at, Vector3.ONE * r, _pal.panel.lerp(_pal.flower_violet, 0.12), SmoothMesh.Matter.PAINT, 16, 0.02)
 
 
 # --- Arbre des talents ---------------------------------------------------------------
@@ -170,16 +181,16 @@ func _build_talent_tree(t: Transform3D) -> void:
 		_block_at(t, Vector3(cos(a), 0.0, sin(a)) * 1.7, 0.45)
 	_zone.block(Vector2(t.origin.x, t.origin.z), 1.45)
 	# Perles accrochées sous les trois maîtresses branches (Pêcheur, Fortune, Marchand).
-	var threads := LowPolyMesh.new()
+	var threads := SmoothMesh.new()
 	for a: float in [PI * 0.95, PI * 0.5, PI * 0.05]:
 		var out := Vector3(cos(a), 0.0, sin(a))
 		for j in 3:
 			var side: Vector3 = out.cross(up) * (j - 1) * 1.3
 			var hook: Vector3 = t * (out * (3.4 + _rng.randf_range(-0.4, 0.9)) + side + up * 6.8)
 			_hanging_pearl(threads, hook, _rng.randf_range(1.2, 1.75), _rng.randf_range(0.13, 0.18))
-	_done(threads)
+	LowPolyShapes.make_instance(self, threads.commit())
 	# La perle du pupitre de pierre.
-	LowPolyShapes.blob(_pearls, t * Vector3(0.0, 1.14, -2.42), Vector3.ONE * 0.12, 1, _pal.panel.lerp(_pal.flower_violet, 0.12), _rng, 0.02, 0.03)
+	_pearl(t * Vector3(0.0, 1.14, -2.42), 0.12)
 	_block_at(t, Vector3(0.0, 0.0, -2.5), 0.45)
 	_lamp(t * Vector3(0.0, 4.2, -1.2), 1.4, 5.5, _pal.panel.lerp(_pal.flower_violet, 0.3).darkened(0.1))
 	_add_place(&"talents", "Arbre des talents", &"tree", t * Vector3(0.0, 0.0, -3.6), t * Vector3(0.0, 2.0, 0.0))
@@ -224,7 +235,7 @@ func _build_board(t: Transform3D) -> void:
 	# Le panneau lui-même arrête le passage entre les poteaux.
 	for k in 5:
 		_block_at(t, Vector3(-0.8 + 0.4 * k, 0.0, 0.0), 0.3)
-	LowPolyShapes.blob(_pearls, t * Vector3(0.0, 2.17, -0.1), Vector3.ONE * 0.09, 1, _pal.panel.lerp(_pal.flower_violet, 0.12), _rng, 0.02, 0.03)
+	_pearl(t * Vector3(0.0, 2.17, -0.1), 0.09)
 	_add_place(&"defis", "Tableau des défis", &"board", t * Vector3(0.0, 0.0, -1.3), t * Vector3(0.0, 1.4, 0.0))
 
 

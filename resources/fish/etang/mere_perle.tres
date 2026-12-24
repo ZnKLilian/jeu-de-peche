@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"mere_perle"
+display_name = "Mère-Perle"
+rarity = &"englouti"
+zone = &"etang"
+base_value = 7.5
+size_min_cm = 110.0
+size_max_cm = 200.0
+weight_factor = 24.0
+length = 1.2
+height_ratio = 0.44
+width_ratio = 0.3
+pattern = 1
+color_back = Color(0.4157, 0.3529, 0.4235, 1)
+color_side = Color(0.8039, 0.7216, 0.7529, 1)
+color_belly = Color(0.9412, 0.9020, 0.8784, 1)
+color_fin = Color(0.8863, 0.8235, 0.8392, 1)
+color_pattern = Color(0.4784, 0.6902, 0.8784, 1)
+tone = 0.4794

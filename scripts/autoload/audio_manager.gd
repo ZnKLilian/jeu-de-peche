@@ -73,6 +73,10 @@ func _ready() -> void:
 	_streams[&"record"] = _kept(&"record", func() -> AudioStreamWAV: return _chime([783.99, 1046.5, 1318.51], 0.09, 0.8, 0.16))
 	_streams[&"rate"] = _kept(&"rate", func() -> AudioStreamWAV: return _chime([392.0, 329.63], 0.16, 0.6, 0.16))
 	_streams[&"casse"] = _kept(&"casse", func() -> AudioStreamWAV: return _snap())
+	_streams[&"battement"] = _kept(&"battement", func() -> AudioStreamWAV: return _heartbeat())
+	_streams[&"grondement"] = _kept(&"grondement", func() -> AudioStreamWAV: return _growl())
+	_streams[&"dechirure"] = _kept(&"dechirure", func() -> AudioStreamWAV: return _rip())
+	_streams[&"souffle_proche"] = _kept(&"souffle_proche", func() -> AudioStreamWAV: return _near_breath())
 	_streams[&"clac"] = _kept(&"clac", func() -> AudioStreamWAV: return _clack())
 	_streams[&"caisse"] = _kept(&"caisse", func() -> AudioStreamWAV: return _chime([1567.98, 2093.0, 1760.0, 2349.32, 2637.02, 3135.96], 0.045, 0.7, 0.12))
 	_streams[&"achat"] = _kept(&"achat", func() -> AudioStreamWAV: return _chime([659.25, 987.77, 1318.51], 0.05, 0.4, 0.15))
@@ -733,6 +737,68 @@ func _battoir() -> AudioStreamWAV:
 	for i in range(buf.size() - 1, echo - 1, -1):
 		buf[i] += buf[i - echo] * 0.32
 	return _normalized(buf, 0.8)
+
+
+## Un cœur énorme, sous l'eau : deux coups sourds.
+func _heartbeat() -> AudioStreamWAV:
+	var buf := _buffer(0.9)
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var s: float = 0.0
+		for hit: Array in [[0.0, 1.0], [0.24, 0.7]]:
+			var u: float = t - float(hit[0])
+			if u > 0.0:
+				s += float(hit[1]) * sin(TAU * (52.0 * u - 34.0 * u * u)) * exp(-u * 11.0) * (1.0 - exp(-u * 220.0))
+		buf[i] = s
+	return _normalized(buf, 0.75)
+
+
+## Un grondement qui monte du fond : voix trop grave, hachée, noyée dans le bruit.
+func _growl() -> AudioStreamWAV:
+	var buf := _buffer(3.6)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var env: float = smoothstep(0.0, 0.9, t) * (1.0 - smoothstep(2.2, 3.6, t))
+		phase += TAU * (41.0 + 9.0 * sin(TAU * 0.35 * t) + 3.0 * sin(TAU * 6.3 * t)) / RATE
+		var throat: float = pow(0.5 + 0.5 * sin(phase), 6.0) * 2.0 - 0.6
+		var rasp: float = _rng.randf_range(-1.0, 1.0) * pow(0.5 + 0.5 * sin(phase * 0.5), 2.0)
+		lp += (throat + rasp * 0.9 - lp) * 0.10
+		lp2 += (lp - lp2) * 0.22
+		buf[i] = lp2 * env
+	return _normalized(buf, 0.8)
+
+
+## Ce qui cède : fibres qui claquent, puis l'arrachement.
+func _rip() -> AudioStreamWAV:
+	var buf := _buffer(0.75)
+	var lp: float = 0.0
+	var snap: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		if _rng.randf() < 0.0035 * (1.0 + 4.0 * t):
+			snap = _rng.randf_range(0.5, 1.0)
+		snap *= 0.992
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.55, 0.12, t / 0.75)
+		buf[i] = lp * (0.25 + snap) * (1.0 - exp(-t * 60.0)) * exp(-t * 3.4) + 0.6 * sin(TAU * 74.0 * t) * exp(-t * 9.0)
+	return _normalized(buf, 0.6)
+
+
+## Une inspiration, tout près, par une gorge immense.
+func _near_breath() -> AudioStreamWAV:
+	var buf := _buffer(3.2)
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	for i in buf.size():
+		var t: float = float(i) / RATE
+		var env: float = smoothstep(0.0, 1.3, t) * (1.0 - smoothstep(1.4, 1.7, t)) + 1.2 * smoothstep(1.75, 1.95, t) * (1.0 - smoothstep(2.1, 3.2, t))
+		var cut: float = 0.03 + 0.10 * smoothstep(0.0, 1.4, t) * (1.0 - smoothstep(1.4, 2.0, t))
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * cut
+		lp2 += (lp - lp2) * 0.3
+		buf[i] = (lp2 * (1.0 + 0.5 * sin(TAU * 23.0 * t)) + 0.10 * sin(TAU * 47.0 * t)) * env
+	return _normalized(buf, 0.7)
 
 
 func _creak() -> AudioStreamWAV:

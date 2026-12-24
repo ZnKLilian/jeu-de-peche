@@ -36,8 +36,10 @@ static func bump(t: float, a: float, b: float) -> float:
 
 
 ## Enveloppe d'un geste de durée `dur` : montée en `fade_in`, descente en `fade_out`.
+## Un vrai geste part vite et se pose lentement : la montée est plus vive au début qu'à la fin.
 static func envelope(t: float, dur: float, fade_in: float, fade_out: float) -> float:
-	return smoothstep(0.0, fade_in, t) * (1.0 - smoothstep(dur - fade_out, dur, t))
+	var rise: float = pow(clampf(t / fade_in, 0.0, 1.0), 0.8)
+	return smoothstep(0.0, 1.0, rise) * (1.0 - smoothstep(dur - fade_out, dur, t))
 
 
 ## Courbe passant par des clés (instant, x, y), sans cassure ; `t_in` et `t_out` sont les vitesses aux extrémités.

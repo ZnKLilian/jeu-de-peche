@@ -22,6 +22,8 @@ var bobber: Node3D
 var in_game: bool = false
 ## Menace imposée par les essais automatiques (0 à 1), ou -1.
 var forced: float = -1.0
+## 1 : il n'est plus derrière les montagnes (dernier degré de la remontée : il est sous l'eau).
+var away: float = 0.0
 
 ## Direction horizontale (x, z) de la silhouette, vue du centre de la vallée.
 var dir: Vector2 = Vector2(0.0, -1.0)
@@ -187,7 +189,7 @@ func _push(delta: float = 0.0) -> void:
 	if _rig == null or body == null or camera == null:
 		return
 	var state: Dictionary = {"dir": dir, "rise": presence, "open": _open, "eyes": _eyes, "gaze": _gaze,
-		"agitation": _agitation, "glow": presence * _open * (1.0 - sunk()), "hidden": sunk()}
+		"agitation": _agitation, "glow": presence * _open * (1.0 - maxf(sunk(), away)), "hidden": maxf(sunk(), away)}
 	body.apply(state, camera.global_position, _rig, delta)
 	_rig.apply_watcher(state, (body.eye_world(0) - camera.global_position).normalized())
 
@@ -213,6 +215,6 @@ func _on_round_ended(report: Dictionary) -> void:
 		presence = minf(presence, 0.45)
 
 
-func _on_fish_caught(fish: FishData, _value: BigNumber, _perfect: bool) -> void:
-	if Rarities.rank(fish.rarity) >= Rarities.rank(&"rare"):
+func _on_fish_caught(_fish: FishData, _value: BigNumber, _perfect: bool) -> void:
+	if Rarities.rank(EconomyManager.last_rarity) >= Rarities.rank(&"rare"):
 		_stare = maxf(_stare, 2.0)

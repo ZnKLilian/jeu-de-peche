@@ -25,7 +25,8 @@ const HAIR_SNAP: float = 0.28
 ## Risque de casse multiplié tant que le boss rôde.
 const BOSS_RISK: float = 1.25
 ## Cote de chaque rang : « 1 sur N ».
-const ODDS: Array[float] = [1.0, 4.0, 15.0, 80.0, 900.0, 9000.0]
+const ODDS: Array[float] = [1.0, 4.0, 15.0, 35.0, 80.0, 270.0, 900.0, 2800.0, 9000.0, 20000.0, 45000.0, 100000.0, 220000.0,
+	500000.0, 1000000.0]
 
 
 ## Ce que le matériel, les objets, les talents et le moment changent aux chances.
@@ -73,7 +74,7 @@ static func draw(level: int, frenzy: bool, rng: RandomNumberGenerator, mods: Mod
 	return Outcome.DOWN
 
 
-## Rang (0 à 5) obtenu avec une chance `luck`.
+## Rang (0 à 14, voir Rarities.ORDER) obtenu avec une chance `luck`.
 static func rank(luck: float, rng: RandomNumberGenerator) -> int:
 	var r: float = rng.randf()
 	var best: int = 0

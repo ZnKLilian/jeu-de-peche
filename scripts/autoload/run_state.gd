@@ -371,9 +371,9 @@ func _on_fish_caught(fish: FishData, value: BigNumber, perfect: bool) -> void:
 	GameState.max_stat("best_run_earned", (stats["earned"] as BigNumber).to_float())
 	var best: Dictionary = stats.get("best", {})
 	if best.is_empty() or value.compare(best["value"]) > 0:
-		stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": fish.rarity, "value": value}
+		stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": EconomyManager.last_rarity, "value": value}
 	# Plume de héron : une prise Rare ou mieux rend un lancer.
-	if round_open and effect(&"rare_refund") > 0.0 and Rarities.rank(fish.rarity) >= Rarities.rank(&"rare"):
+	if round_open and effect(&"rare_refund") > 0.0 and Rarities.rank(EconomyManager.last_rarity) >= Rarities.rank(&"rare"):
 		_refund_cast(&"rare_refund")
 
 
@@ -699,7 +699,7 @@ func from_save(d: Variant) -> void:
 		var b: Variant = s.get("best", {})
 		var fish: FishData = EconomyManager.fish_by_id(StringName(str(b.get("id", "")))) if b is Dictionary else null
 		if fish != null:
-			stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": fish.rarity,
+			stats["best"] = {"id": fish.id, "name": fish.display_name, "rarity": Rarities.best(fish.rarity, StringName(str(b.get("rarity", "")))),
 				"value": BigNumber.from_save(b.get("value", 0))}
 	_prepare_round(clampi(int(data.get("round", 1)), 1, ROUNDS))
 	if bool(data.get("open", true)):

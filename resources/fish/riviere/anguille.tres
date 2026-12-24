@@ -6,7 +6,7 @@
 script = ExtResource("1_fish")
 id = &"anguille"
 display_name = "Anguille"
-rarity = &"rare"
+rarity = &"precieux"
 zone = &"riviere"
 base_value = 5.0
 size_min_cm = 50.0
@@ -25,3 +25,4 @@ color_side = Color(0.44, 0.42, 0.28, 1)
 color_belly = Color(0.82, 0.78, 0.6, 1)
 color_fin = Color(0.3, 0.3, 0.22, 1)
 color_pattern = Color(0.36, 0.34, 0.24, 1)
+tone = 0.0521

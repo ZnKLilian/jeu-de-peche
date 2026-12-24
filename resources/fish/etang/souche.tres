@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"souche"
+display_name = "Souche"
+rarity = &"abyssal"
+zone = &"etang"
+base_value = 7.5
+size_min_cm = 120.0
+size_max_cm = 210.0
+weight_factor = 30.0
+length = 1.25
+height_ratio = 0.36
+width_ratio = 0.29
+pattern = 1
+color_back = Color(0.1412, 0.1020, 0.0706, 1)
+color_side = Color(0.3294, 0.2510, 0.1882, 1)
+color_belly = Color(0.5412, 0.4471, 0.3294, 1)
+color_fin = Color(0.2431, 0.1804, 0.1255, 1)
+color_pattern = Color(0.7216, 0.8784, 0.7843, 1)
+tone = 0.0234

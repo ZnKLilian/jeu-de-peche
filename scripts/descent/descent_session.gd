@@ -14,7 +14,7 @@ signal ended
 enum Step { OFF, DIVE, BUSY, HAUL, DONE }
 
 ## La fiche reste au moins ce temps (s) avant le retour, plus longtemps pour un beau rang ; un clic y revient aussitôt.
-const CARD_TIME: Array[float] = [1.5, 1.7, 2.2, 3.2, 4.5, 6.0]
+const CARD_TIME: Array[float] = [1.5, 1.7, 2.0, 2.4, 2.9, 3.3, 3.8, 4.2, 4.7, 5.1, 5.6, 6.0, 6.5, 7.0, 9.0]
 const WILD_PAUSE: float = 0.4
 
 var ui: DescentUI
@@ -374,7 +374,7 @@ func haul() -> void:
 		return
 	var info: Dictionary = draw_catch.call(depth, luck, _boss if _bitten else null)
 	var fish: FishData = info["fish"]
-	var rank: int = Rarities.rank(fish.rarity)
+	var rank: int = Rarities.rank(info["rarity"])
 	info["depth"] = depth
 	info["gold_eyes"] = EyeRules.gold(eyes)
 	info["layer"] = _map.layer_at(depth).display_name

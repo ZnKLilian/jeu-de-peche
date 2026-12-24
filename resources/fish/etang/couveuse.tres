@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"couveuse"
+display_name = "Couveuse"
+rarity = &"englouti"
+zone = &"etang"
+base_value = 7.0
+size_min_cm = 55.0
+size_max_cm = 115.0
+weight_factor = 20.0
+length = 0.9
+height_ratio = 0.32
+width_ratio = 0.24
+pattern = 1
+color_back = Color(0.1804, 0.1176, 0.0706, 1)
+color_side = Color(0.4314, 0.2902, 0.1725, 1)
+color_belly = Color(0.7529, 0.6039, 0.4078, 1)
+color_fin = Color(0.3529, 0.2275, 0.1333, 1)
+color_pattern = Color(0.9412, 0.6039, 0.2824, 1)
+tone = 0.0559

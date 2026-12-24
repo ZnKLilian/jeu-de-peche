@@ -26,16 +26,16 @@ func _build_moored_boat(river: RiverZone) -> void:
 	river.add_floater(boat, 0.0)
 	river.reserve(at, 2.4)
 	# Amarre jusqu'à un pieu du ponton, et une lanterne de passeur à la proue.
-	var rope := LowPolyMesh.new()
 	var post: Vector2 = river.dock_root() - dir * 2.0 - side * 1.1
-	LowPolyShapes.limb(rope, Vector3(post.x, 0.62, post.y), Vector3(at.x + dir.x * 1.6, 0.56, at.y + dir.y * 1.6), 0.018, 0.018, 4, _pal.sand)
-	_done(rope)
+	LowPolyShapes.make_instance(self, SmoothMesh.rope(Vector3(post.x, 0.62, post.y), Vector3(at.x + dir.x * 1.6, 0.56, at.y + dir.y * 1.6), _pal.folk_rope))
 	var bow := Vector3(at.x + dir.x * 1.75, 0.0, at.y + dir.y * 1.75)
-	var pole := LowPolyMesh.new()
-	LowPolyShapes.limb(pole, bow + Vector3(0.0, 0.5, 0.0), bow + Vector3(0.0, 1.55, 0.0) + Vector3(dir.x, 0.0, dir.y) * 0.35,
-		0.03, 0.025, 5, _pal.wood.darkened(0.2), _rng)
+	_rng.randf()  # tirage de l'ancienne perche à facettes : le décor semé ensuite ne bouge pas
+	var pole := SmoothMesh.new()
+	pole.tube(SmoothMesh.curve(PackedVector3Array([bow + Vector3(0.0, 0.42, 0.0), bow + Vector3(0.0, 1.0, 0.0) + Vector3(dir.x, 0.0, dir.y) * 0.10,
+		bow + Vector3(0.0, 1.55, 0.0) + Vector3(dir.x, 0.0, dir.y) * 0.35]), 5), PackedFloat32Array([0.036, 0.030, 0.022]), 10, _pal.wood.darkened(0.2),
+			SmoothMesh.Matter.WOOD)
 	lantern(self, _glow, bow + Vector3(0.0, 1.5, 0.0) + Vector3(dir.x, 0.0, dir.y) * 0.4, _pal)
-	_done(pole)
+	LowPolyShapes.make_instance(self, pole.commit())
 	_lamp(bow + Vector3(0.0, 1.2, 0.0) + Vector3(dir.x, 0.0, dir.y) * 0.4, 1.4, 4.0, _warm())
 
 

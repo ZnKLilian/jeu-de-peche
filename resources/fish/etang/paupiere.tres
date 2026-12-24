@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"paupiere"
+display_name = "Paupière"
+rarity = &"abyssal"
+zone = &"etang"
+base_value = 7.0
+size_min_cm = 55.0
+size_max_cm = 115.0
+weight_factor = 17.0
+length = 0.9
+height_ratio = 0.44
+width_ratio = 0.14
+pattern = 1
+color_back = Color(0.1020, 0.0392, 0.0471, 1)
+color_side = Color(0.2902, 0.1020, 0.1098, 1)
+color_belly = Color(0.4784, 0.2275, 0.2118, 1)
+color_fin = Color(0.1647, 0.0627, 0.0706, 1)
+color_pattern = Color(0.8784, 0.2510, 0.1569, 1)
+tone = 0.0127

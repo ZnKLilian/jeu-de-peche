@@ -25,3 +25,4 @@ color_side = Color(0.62, 0.66, 0.6, 1)
 color_belly = Color(0.92, 0.92, 0.88, 1)
 color_fin = Color(0.5, 0.52, 0.46, 1)
 color_pattern = Color(0.3, 0.34, 0.3, 1)
+tone = 0.1960

@@ -4,7 +4,7 @@
 
 --ombres-sommets oui : avec --jeu, ombres de contact dans les couleurs des sommets (matières partagées).
 --sol : avec --decor, hauteur du sol (0 par défaut).
---jeu : un seul maillage par os, sans matière (elle est dans materials/pecheur.tres), verre de la lanterne à part.
+--jeu : un seul maillage par os, sans matière (elle est dans le jeu), verre de la lanterne à part.
 """
 import base64
 import json

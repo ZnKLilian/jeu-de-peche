@@ -768,33 +768,35 @@ func _build_terrain() -> void:
 	var pts: Array[Vector3] = []
 	for k in flat.size():
 		pts.append(Vector3(flat[k].x, tall[k], flat[k].y))
-	# Le sol est découpé en dalles : celles qui sont hors champ ne coûtent rien. Chaque dalle garde à côté un maillage
-	# nu aux sommets partagés, pour les passes qui n'ont besoin que de la forme (profondeur, ombres).
-	var tiles: Array[LowPolyMesh] = []
-	var bare: Array[PackedInt32Array] = []
+	# Normales lisses, prises sur toute la grille : pas de couture entre les dalles.
+	var normals := PackedVector3Array()
+	normals.resize(pts.size())
+	# Le sol est découpé en dalles : celles qui sont hors champ ne coûtent rien.
+	var tiles: Array[PackedInt32Array] = []
 	for k in TERRAIN_TILES * TERRAIN_TILES:
-		tiles.append(LowPolyMesh.new())
-		bare.append(PackedInt32Array())
+		tiles.append(PackedInt32Array())
 	for j in n:
 		for i in n:
 			var k: int = (j * TERRAIN_TILES / n) * TERRAIN_TILES + i * TERRAIN_TILES / n
-			var b: LowPolyMesh = tiles[k]
 			var ia: int = j * (n + 1) + i
 			var ib: int = ia + 1
 			var ic: int = ib + n + 1
 			var id: int = ia + n + 1
-			var a: Vector3 = pts[ia]
-			var bq: Vector3 = pts[ib]
-			var c: Vector3 = pts[ic]
-			var d: Vector3 = pts[id]
-			if (i + j) % 2 == 0:
-				_ground_tri(b, a, bq, c)
-				_ground_tri(b, a, c, d)
-				bare[k].append_array([ia, ib, ic, ia, ic, id])
-			else:
-				_ground_tri(b, a, bq, d)
-				_ground_tri(b, bq, c, d)
-				bare[k].append_array([ia, ib, id, ib, ic, id])
+			var corners: Array[int] = [ia, ib, ic, ia, ic, id]
+			if (i + j) % 2 != 0:
+				corners = [ia, ib, id, ib, ic, id]
+			tiles[k].append_array(corners)
+			for t: int in [0, 3]:
+				var o: Vector3 = pts[corners[t]]
+				var up: Vector3 = (pts[corners[t + 2]] - o).cross(pts[corners[t + 1]] - o)
+				for q in 3:
+					normals[corners[t + q]] += up
+	for k in 4 * n * n:
+		_rng.randf()  # tirages de l'ancien sol à facettes : sans eux, tout le décor semé après changerait de place
+	var tints := PackedColorArray()
+	for k in pts.size():
+		normals[k] = normals[k].normalized()
+		tints.append(_grass_color(flat[k], tall[k]))
 	var mat := ShaderMaterial.new()
 	mat.shader = GROUND_SHADER
 	mat.set_shader_parameter("sand_color", _pal.sand)
@@ -808,28 +810,39 @@ func _build_terrain() -> void:
 	mat.set_shader_parameter("path_map", _path_texture)
 	mat.set_shader_parameter("path_span", path_span)
 	mat.set_shader_parameter("lattice", _lattice())
+	mat.set_shader_parameter("rock_color", _pal.rock)
+	mat.set_shader_parameter("snow_color", _pal.rock.lerp(_pal.sky, 0.3).lerp(_pal.foam, 0.7))
+	for matter: String in ["pre", "terre", "rive", "roche"]:
+		mat.set_shader_parameter(matter + "_c", load("res://assets/textures/sol/%s_c.png" % matter))
+		mat.set_shader_parameter(matter + "_n", load("res://assets/textures/sol/%s_n.png" % matter))
 	var ground := Node3D.new()
 	ground.name = "Sol"
 	add_child(ground)
-	for k in tiles.size():
-		var tile: ArrayMesh = tiles[k].commit(mat)
-		tile.shadow_mesh = _bare_mesh(bare[k], pts)
+	for corners: PackedInt32Array in tiles:
+		var tile: ArrayMesh = _tile_mesh(corners, pts, normals, tints)
+		tile.surface_set_material(0, mat)
 		LowPolyShapes.make_instance(ground, tile)
 
 
-## Maillage réduit à sa forme : sommets de la grille partagés entre triangles.
-static func _bare_mesh(corners: PackedInt32Array, pts: Array[Vector3]) -> ArrayMesh:
+## Dalle de sol : sommets de la grille partagés entre triangles.
+static func _tile_mesh(corners: PackedInt32Array, pts: Array[Vector3], normals: PackedVector3Array, tints: PackedColorArray) -> ArrayMesh:
 	var rank: Dictionary = {}
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
 	var verts := PackedVector3Array()
+	var dirs := PackedVector3Array()
+	var colors := PackedColorArray()
 	var order := PackedInt32Array()
 	for c: int in corners:
 		if not rank.has(c):
 			rank[c] = verts.size()
 			verts.append(pts[c])
+			dirs.append(normals[c])
+			colors.append(tints[c])
 		order.append(rank[c])
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = dirs
+	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = order
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -850,28 +863,6 @@ static func _lattice() -> Texture2D:
 			data[i] = r.randi() & 255
 		_lattice_texture = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_R8, data))
 	return _lattice_texture
-
-
-func _ground_tri(b: LowPolyMesh, a: Vector3, c1: Vector3, c2: Vector3) -> void:
-	var centroid: Vector3 = (a + c1 + c2) / 3.0
-	var nrm: Vector3 = (c1 - a).cross(c2 - a).normalized()
-	if nrm.y < 0.0:
-		nrm = -nrm
-	b.tri(a, c1, c2, _ground_color(centroid, nrm), Vector3.UP)
-
-
-## Couleur d'une facette. Le sable et le sentier sont peints par le shader du sol.
-func _ground_color(p: Vector3, nrm: Vector3) -> Color:
-	var col: Color
-	if p.y > 30.0:
-		col = _pal.rock.lerp(_pal.sky, 0.3).lerp(_pal.foam, clampf((p.y - 34.0) / 22.0, 0.0, 0.85))  # sommets enneigés
-	elif nrm.y < 0.72 and p.y > 1.0:
-		col = _pal.rock.lerp(_pal.grass, 0.2)
-	else:
-		col = _grass_color(Vector2(p.x, p.z), p.y)
-	col = LowPolyShapes.shade(col, _rng, 0.018)
-	col.a = _rng.randf()
-	return col
 
 
 ## Teinte de l'herbe en `p` : plages plus sombres ou plus dorées, plus froide en altitude.
@@ -949,7 +940,7 @@ func _build_stand() -> void:
 ## Crée une MultiMeshInstance3D par variante de maillage ; `spread` : semé sur toute la carte, regroupé par carrés de
 ## 30 m pour que ce qui est hors champ ou trop loin ne coûte rien.
 func _instance_variants(meshes: Array[Mesh], xforms_by_variant: Array, shadows: bool = true,
-		visibility_end: float = 0.0, spread: bool = false) -> void:
+		visibility_end: float = 0.0, spread: bool = false, visibility_begin: float = 0.0) -> void:
 	for v in meshes.size():
 		var groups: Dictionary = {}
 		for t: Transform3D in xforms_by_variant[v]:
@@ -970,6 +961,7 @@ func _instance_variants(meshes: Array[Mesh], xforms_by_variant: Array, shadows: 
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if visibility_end > 0.0:
 				mmi.visibility_range_end = visibility_end
+				mmi.visibility_range_begin = visibility_begin
 			add_child(mmi)
 
 
@@ -1312,23 +1304,9 @@ func _build_grass() -> void:
 
 ## Fleurs des champs, en nappes d'une même couleur.
 func _build_flowers() -> void:
-	var colors: Array[Color] = [_pal.panel, _pal.flower_yellow, _pal.flower_violet, _pal.accent.lightened(0.15)]
-	var meshes: Array[Mesh] = []
-	for col: Color in colors:
-		var b := LowPolyMesh.new()
-		for f in 2:
-			var foot := Vector3(0.09 * f, 0.0, 0.07 * f)
-			var head: Vector3 = foot + Vector3(0.03, 0.3 - 0.07 * f, 0.02)
-			var side := Vector3(0.016, 0.0, 0.0)
-			b.double_tri(foot - side, foot + side, head, _pal.grass.darkened(0.1), Vector3.FORWARD, 0.002)
-			for k in 5:
-				var a: float = TAU * float(k) / 5.0 + f
-				var out := Vector3(cos(a), 0.55, sin(a)) * 0.085
-				var wing := Vector3(-sin(a), 0.0, cos(a)) * 0.05
-				b.double_tri(head, head + out - wing, head + out + wing, LowPolyShapes.shade(col, _rng, 0.04), Vector3.UP, 0.002)
-			LowPolyShapes.blob(b, head + Vector3(0.0, 0.012, 0.0), Vector3(0.032, 0.028, 0.032), 0,
-				_pal.sand if col != _pal.flower_yellow else _pal.wood, null, 0.0, 0.0)
-		meshes.append(b.commit(LowPolyShapes.WIND))
+	for k in 40:
+		_rng.randf()  # tirages des anciennes fleurs à facettes : le décor semé ensuite garde sa place
+	var meshes: Array[Mesh] = WildFlowers.meshes(_pal, false)
 	var lists: Array = _empty_lists(meshes.size())
 	for patch in 150:
 		var c: Vector2 = _random_point(105.0)
@@ -1342,4 +1320,5 @@ func _build_flowers() -> void:
 				continue
 			(lists[kind] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(
 				Vector3.ONE * _rng.randf_range(0.85, 1.35)), ground_point(p)))
-	_instance_variants(meshes, lists, false, 80.0, true)
+	_instance_variants(meshes, lists, false, 16.0, true)
+	_instance_variants(WildFlowers.meshes(_pal, true), lists, false, 80.0, true, 16.0)

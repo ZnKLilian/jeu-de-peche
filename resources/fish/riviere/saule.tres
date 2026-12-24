@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"saule"
+display_name = "Saule"
+rarity = &"englouti"
+zone = &"riviere"
+base_value = 7.5
+size_min_cm = 130.0
+size_max_cm = 230.0
+weight_factor = 14.0
+length = 1.25
+height_ratio = 0.24
+width_ratio = 0.14
+pattern = 1
+color_back = Color(0.3529, 0.4314, 0.4000, 1)
+color_side = Color(0.6588, 0.7373, 0.6902, 1)
+color_belly = Color(0.8784, 0.9098, 0.8627, 1)
+color_fin = Color(0.6902, 0.7686, 0.7059, 1)
+color_pattern = Color(0.9569, 0.9725, 0.9412, 1)
+tone = 0.4661

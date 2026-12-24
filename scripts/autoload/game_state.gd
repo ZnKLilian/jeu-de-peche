@@ -23,6 +23,8 @@ var gold_earned: BigNumber = BigNumber.new()
 var upgrades: Dictionary = {}
 ## Records de taille : identifiant d'espèce → longueur (cm).
 var records: Dictionary = {}
+## Meilleure rareté obtenue par espèce : { id : rareté }.
+var best_rarity: Dictionary = {}
 ## Nombre de prises par espèce.
 var caught: Dictionary = {}
 ## Prises mutantes par espèce et mutation : « silure:dore » → nombre.
@@ -54,6 +56,7 @@ func reset() -> void:
 	gold_earned = BigNumber.new()
 	upgrades.clear()
 	records.clear()
+	best_rarity.clear()
 	caught.clear()
 	mut_caught.clear()
 	stats = {
@@ -94,6 +97,7 @@ func to_dict() -> Dictionary:
 		"gold_earned": gold_earned.to_save(),
 		"upgrades": _string_keys(upgrades),
 		"records": _string_keys(records),
+		"best_rarity": _string_keys(best_rarity),
 		"caught": _string_keys(caught),
 		"mut_caught": mut_caught.duplicate(),
 		"stats": stats.duplicate(),
@@ -117,6 +121,10 @@ func from_dict(d: Dictionary) -> void:
 		upgrades[StringName(str(k))] = maxi(int(d["upgrades"][k]), 0)
 	for k: Variant in _dict(d, "records"):
 		records[StringName(str(k))] = float(d["records"][k])
+	best_rarity.clear()
+	for k: Variant in _dict(d, "best_rarity"):
+		if Rarities.TABLE.has(StringName(str(d["best_rarity"][k]))):
+			best_rarity[StringName(str(k))] = StringName(str(d["best_rarity"][k]))
 	for k: Variant in _dict(d, "caught"):
 		caught[StringName(str(k))] = int(d["caught"][k])
 	for k: Variant in _dict(d, "mut_caught"):

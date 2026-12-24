@@ -314,8 +314,9 @@ func _dive() -> void:
 func _draw_catch(level: int, luck: float, boss: FishData) -> Dictionary:
 	var fish: FishData = boss
 	var muts: Array[StringName] = []
+	var rank: int = DescentRules.rank(luck, _rng)
 	if boss == null:
-		fish = EconomyManager.draw_fish(_spot.zone, level, DescentRules.rank(luck, _rng), _spot.weights, _rng)
+		fish = EconomyManager.draw_fish(_spot.zone, level, rank, _spot.weights, _rng)
 		muts = EconomyManager.roll_mutations(luck, _rng)
 	else:
 		_stage = BossStage.spawn(get_parent(), zone.water)
@@ -324,7 +325,7 @@ func _draw_catch(level: int, luck: float, boss: FishData) -> Dictionary:
 	if &"geant" in muts:
 		cm *= Mutations.GIANT_SIZE
 	return {"fish": fish, "mutations": muts, "length_cm": cm, "weight_kg": fish.weight_factor * pow(cm / 100.0, 3.0),
-		"perfect": _perfect, "boss": boss != null}
+		"perfect": _perfect, "boss": boss != null, "rarity": fish.rarity if boss != null else EconomyManager.catch_rarity(fish, rank)}
 
 
 ## Le poisson est présenté : la prise compte, sa valeur est versée et sa fiche s'affiche.
@@ -336,14 +337,14 @@ func _on_caught(info: Dictionary) -> void:
 	combo_changed.emit(combo, combo_multiplier())
 	var previous: float = GameState.records.get(fish.id, 0.0)
 	var value: BigNumber = EconomyManager.boss_value(fish, cm) if info["boss"] \
-		else EconomyManager.catch_value(fish, cm, _perfect, combo_multiplier(), muts)
+		else EconomyManager.catch_value(fish, cm, _perfect, combo_multiplier(), muts, info["rarity"])
 	# Hameçon double : la prise compte deux fois (pas le boss, qui vaut déjà la moitié du quota).
 	info["doubled"] = not info["boss"] and RunState.roll_double(_rng)
 	if info["doubled"]:
 		value = value.times(2.0)
 	value = value.times(float(info.get("gold_eyes", 1.0)))  # yeux dorés de la remontée
 	var rank_before: int = EconomyManager.collection_rank(fish)
-	EconomyManager.register_catch(fish, cm, _perfect, combo, value, muts)
+	EconomyManager.register_catch(fish, cm, _perfect, combo, value, muts, info["rarity"])
 	var rank_after: int = EconomyManager.collection_rank(fish)
 	info["value"] = value
 	info["first"] = previous <= 0.0
@@ -400,13 +401,43 @@ func _end_stage() -> void:
 func _spawn_offering() -> void:
 	_clear_offering()
 	var pal: Palette = Palette.get_default()
-	var b := LowPolyMesh.new()
-	LowPolyShapes.beveled_box(b, Transform3D.IDENTITY, Vector3(0.34, 0.05, 0.24), 0.02, pal.folk_wood)
-	LowPolyShapes.limb(b, Vector3(0.0, 0.02, 0.0), Vector3(0.0, 0.16, 0.0), 0.025, 0.022, 6, pal.folk_wax)
-	LowPolyShapes.beveled_box(b, Transform3D(Basis(Vector3.UP, 0.5), Vector3(0.1, 0.035, 0.05)),
-		Vector3(0.06, 0.01, 0.08), 0.004, pal.fisher_brass)
-	LowPolyShapes.blob(b, Vector3(-0.09, 0.04, -0.04), Vector3(0.04, 0.025, 0.03), 0, pal.folk_bone)
-	_offering = LowPolyShapes.make_instance(get_parent(), b.commit(LowPolyShapes.MATTE), Transform3D.IDENTITY, false)
+	var b := SmoothMesh.new()
+	for k in 5:  # rondins liés
+		var z: float = -0.100 + 0.050 * k
+		var half: float = 0.165 + 0.012 * sin(k * 2.3)
+		b.tube(PackedVector3Array([Vector3(-half, 0.0, z), Vector3(0.0, 0.004, z + 0.003), Vector3(half, 0.0, z)]), PackedFloat32Array([0.023, 0.026,
+			0.022]), 12,
+			pal.folk_wood.darkened(0.08 * (k % 2)), SmoothMesh.Matter.WOOD)
+	for x: float in [-0.110, 0.115]:
+		for turn in 2:
+			var lash := PackedVector3Array()
+			for q in 20:
+				var a: float = TAU * q / 20.0
+				lash.append(Vector3(x + 0.010 * turn, sin(a) * 0.0330, cos(a) * 0.1290))
+			b.tube(lash, PackedFloat32Array([0.0058]), 6, pal.folk_rope, SmoothMesh.Matter.ROPE, true)
+	b.lathe(PackedVector2Array([Vector2(0.050, 0.022), Vector2(0.042, 0.034), Vector2(0.027, 0.044), Vector2(0.0235, 0.090), Vector2(0.0225, 0.158),
+		Vector2(0.018, 0.163),
+		Vector2(0.0, 0.156)]), 18, pal.folk_wax, SmoothMesh.Matter.WAX, Transform3D.IDENTITY, 3)
+	for k in 6:  # coulures
+		var a2: float = k * 1.07
+		var side := Vector3(cos(a2), 0.0, sin(a2)) * 0.0235
+		b.tube(PackedVector3Array([side + Vector3(0.0, 0.158, 0.0), side * 1.10 + Vector3(0.0, 0.120, 0.0), side * 1.14 + Vector3(0.0, 0.125 - 0.012 * k,
+			0.0)]),
+			PackedFloat32Array([0.004, 0.0052, 0.0062]), 7, pal.folk_wax, SmoothMesh.Matter.WAX)
+	b.limb(Vector3(0.0, 0.154, 0.0), Vector3(0.002, 0.176, 0.0), 0.0016, 0.0010, 5, pal.text, SmoothMesh.Matter.FLESH)
+	for k in 3:  # oboles
+		var pose := Transform3D(Basis(Vector3.RIGHT, 0.12 * k) * Basis(Vector3.UP, k), Vector3(0.102 - 0.012 * k, 0.030 + 0.0062 * k, 0.050 - 0.016 * k))
+		b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.026, 0.0), Vector2(0.027, 0.0028), Vector2(0.024, 0.0050), Vector2(0.0, 0.0044)]), 18,
+			pal.fisher_brass, SmoothMesh.Matter.METAL, pose)
+	# Une arête de poisson, tête vers la bougie.
+	b.limb(Vector3(-0.140, 0.034, -0.062), Vector3(-0.056, 0.036, -0.030), 0.0026, 0.0036, 7, pal.folk_bone, SmoothMesh.Matter.BONE)
+	b.blob(Vector3(-0.047, 0.037, -0.026), Vector3(0.017, 0.010, 0.012), pal.folk_bone, SmoothMesh.Matter.BONE, 9, 0.05, Basis(Vector3.UP, -0.36))
+	for k in 6:
+		var mid: Vector3 = Vector3(-0.130, 0.034, -0.058).lerp(Vector3(-0.068, 0.036, -0.034), k / 5.0)
+		for s: float in [-1.0, 1.0]:
+			b.limb(mid, mid + Vector3(-0.010, -0.004, 0.022 * s * (0.6 + 0.4 * sin(PI * (k + 1.0) / 7.0))), 0.0018, 0.0006, 5, pal.folk_bone,
+				SmoothMesh.Matter.BONE)
+	_offering = LowPolyShapes.make_instance(get_parent(), b.commit(), Transform3D.IDENTITY, false)
 	_offering.name = "Offrande"
 	_offering.scale = Vector3.ONE * 1.5
 	var flame := OmniLight3D.new()

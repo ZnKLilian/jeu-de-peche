@@ -6,9 +6,9 @@
 script = ExtResource("1_fish")
 id = &"lamproie"
 display_name = "Lamproie"
-rarity = &"epique"
+rarity = &"fabuleux"
 zone = &"riviere"
-base_value = 6.0
+base_value = 4.5
 size_min_cm = 60.0
 size_max_cm = 100.0
 weight_factor = 3
@@ -25,4 +25,5 @@ color_side = Color(0.5, 0.48, 0.38, 1)
 color_belly = Color(0.78, 0.76, 0.68, 1)
 color_fin = Color(0.42, 0.4, 0.32, 1)
 color_pattern = Color(0.22, 0.2, 0.16, 1)
+tone = 0.0606
 eye_color = Color(0.8, 0.72, 0.4, 1)

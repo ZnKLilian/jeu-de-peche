@@ -2,20 +2,29 @@ class_name HaulShow
 extends Node3D
 ## La remontée, en trois temps :
 ## 1. les yeux du Guetteur s'ouvrent un à un dans le ciel (HaulEyes) : leurs nombres se multiplient (la chance) ;
-## 2. la ligne tire, et pour chaque rang franchi une force plus grande vient tirer avec le pêcheur, pendant que
-##    la caméra recule : épouvantails (lavandières à la Rivière), moulin, chapelle noyée, boss du lieu, main du
-##    Guetteur. Un rang modeste va vite, une longue remontée annonce déjà une belle prise ;
-## 3. le poisson jaillit, immense, puis sa mutation se joue.
+## 2. une ombre de poisson sort la première (HaulShade), et ne dit rien de la prise. Sous elle, la ligne arrache au fond
+##    une chose par degré de chance (HaulLadder, Rarities.ORDER), chacune plus énorme que la
+##    précédente. Les premières défilent, les dernières prennent leur temps : plus on approche du but, plus ça résiste.
+##    Chacune laisse sa trace à l'ombre, qui enfle et change ; c'est joué d'avance, seul le spectacle le raconte.
+##    Au tout dernier degré, plus rien ne tire, et c'est la main du Guetteur (WatcherHand) qui sort de l'eau ;
+## 3. la peau d'ombre se déchire sur le vrai poisson, immense, puis sa mutation se joue.
 
-const FORCES := {
-	&"etang": ["À la main", "Les épouvantails", "Le moulin", "La chapelle noyée", "La Vieille Mère", "Le Guetteur"],
-	&"riviere": ["À la main", "Les lavandières", "Le moulin", "La chapelle noyée", "Le Passeur", "Le Guetteur"],
-}
-const WORDS: Array[String] = ["À la force des bras", "Ça résiste", "C'est lourd", "C'est énorme", "C'est monstrueux", "Il t'aide à tirer"]
-## Vitesse de la mise en scène selon le rang.
-const PACE: Array[float] = [2.0, 1.6, 1.25, 1.0, 1.0, 1.0]
-const REACH: Array[float] = [4.6, 9.0, 15.0, 22.0, 26.0, 36.0]    ## recul de la caméra
-const FISH_SIZE: Array[float] = [0.9, 1.5, 2.6, 4.6, 8.0, 15.0]     ## longueur du poisson montré (m)
+const FISH_SIZE: Array[float] = [1.0, 1.5, 2.6, 3.0, 3.8, 4.6, 5.3, 6.3, 7.5, 8.7, 10.0, 11.5, 13.0, 15.0, 17.0]     ## longueur du poisson montré (m)
+## Degrés qui défilent vite avant les derniers, et durées (s) d'un degré rapide et du dernier.
+const SLOW_STEPS: float = 4.0
+const QUICK: float = 0.50
+const HEAVY: float = 1.55
+## Moment d'un degré où la chose laisse sa trace à l'ombre, et longueur de l'ombre par rapport au poisson de ce degré.
+const GIFT: float = 0.52
+const SHADE: float = 0.88
+## La main du Guetteur : largeur de la paume (m), et distance où elle sort.
+const HAND: float = 13.0
+const HAND_FAR: float = 24.0
+const HAND_NEAR: float = 11.5         ## à la Rivière : au milieu du courant
+## La Rivière est plus étroite : tout s'y passe plus près, et la main y est un peu moins large.
+const RIVER: float = 0.72
+## Calque des choses que la lune éclaire (sans blanchir la brume autour).
+const LIT: int = 1 << 3
 
 var ui: DescentUI
 var cam: Camera3D
@@ -36,13 +45,19 @@ var _goal_look: Vector3
 var _speed: float = 2.2
 var _shake: float = 0.0
 var _rope: MeshInstance3D
-var _rope_to: Node3D
 var _time: float = 0.0
-var _wheel: Node3D
-var _bell: OmniLight3D
-var _crowd: Array[Node3D] = []
-var _hand: Node3D
-var _risen: Array[Node3D] = []
+var _ladder: HaulLadder
+var _wrecks: Array[HaulTreasure] = []  ## choses déjà arrachées, qui flottent autour
+var _last: HaulTreasure                ## celle qui tient encore la ligne
+var _shade: HaulShade                  ## l'ombre de poisson, au bout de la ligne
+var _chain: MeshInstance3D             ## de l'ombre à la chose qui pend sous elle
+var _pit: MeshInstance3D
+var _rain: GPUParticles3D
+var _hand: WatcherHand
+var _hand_at: Vector3
+var _near: float = 1.0               ## 1 à l'étang, RIVER à la Rivière
+var _key: OmniLight3D
+var _back: OmniLight3D
 var _rays: MeshInstance3D
 var _eyes: HaulEyes
 var _purse: int = 1                    ## multiplicateur d'or des yeux dorés
@@ -64,7 +79,7 @@ func setup(seat: Transform3D, side: float, rng: RandomNumberGenerator) -> void:
 	cam.far = 900.0
 	cam.fov = 55.0
 	add_child(cam)
-	_frame(0)
+	_frame_start()
 	cam.position = _goal
 	_look = _goal_look
 	_rope = MeshInstance3D.new()
@@ -82,12 +97,27 @@ func setup(seat: Transform3D, side: float, rng: RandomNumberGenerator) -> void:
 	_rope.material_override = m
 	_rope.visible = false
 	add_child(_rope)
+	_chain = _rope.duplicate()
+	add_child(_chain)
+	# Tout se charge pendant que les yeux s'ouvrent.
+	_ladder = HaulLadder.of(zone.map_id)
+	_near = RIVER if zone.map_id == &"riviere" else 1.0
+	HaulTreasure.warm(_ladder)
+	_shade = HaulShade.new()
+	add_child(_shade)
+	_shade.setup(_w + _f * 1.2 - Vector3(0.0, 2.2, 0.0), Basis(_r, Vector3.UP, -_f), Rarities.color(&"commun"))
 
 
-func _frame(k: int) -> void:
-	var d: float = REACH[k]
-	_goal = _w - _f * d + _r * _side * d * 0.32 + Vector3(0.0, 1.3 + d * 0.27, 0.0)
-	_goal_look = _w + _f * d * 0.55 + Vector3(0.0, [0.7, 1.3, 2.4, 5.0, 6.5, 16.0][k], 0.0)
+func _frame_start() -> void:
+	_goal = _w - _f * 4.6 + _r * _side * 1.5 + Vector3(0.0, 2.5, 0.0)
+	_goal_look = _w + _f * 2.5 + Vector3(0.0, 0.7, 0.0)
+
+
+## Cadre une chose haute de `size` posée en `at` : assez près pour qu'elle écrase, assez bas pour qu'elle domine.
+func _frame_on(at: Vector3, size: float) -> void:
+	var d: float = 2.7 + size * 1.97
+	_goal = Vector3(at.x, 0.0, at.z) - _f * d + _r * _side * (1.0 + d * 0.16) + Vector3(0.0, 1.2 + d * 0.14, 0.0)
+	_goal_look = Vector3(at.x, 0.45 + size * 0.50, at.z)
 
 
 ## Attend `t` secondes, dix fois moins si le joueur a cliqué.
@@ -249,236 +279,471 @@ static func _heat(luck: float) -> Color:
 	return UITheme.rarity(Rarities.ORDER[k])
 
 
-# --- 2. La traction ----------------------------------------------------------------------
+# --- 2. Ce qui remonte -------------------------------------------------------------------
 
-## `boss` : le boss qu'on remonte (il ne vient pas tirer sa propre ligne), ou null.
+## `boss` : le boss qu'on remonte, ou null.
 func pull(rank: int, boss: FishData = null) -> void:
-	pace = PACE[rank]
+	pace = 1.3 if rank < 3 else 1.0
 	ui.count("Remontée", "1 sur 1", UITheme.rarity(&"commun"), true)
 	fisher.rod_bend = 1.0
-	var names: Array = FORCES.get(zone.map_id, FORCES[&"etang"])
+	_pit = HaulFx.pit(self, _w + _f * 2.0 + Vector3(0.0, 0.16, 0.0), 2.5, -_f)
+	if rank == Rarities.ORDER.size() - 1:
+		WatcherHand.warm()
+	await _raise_shade()
 	for k in rank + 1:
-		if k == 4 and boss != null:
-			continue
-		ui.haul_rank = k
-		var col: Color = UITheme.rarity(Rarities.ORDER[k])
-		_frame(k)
-		_speed = 2.6
-		if k > 0:
-			ui.flash(_pal.folk_wax, 0.75, 0.5)
-			AudioManager.play(&"caisse", 0.0, 0.0, 1.0 - 0.06 * k)
-			Splash.spawn(self, _w, 1.0)
-			Ripple.spawn(self, _w + Vector3(0.0, 0.03, 0.0), 2.0 + k * 3.0, 1.4, 0.9 + 0.015 * k)
-			_shake = 0.35 + 0.09 * k
-			ui.shock(Vector2(0.5, 0.6), 0.5 + 0.25 * k, col, 0.6)
-		_call_force(k)
-		ui.title(WORDS[k], names[k], col, 1.0)
-		var a: float = DescentRules.ODDS[k - 1] if k > 0 else 1.0
-		var b: float = DescentRules.ODDS[k]
-		var time: float = 0.9 + 0.22 * k
-		var t: float = 0.0
-		var tick: float = 0.0
-		while t < 1.0:
-			await get_tree().process_frame
-			var dt: float = get_process_delta_time() * (10.0 if fast else pace)
-			t = minf(t + dt / time, 1.0)
-			ui.strain = 0.25 + 0.12 * k * t
-			tick -= dt
-			if tick <= 0.0:
-				tick = 0.09
-				AudioManager.play(&"tic", -8.0, 0.02, 0.8 + 0.5 * t + 0.1 * k)
-			ui.count("Remontée", "1 sur %s" % DescentUI.spaced(roundi(lerpf(a, b, t * t))), col, false)
-		ui.count("Remontée", "1 sur %s" % DescentUI.spaced(int(b)), col, true)
-		await _wait(0.45)
+		if k >= _ladder.steps.size():
+			await _the_hand()
+			return
+		await _tear_out(k, rank)
 	# Suspense : tout s'arrête, la ligne vibre, l'image se vide de sa couleur.
 	_shake = 0.0
 	ui.strain = 0.0
-	ui.hush(0.75, 0.75 / pace)
+	if boss != null:
+		ui.title("Ce n'était que ce qu'il gardait", boss.display_name, UITheme.ember(), 0.9)
+	ui.hush(0.55, 0.85 / pace)
 	AudioManager.play(&"grincement")
-	await _wait(0.75)
+	AudioManager.play(&"battement", 2.0, 0.0, 1.2)
+	_shade.convulse(0.85 / pace)
+	await _wait(0.85)
 
 
-func _call_force(k: int) -> void:
-	_rope.visible = k > 0
-	match k:
-		1:
-			if zone.map_id == &"riviere":
-				_call_washers()
-			else:
-				_call_effigies()
-		2:
-			AudioManager.play(&"craquement")
-			var mill: Node3D = _rise("moulin", _w + _f * 7.5 - _r * _side * 7.5, -0.6, 7.0, 1.0)
-			_wheel = Node3D.new()
-			mill.add_child(_wheel)
-			_wheel.position = Vector3(-0.6, 2.2, -0.35)
-			DecorModels.place(_wheel, "moulin_roue")
-			_lamp(mill, Vector3(-1.0, 2.3, 3.4), _pal.hamlet_window, 2.0, 9.0)
-			_rope_to = _anchor(_wheel, Vector3.ZERO)
-		3:
-			AudioManager.play(&"glas", 4.0)
-			var church: Node3D = _rise("chapelle", _w + _f * 17.0 + _r * _side * 2.0, -1.4, 15.0, 1.25)
-			_bell = _lamp(church, Vector3(0.0, 7.1, -4.6), _pal.hamlet_window, 5.0, 16.0)
-			_lamp(church, Vector3(0.0, 2.0, -7.0), _pal.hamlet_window, 2.5, 9.0)
-			_rope_to = _anchor(church, Vector3(0.0, 7.0, -5.8))
-		4:
-			_call_mother()
-		5:
-			_call_hand()
-
-
-func _anchor(parent: Node3D, at: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.position = at
-	parent.add_child(n)
-	return n
-
-
-func _plain_light(parent: Node3D, at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
-	var l := OmniLight3D.new()
-	l.position = at
-	l.light_color = color
-	l.light_energy = energy
-	l.omni_range = reach
-	parent.add_child(l)
-	return l
-
-
-func _lamp(parent: Node3D, at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
-	var l := OmniLight3D.new()
-	l.position = at
-	l.light_color = color
-	l.light_energy = energy
-	l.omni_range = reach
-	l.light_specular = 0.1
-	parent.add_child(l)
-	LightHalo.attach(l, reach * 0.22, 0.25)
-	return l
-
-
-## Un bâtiment sort de l'eau, ruisselant, la façade vers le pêcheur.
-func _rise(id: String, at: Vector3, y: float, depth: float, s: float) -> Node3D:
-	var n := Node3D.new()
-	add_child(n)
-	n.transform = Transform3D(Basis.looking_at(-_f, Vector3.UP).scaled(Vector3.ONE * s), Vector3(at.x, y - depth, at.z))
-	DecorModels.place(n, id)
-	_risen.append(n)
-	n.create_tween().tween_property(n, "position:y", y, 1.0).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	for i in 5:
-		var a: float = TAU * i / 5.0
-		Splash.spawn(self, Vector3(at.x, 0.0, at.z) + Vector3(cos(a), 0.0, sin(a)) * 3.0 * s, 1.0)
-	Ripple.spawn(self, Vector3(at.x, 0.03, at.z), 7.0 * s, 1.8, 0.95)
-	return n
-
-
-func _call_effigies() -> void:
-	AudioManager.play(&"chuchotement", 4.0)
-	if zone.folk == null or zone.folk._heads.is_empty():
-		return
-	for i in 5:
-		var src: Node3D = zone.folk._heads[i % zone.folk._heads.size()].get_parent()
-		var e: Node3D = src.duplicate() as Node3D
-		add_child(e)
-		var at: Vector3 = _w + _f * (2.4 + 0.25 * i) - _r * _side * (1.4 + 1.25 * i)
-		e.transform = Transform3D(Basis.looking_at((_w - at).normalized(), Vector3.UP), at + Vector3(0.0, -3.2, 0.0))
-		e.create_tween().tween_property(e, "position:y", -0.55, 0.7).set_delay(0.08 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_crowd.append(e)
-		Ripple.spawn(self, Vector3(at.x, 0.03, at.z), 1.3, 1.2)
-	_lamp(_crowd[1], Vector3(0.0, 1.6, 1.2), _pal.lamp_light, 1.6, 6.0)
-	_rope_to = _anchor(_crowd[3], Vector3(0.0, 1.5, -0.3))
-
-
-## Cinq lavandières sortent de l'eau et tirent, comme on essore un drap.
-func _call_washers() -> void:
-	AudioManager.play(&"chuchotement", 4.0)
-	for i in 5:
-		var n := Node3D.new()
-		add_child(n)
-		DecorModels.place(n, "lavandiere")
-		DecorModels.place(n, "lavandiere_bras", Transform3D(Basis.IDENTITY, Vector3(0.2, 0.74, -0.12)))
-		var at: Vector3 = _w + _f * (2.4 + 0.25 * i) - _r * _side * (1.4 + 1.25 * i)
-		n.transform = Transform3D(Basis.looking_at((_w - at).normalized(), Vector3.UP).scaled(Vector3.ONE * 1.35), at + Vector3(0.0, -3.0, 0.0))
-		n.create_tween().tween_property(n, "position:y", -0.15, 0.7).set_delay(0.08 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_crowd.append(n)
-		Ripple.spawn(self, Vector3(at.x, 0.03, at.z), 1.3, 1.2)
-	_lamp(_crowd[1], Vector3(0.0, 1.6, 1.2), _pal.lamp_light, 1.6, 6.0)
-	_rope_to = _anchor(_crowd[3], Vector3(0.0, 1.0, -0.4))
-
-
-## Le boss du lieu se dresse et tire à son tour.
-func _call_mother() -> void:
-	AudioManager.play(&"hululement", 4.0)
-	var mother: FishData = EconomyManager.boss_of(zone.map_id)
-	var n := Node3D.new()
-	add_child(n)
-	var at: Vector3 = _w + _f * 13.0 - _r * _side * 4.0
-	n.transform = Transform3D(Basis(_r * _side, Vector3.UP, (_r * _side).cross(Vector3.UP)), at + Vector3(0.0, -8.0, 0.0))
-	var mi: MeshInstance3D = FishModel.instance(mother, [], 1.0)
-	n.add_child(mi)
-	_risen.append(n)
-	mi.set_instance_shader_parameter(&"self_light", 0.2)
-	var s: float = 13.0 / mother.length
-	mi.scale = Vector3.ONE * s
-	mi.rotation.z = 0.35
-	BossOrnament.attach_for(mi, mother, s)
-	_lamp(n, Vector3(2.0, 3.0, 5.0), _pal.folk_flame, 4.0, 14.0)
-	n.create_tween().tween_property(n, "position:y", 9.5, 1.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	Splash.spawn(self, Vector3(at.x, 0.0, at.z), 1.0)
-	Ripple.spawn(self, Vector3(at.x, 0.03, at.z), 14.0, 2.0, 0.965)
-	_rope_to = _anchor(mi, Vector3(mother.length * 0.5, 0.0, 0.0))
-
-
-## La main du Guetteur descend du ciel et prend la ligne entre deux doigts.
-func _call_hand() -> void:
-	AudioManager.play(&"glas", 6.0, 0.0, 0.6)
+## Un degré : la chose crève la surface, résiste, puis cède. La toute dernière tient encore : c'est le poisson qui l'arrache.
+func _tear_out(k: int, rank: int) -> void:
+	var d: HaulTreasureData = _ladder.steps[k]
+	var near: float = 1.0 - clampf((rank - k) / SLOW_STEPS, 0.0, 1.0)   # 0 : ça défile, 1 : le dernier
+	var time: float = lerpf(QUICK, HEAVY + 0.045 * k, near * near)
+	var col: Color = UITheme.rarity(Rarities.ORDER[k])
+	var raw: Color = Rarities.color(Rarities.ORDER[k])
+	ui.haul_rank = k
+	_speed = lerpf(4.2, 2.3, near)
+	_glow_pit(raw, 1.6 + d.size * 0.95, 0.35 + 0.045 * k)
 	if watcher != null:
-		watcher.forced = 1.0
-	_hand = Node3D.new()
+		watcher.forced = minf(0.35 + 0.045 * k, 1.0)
+	var it := HaulTreasure.new()
+	add_child(it)
+	it.setup(d, _w + _f * (1.0 + d.size * 0.62) + _r * _side * d.size * (0.10 if k % 2 == 0 else -0.10), -_f)
+	it.haul()
+	_last = it
+	_frame_on(it._base, d.size)
+	_light_up(d.size, raw)
+	_rope.visible = true
+	ui.title(d.cue, d.display_name, col, maxf(time + 0.25, 0.7))
+	var a: float = DescentRules.ODDS[k - 1] if k > 0 else 1.0
+	var b: float = DescentRules.ODDS[k]
+	var t: float = 0.0
+	var tick: float = 0.0
+	var out: bool = false
+	var given: bool = false
+	while t < 1.0:
+		await get_tree().process_frame
+		var dt: float = get_process_delta_time() * (10.0 if fast else pace)
+		t = minf(t + dt / time, 1.0)
+		it.lift = 1.0 - pow(1.0 - t, 2.2)
+		it.strain = smoothstep(0.35, 1.0, t) * (0.35 + 0.65 * near)
+		ui.strain = (0.12 + 0.045 * k) * t * (0.4 + 0.6 * near)
+		if not out and it.lift > 0.42:
+			out = true
+			_surface(it, k, near, raw)
+			HaulSiphon.pour(self, it, _shade, d.glow if d.power > 0.0 else raw, 26 + roundi(110.0 * near) + 4 * k,
+				time * (1.0 - t) / pace + 0.25)
+		if not given and t >= GIFT:
+			given = true
+			_mark(d, k, near, raw, time)
+		_follow(it)
+		tick -= dt
+		if tick <= 0.0:
+			tick = 0.09
+			AudioManager.play(&"tic", -8.0, 0.02, 0.7 + 0.4 * t + 0.05 * k)
+		ui.count("Remontée", "1 sur %s" % DescentUI.spaced(roundi(lerpf(a, b, t * t))), col, false)
+	ui.count("Remontée", "1 sur %s" % DescentUI.spaced(int(b)), col, true)
+	if k == rank:
+		await _wait(0.40)
+		return
+	# Elle cède, et ce n'était pas encore le poisson.
+	AudioManager.play(&"dechirure", lerpf(-9.0, -1.0, near), 0.05, clampf(1.35 - 0.045 * k, 0.7, 1.35))
+	HaulFx.spill(self, it.middle(), d.spill, d.size, d.glow if d.power > 0.0 else raw)
+	it.give_way(_berth(k, d.size))
+	_wrecks.append(it)
+	_shake = maxf(_shake, lerpf(0.18, 0.40 + 0.03 * k, near))
+	if near > 0.3:
+		ui.shock(_spot_of(it.middle()), 0.30 + 0.05 * k, col, 0.5)
+	await _wait(lerpf(0.05, 0.42, near))
+
+
+## L'ombre crève la surface, seule, au bout de la ligne : on ne sait pas encore ce que c'est.
+func _raise_shade() -> void:
+	var at: Vector3 = _w + _f * 1.2
+	ui.haul_rank = 0
+	_rope.visible = true
+	_goal = at - _f * 2.9 + _r * _side * 0.8 + Vector3(0.0, 1.35, 0.0)
+	_goal_look = at + Vector3(0.0, 0.85, 0.0)
+	_speed = 6.5
+	ui.title("Quelque chose a mordu", "Une ombre", UITheme.ink(), 1.1)
+	AudioManager.play(&"eclabousse", -4.0, 0.05, 1.15)
+	AudioManager.play(&"chuchotement", -5.0)
+	_shade.goal = at + Vector3(0.0, 1.15, 0.0)
+	_shade.length_goal = 0.95
+	_shade.glow(1.1, 0.5)
+	await _wait(0.16)
+	HaulFx.crown(self, Vector3(at.x, 0.02, at.z), 0.42, 0.75, 1.1)
+	HaulFx.spray(self, Vector3(at.x, 0.02, at.z), 90, 0.035, 0.28, 3.4)
+	Ripple.spawn(self, Vector3(at.x, 0.03, at.z), 3.0, 1.7, 0.93)
+	_shake = 0.12
+	await _wait(1.15)
+
+
+## L'ombre reste au-dessus de la chose qu'elle arrache ; tant que rien ne vient, la charge la tire vers l'eau.
+func _follow(it: HaulTreasure) -> void:
+	var low: float = 0.45 + _shade.length * 0.42
+	var high: float = it.hook_point().y + 0.25 + _shade.length * 0.10 - it.data.size * 0.13
+	# Devant elle, jamais derrière : c'est l'ombre qu'on regarde.
+	_shade.goal = Vector3(it.global_position.x, maxf(low, high), it.global_position.z) - _f * (it.data.size * 0.34 + _shade.length * 0.10)
+	_shade.struggle = 0.35 + 0.65 * it.strain
+
+
+## La chose laisse sa trace à l'ombre.
+func _mark(d: HaulTreasureData, k: int, near: float, raw: Color, time: float) -> void:
+	var ink: Color = d.glow if d.power > 0.0 else raw
+	_shade.haste = lerpf(11.0, 6.0, near)
+	_shade.take(d.trace, ink, SHADE * FISH_SIZE[k], lerpf(0.30, 0.75, near) / pace)
+	AudioManager.play(&"battement", lerpf(-6.0, 3.0, near), 0.0, 1.25 - 0.03 * k)
+	if near > 0.3:
+		ui.title(d.deed, d.display_name, UITheme.rarity(Rarities.ORDER[k]), maxf(time * 0.6, 0.7))
+		AudioManager.play(&"chuchotement", -4.0 + 4.0 * near)
+		HaulFx.burst(self, _shade.middle(), ink, 40 + 8 * k, 0.04 + 0.012 * _shade.length, _shade.length * 0.3, 1.6 * sqrt(_shade.length), 0.1,
+			HaulFx.Look.EMBER, 1.6)
+		ui.shock(_spot_of(_shade.middle()), 0.12 + 0.02 * k, ink, 0.45)
+		_shake = maxf(_shake, 0.10 + 0.02 * k)
+
+
+## Elle sort de l'eau : plus elle est rare, plus le lac entier le sent.
+func _surface(it: HaulTreasure, k: int, near: float, raw: Color) -> void:
+	var s: float = it.data.size
+	var at := Vector3(it.global_position.x, 0.02, it.global_position.z)
+	HaulFx.crown(self, at, s * 0.40 + 0.25, s * 0.75 + 0.5, 1.2 + s * 0.05)
+	HaulFx.spray(self, at, 80 + int(s * 26.0), 0.03 + s * 0.009, s * 0.42, 3.0 * sqrt(s))
+	Ripple.spawn(self, at + Vector3(0.0, 0.02, 0.0), s * 2.2 + 1.0, 1.7, 0.92 + 0.004 * k)
+	AudioManager.play(it.data.sound, lerpf(-7.0, 2.0, near), 0.0, it.data.pitch)
+	AudioManager.play(&"eclabousse", minf(-6.0 + s * 0.6, 2.0), 0.05, clampf(1.25 - s * 0.035, 0.6, 1.25))
+	_shake = maxf(_shake, lerpf(0.12, 0.30 + 0.035 * k, near))
+	ui.flash(raw, lerpf(0.10, 0.45, near), 0.4)
+	if k >= 6:
+		# À partir du Légendaire, la lumière monte du fond avec elle.
+		HaulFx.burst(self, at, raw, 40 + 14 * k, 0.05 + s * 0.010, s * 0.6, 2.2 * sqrt(s), -0.05, HaulFx.Look.EMBER, 2.8)
+	if k >= 8 and near > 0.2:
+		ui.haze(raw, 0.10 + 0.02 * (k - 8), 1.2)
+		AudioManager.play(&"glas", lerpf(-8.0, 1.0, near), 0.0, 1.0 - 0.05 * (k - 8))
+	if k >= 9:
+		_reverse_rain(k, raw)
+	if k >= 11 and near > 0.5:
+		AudioManager.play(&"grondement", 0.0, 0.0, 1.0 - 0.08 * (k - 11))
+		for i in 2:
+			Ripple.spawn(self, at + Vector3(0.0, 0.03 + 0.01 * i, 0.0), s * (3.2 + 1.4 * i), 2.4 + 0.5 * i, 0.965)
+
+
+## La lune se penche sur ce qui sort : sans elle, la nuit n'en montrerait qu'une ombre.
+func _light_up(size: float, color: Color) -> void:
+	if _key == null:
+		_key = _plain_light(self, _goal, _pal.dread_moon, 0.0, 10.0)
+		_back = _plain_light(self, _goal, color, 0.0, 10.0)
+		for l: OmniLight3D in [_key, _back]:
+			l.light_volumetric_fog_energy = 0.0
+			l.light_cull_mask = LIT
+			l.omni_attenuation = 0.7
+	var at: Vector3 = _last._base
+	_key.global_position = at - _f * size * 1.15 - _r * _side * size * 0.95 + Vector3(0.0, size * 1.35 + 0.8, 0.0)
+	_key.omni_range = size * 4.2 + 4.0
+	_key.light_energy = 15.0 + size * 1.5
+	_back.global_position = at + _f * size * 0.75 + _r * _side * size * 0.12 + Vector3(0.0, size * 0.45, 0.0)
+	_back.light_color = color
+	_back.omni_range = size * 3.0 + 3.0
+	_back.light_energy = 7.0 + size * 0.7
+
+
+## Où une chose arrachée va s'écraser : tantôt à gauche, tantôt à droite, de plus en plus loin.
+func _berth(k: int, size: float) -> Vector3:
+	var sign_: float = -1.0 if k % 2 == 0 else 1.0
+	return _w + _f * (3.5 + size * 0.9 + k * 1.5) * _near + _r * _side * sign_ * (3.2 + size * 0.95 + k * 0.9)
+
+
+func _spot_of(at: Vector3) -> Vector2:
+	if cam.is_position_behind(at):
+		return Vector2(0.5, 0.5)
+	return cam.unproject_position(at) / get_viewport().get_visible_rect().size
+
+
+func _glow_pit(color: Color, radius: float, power: float) -> void:
+	var m: ShaderMaterial = _pit.material_override
+	m.set_shader_parameter(&"tint", color)
+	var tw: Tween = _pit.create_tween().set_parallel()
+	tw.tween_property(_pit, "scale", Vector3.ONE * radius, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "shader_parameter/power", power,
+		0.35).from(float(m.get_shader_parameter(&"power")) if m.get_shader_parameter(&"power") != null else 0.0)
+
+
+## Passé l'Englouti, l'eau tombe vers le haut.
+func _reverse_rain(k: int, color: Color) -> void:
+	if _rain == null:
+		_rain = GPUParticles3D.new()
+		_rain.amount = 700
+		_rain.lifetime = 4.0
+		_rain.visibility_aabb = AABB(Vector3(-50.0, -2.0, -50.0), Vector3(100.0, 60.0, 100.0))
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(34.0, 0.1, 34.0)
+		pm.direction = Vector3.UP
+		pm.spread = 3.0
+		pm.initial_velocity_min = 1.0
+		pm.initial_velocity_max = 4.0
+		pm.gravity = Vector3(0.0, 2.6, 0.0)
+		pm.scale_min = 0.4
+		pm.scale_max = 1.4
+		pm.color_ramp = DescentSet._fade_ramp()
+		_rain.process_material = pm
+		add_child(_rain)
+		_rain.global_position = _w + _f * 16.0
+	_rain.draw_pass_1 = HaulEyes.ember_quad(0.09, color.lerp(_pal.deep_glow_pale, 0.5))
+	_rain.amount_ratio = clampf(0.3 + 0.15 * (k - 9), 0.0, 1.0)
+
+
+# --- Le dernier degré ----------------------------------------------------------------------
+
+## Plus rien ne tire. Le Guetteur n'est plus derrière les montagnes : il est dessous. Ses doigts percent l'eau un à un,
+## la paume se dresse, son œil s'ouvre, regarde le pêcheur, et la main se referme sur tout.
+func _the_hand() -> void:
+	var k: int = Rarities.ORDER.size() - 1
+	var red: Color = _pal.watcher_beam
+	var hand: float = HAND * _near
+	_hand_at = _w + _f * (HAND_FAR if _near == 1.0 else HAND_NEAR)
+	var at: Vector3 = _hand_at
+	# 1. Le silence.
+	_last = null
+	_rope.visible = false
+	fisher.rod_bend = 0.0
+	ui.strain = 0.0
+	for l: OmniLight3D in [_key, _back]:
+		create_tween().tween_property(l, "light_energy", 0.0, 1.2)
+	_shake = 0.0
+	# L'ombre se fige, et tout ce qu'on lui a donné s'éteint.
+	_shade.struggle = 0.0
+	_shade.haste = 1.6
+	_shade.goal = _w + _f * 7.0 * _near + Vector3(0.0, 3.4, 0.0)
+	_shade.length_goal = 7.0 * _near
+	_shade.fade(0.85, 1.4)
+	_shade.glow(0.35, 1.4)
+	if watcher != null:
+		watcher.forced = 0.0
+		watcher.create_tween().tween_property(watcher, "away", 1.0, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if _eyes != null:
+		_eyes.close()
+		_eyes = null
+	if _rain != null:
+		_rain.emitting = false
+	ui.hide_count()
+	ui.hush(1.0, 5.0)
+	_glow_pit(_pal.dread_fog, 5.0, 0.4)
+	_goal = _w - _f * 9.0 + _r * _side * 3.4 + Vector3(0.0, 2.6, 0.0)
+	_goal_look = _w + _f * 30.0 + Vector3(0.0, 5.0, 0.0)
+	_speed = 1.1
+	ui.title("", "Plus rien ne tire", UITheme.ink(), 1.5)
+	await _wait(2.1)
+	# 2. Ce qui flottait s'enfonce, le lac devient noir, des yeux s'y ouvrent.
+	ui.title("Il n'est plus derrière les montagnes", "Regarde l'eau", UITheme.rarity(&"guetteur"), 2.0)
+	_pit.global_position = Vector3(at.x, 0.18, at.z)
+	_pit.scale = Vector3.ONE * 6.0
+	_glow_pit(red, hand * 2.5, 1.0)
+	# Elle glisse au-dessus du gouffre, toute noire sur tous ces yeux.
+	_shade.goal = at - _f * hand * 0.55 + Vector3(0.0, 3.2, 0.0)
+	_shade.color(red, 1.5)
+	for i in _wrecks.size():
+		_wrecks[i].swallow(at, 1.8 + 0.12 * i)
+	var m: ShaderMaterial = _pit.material_override
+	m.set_shader_parameter(&"whirl", 1.6)
+	create_tween().tween_method(func(x: float) -> void: m.set_shader_parameter(&"eyes", x), 0.0, 1.0, 2.4 / pace)
+	_goal = _w - _f * 9.0 + _r * _side * 4.0 + Vector3(0.0, 15.0, 0.0)
+	_goal_look = at + Vector3(0.0, 0.0, 0.0)
+	for i in 4:
+		AudioManager.play(&"battement", 1.0 + i, 0.0, 0.8 + 0.06 * i)
+		_shake = 0.14 + 0.05 * i
+		ui.haze(red, 0.10 + 0.03 * i, 0.5)
+		await _wait(0.72 - 0.07 * i)
+	# 3. Les doigts, un à un.
+	_hand = WatcherHand.new()
 	add_child(_hand)
-	var at: Vector3 = _w + _f * 26.0 + _r * _side * 5.0
-	_hand.transform = Transform3D(Basis.looking_at(-_f, Vector3.UP), Vector3(at.x, 62.0, at.z))
-	var m: ShaderMaterial = WatcherBody.fur(&"patte")
-	m.set_shader_parameter(&"haze", 0.12)
-	m.set_shader_parameter(&"low", -80.0)
-	m.set_shader_parameter(&"brightness", 2.4)
-	var paw: MeshInstance3D = LowPolyShapes.make_instance(_hand, WatcherBody.mesh(&"patte"),
-		Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3.ONE * 6.2), Vector3.ZERO), false)
-	paw.material_override = m
-	_plain_light(_hand, Vector3(-9.0, -3.0, -12.0), _pal.watcher_eye, 14.0, 40.0)
-	_plain_light(_hand, Vector3(12.0, 14.0, -14.0), _pal.dread_moon, 9.0, 46.0)
-	_hand.create_tween().tween_property(_hand, "position:y", 22.0, 1.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_rope_to = _anchor(_hand, Vector3(0.6, -11.5, -2.0))
+	_hand.setup(hand)
+	_hand.curl = [1.0, 1.0, 1.0, 1.0, 1.0]
+	_hand.stare = fisher.global_position + Vector3(0.0, 1.0, 0.0)
+	_hand.global_transform = Transform3D(Basis.looking_at(-_f, Vector3.UP).scaled(Vector3.ONE * hand), at - Vector3(0.0, hand * 1.42, 0.0))
+	_goal = _w - _f * 17.0 + _r * _side * 7.0 + Vector3(0.0, 5.0, 0.0)
+	_goal_look = at + Vector3(0.0, 6.0, 0.0)
+	_speed = 2.0
+	var order: Array[int] = [1, 3, 0, 4, 2]
+	for i in order.size():
+		var f: int = order[i]
+		_hand.create_tween().tween_method(func(x: float) -> void: _hand.curl[f] = x, 1.0, 0.06 + 0.03 * i,
+			0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var spot: Vector3 = _hand.global_transform * (WatcherHand.ROOTS[f] * Vector3(1.35, 0.0, 1.0))
+		spot.y = 0.02
+		HaulFx.crown(self, spot, 3.4, 9.0 + i, 1.9)
+		HaulFx.spray(self, spot, 420, 0.13, 2.4, 13.0)
+		Ripple.spawn(self, spot + Vector3(0.0, 0.04, 0.0), 13.0, 2.0, 0.95)
+		AudioManager.play(&"glas", 2.0 + i, 0.0, 0.92 - 0.11 * i)
+		AudioManager.play(&"eclabousse", 2.0, 0.05, 0.62)
+		_shake = 0.42 + 0.08 * i
+		await _wait(0.46 - 0.03 * i)
+	await _wait(0.35)
+	# 4. La paume se dresse ; tout le lac se vide autour d'elle.
+	AudioManager.play(&"grondement", 5.0, 0.0, 0.62)
+	_hand.tremble = 1.0
+	# La paume la soulève : l'ombre repose contre les doigts.
+	_shade.held = _hand
+	_shade.goal = Vector3(0.0, 0.52, -0.42)
+	_shade.haste = 3.0
+	_goal = at - _f * hand * 3.0 + _r * _side * hand * 0.35 + Vector3(0.0, 4.0, 0.0)
+	_goal_look = at + Vector3(0.0, hand * 1.22, 0.0)
+	create_tween().tween_property(cam, "fov", 64.0, 2.4)
+	_speed = 1.7
+	var up: Tween = _hand.create_tween()
+	up.tween_property(_hand, "global_position:y", hand * 0.44, 2.6 / pace).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	for i in 5:
+		HaulFx.crown(self, Vector3(at.x, 0.02, at.z) - _f * 1.0, hand * (0.55 + 0.10 * i), hand * (0.55 + 0.12 * i), 2.2)
+		Ripple.spawn(self, Vector3(at.x, 0.05 + 0.01 * i, at.z), hand * (1.8 + i), 2.6, 0.965)
+		HaulFx.spray(self, Vector3(at.x, 0.5, at.z), 700, 0.17, hand * 0.6, 17.0)
+		_shake = 0.75
+		await _wait(0.46)
+	# 5. Elle s'arrête. Rien. Puis l'œil s'ouvre.
+	_hand.tremble = 0.0
+	_shake = 0.0
+	ui.hush(1.0, 2.2)
+	ui.title("", "…", UITheme.ink(), 0.7)
+	await _wait(1.25)
+	ui.haul_rank = k
+	_hand.create_tween().tween_property(_hand, "open", 1.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_shade.fade(0.0, 0.3)
+	_shade.take(HaulTreasureData.Trace.EYES, red, 7.6 * _near, 1.1)
+	_shade.take(HaulTreasureData.Trace.GAZE, red, 7.6 * _near, 1.1)
+	_shade.glow(1.2, 0.5)
+	_shade.struggle = 1.0
+	AudioManager.play(&"souffle_proche", 6.0)
+	AudioManager.play(&"glas", 7.0, 0.0, 0.42)
+	AudioManager.play(&"prise_legendaire", -4.0, 0.0, 0.5)
+	ui.flash(red, 1.0, 0.9)
+	ui.haze(red, 0.42, 3.2)
+	ui.shock(_spot_of(_hand.eye_point()), 3.0, red, 1.2)
+	ui.slam("1 sur %s" % DescentUI.spaced(int(DescentRules.ODDS[k])), red, 0.8)
+	ui.count("Remontée", "1 sur %s" % DescentUI.spaced(int(DescentRules.ODDS[k])), UITheme.rarity(Rarities.ORDER[k]), true)
+	_shake = 1.0
+	HaulFx.burst(self, _hand.eye_point(), red, 320, 0.35, 4.0, 16.0, 0.05, HaulFx.Look.EMBER, 3.4)
+	_speed = 0.9
+	_goal += _f * 12.0 + Vector3(0.0, 0.5, 0.0)
+	_goal_look = _hand.eye_point() + Vector3(0.0, 1.5, 0.0)
+	await _wait(1.7)
+	# Il quitte le pêcheur des yeux, et te regarde, toi.
+	_hand.stare = cam.global_position
+	ui.title("Il te regarde", "La main du Guetteur", UITheme.rarity(Rarities.ORDER[k]), 1.7)
+	for i in 3:
+		_hand.stare = cam.global_position
+		AudioManager.play(&"battement", 4.0, 0.0, 0.7)
+		_shake = 0.2
+		await _wait(0.6)
+	# 6. Elle se referme sur le ponton, la ligne, l'image.
+	AudioManager.play(&"grondement", 6.0, 0.0, 0.8)
+	_hand.tremble = 1.0
+	_shake = 1.1
+	_shade.convulse(0.55)
+	_shade.haste = 60.0
+	var grab: Tween = _hand.create_tween().set_parallel()
+	grab.tween_property(_hand, "global_position", cam.global_position + (at - cam.global_position).normalized() * hand * 0.75 - Vector3(0.0,
+		hand * 0.55, 0.0), 0.62).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	for f in 5:
+		grab.tween_method(func(x: float) -> void: _hand.curl[f] = x, _hand.curl[f], 0.80, 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	await _wait(0.38)
+	await ui.cover(UITheme.shade(), 0.22)
+	AudioManager.play(&"casse", 4.0, 0.0, 0.5)
+	for w: HaulTreasure in _wrecks:
+		w.visible = false
+	_shade.visible = false
+	for i in 2:
+		AudioManager.play(&"battement", 6.0, 0.0, 0.62)
+		await _wait(0.70)
+	# Dans le noir, elle s'est rouverte : elle tend ce qu'elle a pris.
+	grab.kill()
+	_hand.tremble = 0.0
+	_hand.curl = [0.34, 0.22, 0.26, 0.36, 0.42]
+	_hand.global_transform = Transform3D((Basis.looking_at(-_f, Vector3.UP) * Basis(Vector3.RIGHT, 0.10)).scaled(Vector3.ONE * hand), at + Vector3(0.0,
+		hand * 0.92, 0.0))
+	_hand.stare = cam.global_position
 
 
 # --- 3. L'apparition -----------------------------------------------------------------------
 
 func reveal(fish: FishData, rank: int, muts: Array) -> void:
-	var col: Color = Rarities.color(fish.rarity)
-	var size: float = FISH_SIZE[rank]
+	var rarity: StringName = Rarities.ORDER[rank]
+	var col: Color = Rarities.color(rarity)
+	var size: float = FISH_SIZE[rank] * (_near if rank == Rarities.ORDER.size() - 1 else 1.0)
 	if fish.boss:
 		size = 11.0
 	ui.flash(_pal.folk_wax, 1.0, 0.9)
-	AudioManager.play([&"prise", &"prise", &"prise_rare", &"prise_epique", &"prise_legendaire", &"prise_legendaire"][rank], 2.0)
+	AudioManager.play(&"prise" if rank < 2 else &"prise_rare" if rank < 4 else &"prise_epique" if rank < 6 else &"prise_legendaire", 2.0)
 	AudioManager.play(&"eclabousse", 2.0)
 	_rope.visible = false
 	fisher.rod_bend = 0.0
 	fisher.show_rod(false)
-	_sink()
-	_shake = 0.2 + 0.08 * rank
+	if _key != null:
+		create_tween().tween_property(_key, "light_energy", 0.0, 0.5)
+		create_tween().tween_property(_back, "light_energy", 0.0, 0.5)
+	if _last != null:
+		# Le poisson l'arrache en sortant.
+		HaulFx.spill(self, _last.middle(), _last.data.spill, _last.data.size, _last.data.glow if _last.data.power > 0.0 else col)
+		_last.give_way(_berth(rank, _last.data.size))
+		_last = null
+	_glow_pit(col, 2.0 + size, 0.30 if _hand == null else 0.9)
+	_shake = 0.2 + 0.04 * rank
+	_chain.visible = false
 	_fish = FishModel.instance(fish, [], 0.6)
+	var peel: ShaderMaterial = _shadow_skin(col)
+	_fish.material_overlay = peel
 	_fish.set_instance_shader_parameter(&"self_light", 0.34)
 	add_child(_fish)
 	_fish_at = _w + _f * (1.0 + size * 0.55) + Vector3(0.0, 0.75 + size * 0.24, 0.0)
+	if _hand != null:
+		# Posé devant la paume, sous l'œil resté ouvert. À la Rivière, la main a reculé pendant le noir :
+		# sinon la caméra passerait derrière le panneau du ponton.
+		if _near != 1.0:
+			var back: Vector3 = _f * (HAND_FAR * _near - HAND_NEAR)
+			_hand.position += back
+			_hand_at += back
+		_fish_at = _hand_at - _f * HAND * 0.90 * _near + Vector3(0.0, HAND * 0.33 * _near, 0.0)
 	var pose := Basis(_r, Vector3.UP, _r.cross(Vector3.UP))
 	var s: float = size / fish.length
-	_fish.transform = Transform3D(pose.scaled(Vector3.ONE * s), _fish_at - Vector3(0.0, size + 1.0, 0.0))
+	# Il prend la place exacte de l'ombre, sous sa peau.
+	var from_at: Vector3 = _shade.middle() if _hand == null else _fish_at
+	var from_s: float = _shade.length / fish.length if _hand == null else s * 0.85
+	_shade.queue_free()
+	_shade = null
+	_fish.transform = Transform3D(pose.scaled(Vector3.ONE * from_s), from_at)
 	var tw: Tween = _fish.create_tween()
 	tw.tween_method(func(u: float) -> void:
 		var e: float = 1.0 - pow(1.0 - u, 3.0)
-		_fish.transform = Transform3D((pose * Basis(Vector3.BACK, TAU * (1.0 - e) * 0.75)).scaled(Vector3.ONE * s),
-			_fish_at + Vector3(0.0, sin(u * PI) * size * 0.35 - (1.0 - e) * (size + 1.0), 0.0)), 0.0, 1.0, 1.0)
+		var roll: float = 0.0 if _hand != null else TAU * e
+		_fish.transform = Transform3D((pose * Basis(Vector3.RIGHT, roll)).scaled(Vector3.ONE * lerpf(from_s, s, e)),
+			from_at.lerp(_fish_at, e) + Vector3(0.0, sin(u * PI) * size * 0.22, 0.0)), 0.0, 1.0, 0.95)
+	# La peau d'ombre part en lambeaux, de la tête à la queue.
+	var strip: Tween = _fish.create_tween()
+	strip.tween_property(peel, "shader_parameter/torn", 1.0, 0.85 if rank < 4 else 1.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	strip.tween_callback(func() -> void: _fish.material_overlay = null)
+	HaulFx.burst(self, from_at, col, 60 + 16 * rank, 0.03 + size * 0.008, size * 0.35, 2.0 * sqrt(size), 0.15, HaulFx.Look.EMBER, 2.4)
+	HaulFx.burst(self, from_at, _pal.dread_fog.darkened(0.8), 50 + 10 * rank, 0.06 + size * 0.022, size * 0.35, 1.7 * sqrt(size), 0.35,
+		HaulFx.Look.FLAKE, 2.2)
 	_goal = _fish_at - _f * (size * 0.95 + 1.9) + Vector3(0.0, size * 0.10 + 0.25, 0.0)
 	_goal_look = _fish_at + _r * size * 0.12
+	if _hand != null:
+		_goal = _fish_at - _f * (size * 1.22) + _r * _side * 2.0 - Vector3(0.0, 1.8, 0.0)
+		_goal_look = _fish_at + _r * size * 0.06 + Vector3(0.0, HAND * 0.52 * _near, 0.0)
+		cam.fov = 68.0
+		cam.position = _goal + _f * 3.0
+		_look = _goal_look
+		_hand.stare = _fish_at
 	_speed = 3.2
 	for i in 6:
 		Splash.spawn(self, _w + _r * (i - 2.5) * size * 0.18, 1.0)
@@ -487,15 +752,20 @@ func reveal(fish: FishData, rank: int, muts: Array) -> void:
 	if _eyes != null:
 		_eyes.close()
 		_eyes = null
-	ui.shock(Vector2(0.5, 0.55), 0.8 + 0.3 * rank, col, 0.8)
+	ui.shock(Vector2(0.5, 0.55), 0.8 + 0.12 * rank, col, 0.8)
 	var from: Vector3 = _fish_at - _f * size * 0.8 + Vector3(0.0, size * 0.5, 0.0)
-	var key: OmniLight3D = _plain_light(self, from, col.lerp(Color.WHITE, 0.55), 1.6 + 0.35 * rank, size * 2.2 + 2.0)
+	var key: OmniLight3D = _plain_light(self, from, col.lerp(Color.WHITE, 0.55), 1.6 + 0.14 * rank, size * 2.2 + 2.0)
 	key.light_specular = 0.6
+	if _hand != null:
+		key.light_energy = 18.0
+		key.light_color = _pal.dread_moon
+	# On le reconnaît d'abord ; son nom ne vient qu'après.
+	await _wait(0.55)
 	if fish.boss:
 		BossOrnament.attach_for(_fish, fish, s)
-	ui.title("Boss" if fish.boss else Rarities.display_name(fish.rarity), fish.display_name,
-		UITheme.ember() if fish.boss else UITheme.rarity(fish.rarity), 2.2)
-	await _wait(1.5)
+	ui.title("Boss" if fish.boss else Rarities.display_name(rarity), fish.display_name,
+		UITheme.ember() if fish.boss else UITheme.rarity(rarity), 2.2)
+	await _wait(1.2)
 	if muts == [&"geant"]:
 		# Il enfle, encore et encore.
 		var grown: Tween = _fish.create_tween()
@@ -520,33 +790,49 @@ func reveal(fish: FishData, rank: int, muts: Array) -> void:
 		await _wait(1.4)
 
 
-## Les forces rentrent sous l'eau : il ne reste que le poisson, la nuit et ce qui regarde.
-func _sink() -> void:
-	for n: Node3D in _risen + _crowd:
-		n.create_tween().tween_property(n, "position:y", n.position.y - 17.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	if _hand != null:
-		_hand.create_tween().tween_property(_hand, "position:y", 60.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+## La peau d'ombre, posée sur le vrai poisson : même ondulation que lui.
+func _shadow_skin(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/ombre_peau.gdshader")
+	var under: ShaderMaterial = _fish.material_override
+	for p: StringName in [&"body_length", &"wave_amp", &"wave_count", &"wave_head", &"wave_speed"]:
+		m.set_shader_parameter(p, under.get_shader_parameter(p))
+	m.set_shader_parameter(&"night", _pal.dread_fog.darkened(0.93))
+	m.set_shader_parameter(&"aura", HaulShade._linear(color))
+	m.set_shader_parameter(&"torn", 0.0)
+	return m
+
+
+func _plain_light(parent: Node3D, at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position = at
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = reach
+	parent.add_child(l)
+	return l
 
 
 func _build_rays(color: Color, size: float, rank: int) -> void:
 	_rays = MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2.ONE * size * (4.6 + 0.35 * rank)
+	q.size = Vector2.ONE * size * (4.6 + 0.12 * rank)
 	_rays.mesh = q
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/reveal_rays.gdshader")
 	m.set_shader_parameter(&"smoke", HaulEyes.smoke())
 	m.set_shader_parameter(&"tint", color)
-	m.set_shader_parameter(&"richness", rank / 5.0)
+	m.set_shader_parameter(&"richness", rank / 14.0)
 	m.set_shader_parameter(&"strength", 0.0)
 	_rays.material_override = m
 	_rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_rays)
-	_rays.global_transform = Transform3D(Basis(_r, Vector3.UP, -_f), _fish_at + _f * size * 0.55)
+	_rays.global_transform = Transform3D(Basis(_r, Vector3.UP, -_f), _fish_at + _f * (size * 0.55 if _hand == null else HAND * 2.2 * _near))
 	var tw: Tween = _rays.create_tween()
-	tw.tween_method(func(x: float) -> void: m.set_shader_parameter(&"strength", x), 0.0, 0.45 + 0.09 * rank, 0.5)
+	tw.tween_method(func(x: float) -> void: m.set_shader_parameter(&"strength", x), 0.0, 0.45 + 0.033 * rank, 0.5)
 	# Gerbe d'eau et de lumière autour du poisson.
-	for part: Array in [[Palette.get_default().foam, 60 + 30 * rank, 0.018, 1.0], [color, 30 + 40 * rank, 0.024, 0.55]]:
+	for part: Array in [[Palette.get_default().foam, 60 + 14 * rank, 0.018 / (1.0 + size * 0.10), 1.0], [color, 30 + 16 * rank,
+		0.024 / (1.0 + size * 0.10), 0.55]]:
 		var p := GPUParticles3D.new()
 		p.amount = part[1]
 		p.lifetime = 2.2
@@ -574,6 +860,8 @@ func _build_rays(color: Color, size: float, rank: int) -> void:
 func _exit_tree() -> void:
 	if watcher != null:
 		watcher.forced = -1.0
+		if watcher.away > 0.0:
+			watcher.create_tween().tween_property(watcher, "away", 0.0, 6.0).set_delay(3.0)
 	if fisher != null:
 		fisher.rod_bend = 0.0
 		fisher.show_rod(true)
@@ -588,18 +876,15 @@ func _process(delta: float) -> void:
 	var calm: float = 0.35 if GameOptions.reduce_flashes else 1.0
 	var jolt := Vector3(sin(_time * 53.0) + sin(_time * 37.0), sin(_time * 47.0) + sin(_time * 31.0), sin(_time * 41.0)) * _shake * _shake * 0.42 * calm
 	cam.look_at_from_position(cam.position + jolt, _look, Vector3.UP)
-	if _wheel != null:
-		_wheel.rotate_z(delta * 3.0)
-	if _bell != null:
-		_bell.light_energy = 4.0 + 2.0 * sin(_time * 5.0)
-	for i in _crowd.size():
-		_crowd[i].rotation.x = -0.22 + 0.16 * sin(_time * 5.0 - i * 0.35)
-	if _hand != null:
-		_hand.rotation.z = 0.04 * sin(_time * 1.3)
-	if _rope.visible and _rope_to != null:
-		var a: Vector3 = _w
-		var b: Vector3 = _rope_to.global_position
-		var thick: float = 0.016 + 0.0022 * REACH[maxi(ui.haul_rank, 0)]
-		var stretch := Basis.from_scale(Vector3(thick, a.distance_to(b), thick))
-		_rope.global_transform = Transform3D(LowPolyShapes.basis_from_y((b - a).normalized()) * stretch,
-			(a + b) * 0.5 + Vector3(sin(_time * 60.0) * 0.02, 0.0, 0.0))
+	if _shade == null:
+		return
+	if _rope.visible and fisher.rod_tip != null:
+		_stretch(_rope, fisher.rod_tip.global_position, _shade.mouth(), 0.005 + 0.0028 * _shade.length)
+	_chain.visible = _rope.visible and _last != null
+	if _chain.visible:
+		_stretch(_chain, _shade.belly(), _last.hook_point(), 0.010 + 0.0016 * _last.data.size)
+
+
+func _stretch(rope: MeshInstance3D, a: Vector3, b: Vector3, thick: float) -> void:
+	rope.global_transform = Transform3D(LowPolyShapes.basis_from_y((b - a).normalized()) * Basis.from_scale(Vector3(thick, a.distance_to(b), thick)),
+		(a + b) * 0.5 + Vector3(sin(_time * 60.0) * 0.02, 0.0, 0.0))

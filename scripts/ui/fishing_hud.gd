@@ -159,14 +159,15 @@ func show_catch(info: Dictionary) -> void:
 	for c: Node in _card.get_children():
 		_card.remove_child(c)
 		c.queue_free()
-	var rcol: Color = UITheme.rarity(fish.rarity)
+	var rarity: StringName = info.get("rarity", fish.rarity)
+	var rcol: Color = UITheme.rarity(rarity)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	_card.add_child(box)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 20)
 	box.add_child(head)
-	var rname := UITheme.mark(StringName("r_" + String(fish.rarity)), Rarities.display_name(fish.rarity), rcol, 20, &"bold")
+	var rname := UITheme.mark(StringName("r_" + String(rarity)), Rarities.display_name(rarity), rcol, 20, &"bold")
 	if fish.boss:
 		rname = UITheme.mark(&"r_mythique", "Boss", UITheme.ember(), 20, &"bold")
 	rname.size_flags_horizontal = Control.SIZE_EXPAND_FILL

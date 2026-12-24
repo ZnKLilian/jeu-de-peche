@@ -40,6 +40,8 @@ var descents: Dictionary = {}
 var playing: bool = false
 ## Débogage : rang ou mutation imposés au prochain tirage (&"" = tirage normal).
 var forced_rarity: StringName = &""
+## Rareté de la dernière prise comptée (celle de l'espèce, ou mieux).
+var last_rarity: StringName = &"commun"
 var forced_mutation: StringName = &""
 
 var _by_id: Dictionary = {}
@@ -87,16 +89,18 @@ static func size_factor(fish: FishData, cm: float) -> float:
 	return 0.8 + 0.7 * clampf((cm - fish.size_min_cm) / span, 0.0, 1.0)
 
 
-func catch_value(fish: FishData, cm: float, perfect: bool, combo_multiplier: float, muts: Array = []) -> BigNumber:
+## `rarity` : rareté de la prise (celle de l'espèce si rien n'est dit).
+func catch_value(fish: FishData, cm: float, perfect: bool, combo_multiplier: float, muts: Array = [],
+		rarity: StringName = &"") -> BigNumber:
 	var bonus: float = (1.0 + rod_value_bonus()) * (1.0 + MetaManager.talent(&"value")) * combo_multiplier \
-		* item_value_multiplier(fish, muts)
-	return _value_with(fish, cm, muts, bonus * (perfect_bonus() if perfect else 1.0))
+		* item_value_multiplier(fish, muts, rarity)
+	return _value_with(fish, cm, muts, bonus * (perfect_bonus() if perfect else 1.0), rarity)
 
 
 ## Multiplicateur des objets de la run sur une prise (Communs, mutants).
-func item_value_multiplier(fish: FishData, muts: Array) -> float:
+func item_value_multiplier(fish: FishData, muts: Array, rarity: StringName = &"") -> float:
 	var m: float = 1.0
-	if Rarities.rank(fish.rarity) <= Rarities.rank(&"peu_commun"):
+	if Rarities.rank(Rarities.best(fish.rarity, rarity)) <= Rarities.rank(&"peu_commun"):
 		m *= maxf(RunState.effect(&"common_value"), 1.0)
 	if not muts.is_empty():
 		m *= maxf(RunState.effect(&"mutant_value"), 1.0) * (1.0 + MetaManager.talent(&"mutant_value"))  # Reflets rares
@@ -145,13 +149,13 @@ func item(id: StringName) -> ItemData:
 	return _items_by_id.get(id)
 
 
-## Valeur d'une espèce avant taille, mutation et bonus.
-static func base_worth(fish: FishData) -> float:
-	return fish.base_value * float(ZONE_VALUE.get(fish.zone, 1.0)) * Rarities.value_multiplier(fish.rarity)
+## Valeur d'une prise avant taille, mutation et bonus.
+static func base_worth(fish: FishData, rarity: StringName = &"") -> float:
+	return fish.base_value * float(ZONE_VALUE.get(fish.zone, 1.0)) * Rarities.value_multiplier(Rarities.best(fish.rarity, rarity))
 
 
-static func _value_with(fish: FishData, cm: float, muts: Array, bonus: float) -> BigNumber:
-	var v: float = base_worth(fish) * Mutations.multiplier(muts) * size_factor(fish, cm) * bonus
+static func _value_with(fish: FishData, cm: float, muts: Array, bonus: float, rarity: StringName = &"") -> BigNumber:
+	var v: float = base_worth(fish, rarity) * Mutations.multiplier(muts) * size_factor(fish, cm) * bonus
 	# Des pièces entières tant que les montants restent lisibles.
 	if v < 1.0e9:
 		v = maxf(1.0, roundf(v))
@@ -162,15 +166,17 @@ static func _value_with(fish: FishData, cm: float, muts: Array, bonus: float) ->
 
 ## Compte une prise (statistiques, collection, mutations obtenues) et verse sa valeur `value`.
 func register_catch(fish: FishData, cm: float, perfect: bool, combo_count: int, value: BigNumber,
-		muts: Array[StringName] = []) -> void:
+		muts: Array[StringName] = [], rarity: StringName = &"") -> void:
 	GameState.add_stat("catches")
 	_note_catch(fish, cm)
+	last_rarity = Rarities.best(fish.rarity, rarity)
+	GameState.best_rarity[fish.id] = Rarities.best(GameState.best_rarity.get(fish.id, last_rarity), last_rarity)
 	if not muts.is_empty():
 		GameState.add_stat("mutations")
 		for m: StringName in muts:
 			var key: String = "%s:%s" % [fish.id, m]
 			GameState.mut_caught[key] = int(GameState.mut_caught.get(key, 0)) + 1
-	if Rarities.rank(fish.rarity) >= Rarities.rank(&"epique"):
+	if Rarities.rank(last_rarity) >= Rarities.rank(&"epique"):
 		GameState.add_stat("epics")
 	if perfect:
 		GameState.add_stat("perfects")
@@ -219,8 +225,8 @@ func descent(zone: StringName) -> DescentMap:
 	return descents.get(zone, descents[&"etang"])
 
 
-## Le poisson accroché au palier `level` : parmi les espèces de la zone traversée, le rang tiré à la remontée est
-## ramené entre la plus commune et la plus rare d'entre elles, puis l'espèce est choisie selon les affinités du spot.
+## Le poisson accroché au palier `level` : parmi les espèces de la zone traversée, celles dont la rareté de naissance est
+## la plus haute sans dépasser le rang tiré à la remontée (à défaut, les plus communes), puis selon les affinités du spot.
 func draw_fish(zone: StringName, level: int, rank: int, affinity: Dictionary, rng: RandomNumberGenerator) -> FishData:
 	var here: Array[FishData] = []
 	if forced_rarity != &"":
@@ -232,8 +238,7 @@ func draw_fish(zone: StringName, level: int, rank: int, affinity: Dictionary, rn
 	var best: int = -1
 	for f: FishData in here:
 		var r: int = Rarities.rank(f.rarity)
-		# Le rang présent le plus proche ; à égale distance, le plus commun.
-		if best < 0 or absi(r - rank) < absi(best - rank) or (absi(r - rank) == absi(best - rank) and r < best):
+		if best < 0 or (r <= rank and r > best) or (best > rank and r < best):
 			best = r
 	var pool: Array[FishData] = here.filter(func(f: FishData) -> bool: return Rarities.rank(f.rarity) == best)
 	var total: float = 0.0
@@ -245,6 +250,13 @@ func draw_fish(zone: StringName, level: int, rank: int, affinity: Dictionary, rn
 		if u < 0.0:
 			return f
 	return pool[-1]
+
+
+## Rareté d'une prise : le rang tiré à la remontée, jamais sous celui de l'espèce.
+func catch_rarity(fish: FishData, rank: int) -> StringName:
+	if forced_rarity != &"":
+		rank = Rarities.rank(forced_rarity)
+	return Rarities.ORDER[maxi(rank, Rarities.rank(fish.rarity))]
 
 
 ## Débogage : une prise au hasard, comme si l'on était descendu quelque part entre la surface et 72 m.

@@ -128,6 +128,9 @@ func _card(f: FishData) -> Control:
 	if known:
 		box.add_child(UITheme.make_label("%d prise%s  ·  record %s cm" % [count, "s" if count > 1 else "",
 			FishingHUD.fr(GameState.records.get(f.id, 0.0), 1)], 19, 0.88))
+		var top: StringName = GameState.best_rarity.get(f.id, f.rarity)
+		if not f.boss and Rarities.rank(top) > Rarities.rank(f.rarity):
+			box.add_child(UITheme.mark(StringName("r_" + String(top)), "Déjà remonté %s" % Rarities.display_name(top), UITheme.rarity(top), 18))
 	# Où le trouver, même s'il est encore inconnu : de quoi savoir jusqu'où descendre.
 	var where: String = "Tanière à %d m, après l'offrande" % (EconomyManager.descent(f.zone).boss_lair * DescentRules.METRES) if f.boss \
 		else _range(EconomyManager.descent(f.zone).habitat(f.id))

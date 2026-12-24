@@ -5,6 +5,8 @@ extends Node3D
 
 const CABIN_HALF := Vector2(2.7, 2.1)   ## demi-largeur et demi-profondeur des murs
 
+const FIRE_SHADER: Shader = preload("res://shaders/feu.gdshader")
+
 var _zone: PondZone
 var _pal: Palette
 var _rng := RandomNumberGenerator.new()
@@ -196,10 +198,8 @@ func _build_boats() -> void:
 		Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y) + 0.08), Vector3(at.x, 0.0, at.y)))
 	_zone.add_floater(boat, 0.0)
 	_zone.reserve(at, 2.4)
-	var rope := LowPolyMesh.new()
 	var post: Vector2 = _zone.dock_root() - dir * 2.2 + side * 1.1
-	LowPolyShapes.limb(rope, Vector3(post.x, 0.62, post.y), Vector3(at.x + dir.x * 1.6, 0.56, at.y + dir.y * 1.6), 0.018, 0.018, 4, _pal.sand)
-	_done(rope)
+	LowPolyShapes.make_instance(self, SmoothMesh.rope(Vector3(post.x, 0.62, post.y), Vector3(at.x + dir.x * 1.6, 0.56, at.y + dir.y * 1.6), _pal.folk_rope))
 	# Tirée au sec devant la cabane.
 	var t: Transform3D = _zone.cabin_xform
 	var d := Vector2(t.basis.z.x, t.basis.z.z)
@@ -295,22 +295,24 @@ func _build_campfire() -> void:
 	_zone.reserve(e, 1.0)
 
 
-## Flammes à facettes, visibles la nuit seulement.
+## Flammes, visibles la nuit seulement.
 func _build_fire(at: Vector3) -> void:
 	_fire = Node3D.new()
 	_fire.position = at
 	_fire.visible = false
 	add_child(_fire)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for k in 4:
-		var b := LowPolyMesh.new()
-		var h: float = [0.85, 0.6, 0.5, 0.55][k]
-		var tint: Color = [_pal.flower_yellow, _pal.accent.lerp(_pal.flower_yellow, 0.4), _pal.accent, _pal.dusk_horizon][k]
-		LowPolyShapes.lathe(b, PackedVector2Array([Vector2(0.0, 0.0), Vector2(h * 0.24, h * 0.2), Vector2(h * 0.15, h * 0.55), Vector2(0.0, h)]), 6,
-			PackedColorArray([tint]), Transform3D.IDENTITY, null, 0.0)  # sans _rng : le reste du décor ne bouge pas
+		var h: float = [0.95, 0.68, 0.56, 0.62][k]
+		var mat := ShaderMaterial.new()
+		mat.shader = FIRE_SHADER
+		mat.set_shader_parameter(&"core", _pal.flower_yellow.lerp(_pal.folk_flame, 0.4))
+		mat.set_shader_parameter(&"rim", _pal.accent.lerp(_pal.dusk_horizon, 0.4))
+		mat.set_shader_parameter(&"height", h)
+		mat.set_shader_parameter(&"seed", float(k))
+		var b := SmoothMesh.new()
+		b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(h * 0.17, h * 0.05), Vector2(h * 0.25, h * 0.20), Vector2(h * 0.20, h * 0.45),
+			Vector2(h * 0.09, h * 0.75),
+			Vector2(0.0, h)]), 20, Color.WHITE, SmoothMesh.Matter.WAX, Transform3D.IDENTITY, 4)
 		var out := Vector3(cos(k * 2.1), 0.0, sin(k * 2.1)) * (0.0 if k == 0 else 0.17)
 		LowPolyShapes.make_instance(_fire, b.commit(mat), Transform3D(Basis.IDENTITY, out), false)
 	_fire_lamp = _lamp(at + Vector3(0.0, 0.9, 0.0), 2.6, 7.0, _pal.dusk_horizon)

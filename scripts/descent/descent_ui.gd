@@ -371,6 +371,14 @@ func _draw_ranks() -> void:
 	for k in n:
 		var c := Vector2(size.x * 0.5 + (k - (n - 1) * 0.5) * 36.0, 156.0)
 		var on: bool = k <= haul_rank
+		if k == n - 1:
+			# Le dernier degré n'est pas un losange : quatre griffures.
+			var ink: Color = UITheme.rarity(Rarities.ORDER[k]) if on else UITheme.ink(0.28)
+			for j in 4:
+				var x: float = (j - 1.5) * 5.0
+				var h: float = (13.0 if on else 9.0) - absf(j - 1.5) * 2.0
+				draw_line(c + Vector2(x + 1.5, -h), c + Vector2(x - 1.5, h), ink, 2.6, true)
+			continue
 		var r: float = (11.0 + 2.5 * sin(_time * 7.0)) if k == haul_rank else 8.0
 		var pts := PackedVector2Array([c + Vector2(0.0, -r), c + Vector2(r, 0.0), c + Vector2(0.0, r), c + Vector2(-r, 0.0)])
 		draw_colored_polygon(pts, UITheme.rarity(Rarities.ORDER[k]) if on else UITheme.shade(0.75))

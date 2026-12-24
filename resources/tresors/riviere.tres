@@ -1,0 +1,235 @@
+[gd_resource type="Resource" script_class="HaulLadder" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/haul_ladder.gd" id="1_ladder"]
+[ext_resource type="Script" path="res://scripts/data/haul_treasure_data.gd" id="2_data"]
+
+[sub_resource type="Resource" id="chose_0"]
+script = ExtResource("2_data")
+model = &"tronc"
+display_name = "Un tronc flotté"
+cue = "Quelque chose vient"
+deed = "Les racines s'accrochent à lui"
+trace = 8
+size = 1.7
+spill = 0
+glow = Color(1.00, 0.72, 0.34, 1)
+power = 1.5
+beat = 0.0
+sound = &"bloup"
+pitch = 0.8
+sway = 0.14
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_1"]
+script = ExtResource("2_data")
+model = &"lessive"
+display_name = "Le linge des noyées"
+cue = "Il n'a jamais séché"
+deed = "Il s'habille de leurs draps"
+trace = 3
+size = 2.3
+spill = 0
+sound = &"eclabousse"
+pitch = 0.8
+sway = 0.14
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_2"]
+script = ExtResource("2_data")
+model = &"roue"
+display_name = "La roue du moulin"
+cue = "Elle veut tourner"
+deed = "Ses rayons ouvrent les nageoires"
+trace = 2
+size = 5.0
+spill = 2
+sound = &"grincement"
+pitch = 0.8
+sway = 0.06
+spin = 0.12
+
+[sub_resource type="Resource" id="chose_3"]
+script = ExtResource("2_data")
+model = &"arche"
+display_name = "Une arche du pont"
+cue = "C'est lourd"
+deed = "La pierre lui fait une armure"
+trace = 1
+size = 5.4
+spill = 1
+sound = &"craquement"
+pitch = 0.7
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_4"]
+script = ExtResource("2_data")
+model = &"barque_passeur"
+display_name = "Une barque du Passeur"
+cue = "Sa lanterne brûle encore"
+deed = "Il porte la lanterne"
+trace = 7
+size = 7.0
+spill = 8
+glow = Color(0.62, 0.95, 0.80, 1)
+power = 4.0
+beat = 0.2
+sound = &"glas"
+pitch = 0.8
+sway = 0.08
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_5"]
+script = ExtResource("2_data")
+model = &"mur"
+display_name = "Un pan du mur des noyés"
+cue = "Certains respirent"
+deed = "Ils respirent sous sa peau"
+trace = 9
+size = 7.8
+spill = 1
+glow = Color(0.60, 0.95, 0.85, 1)
+power = 3.0
+beat = 0.4
+sound = &"chuchotement"
+pitch = 0.7
+sway = 0.04
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_6"]
+script = ExtResource("2_data")
+model = &"porte"
+display_name = "La porte de l'autre rive"
+cue = "Elle était fermée"
+deed = "Il s'entrouvre, et c'est clair dedans"
+trace = 11
+size = 9.0
+spill = 3
+glow = Color(0.72, 0.93, 0.98, 1)
+power = 8.0
+beat = 0.2
+sound = &"grincement"
+pitch = 0.5
+sway = 0.04
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_7"]
+script = ExtResource("2_data")
+model = &"fontaine"
+display_name = "La vasque aux roses"
+cue = "Elles fleurissaient en bas"
+deed = "Les roses prennent racine"
+trace = 13
+size = 9.6
+spill = 7
+glow = Color(0.35, 0.80, 0.72, 1)
+power = 6.0
+beat = 0.2
+sound = &"prise_rare"
+pitch = 0.5
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_8"]
+script = ExtResource("2_data")
+model = &"registre"
+display_name = "Le registre"
+cue = "Ton nom y est déjà"
+deed = "Son nom s'écrit sur lui"
+trace = 15
+size = 10.6
+spill = 6
+glow = Color(1.00, 0.24, 0.14, 1)
+power = 4.0
+beat = 0.3
+sound = &"chuchotement"
+pitch = 0.5
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_9"]
+script = ExtResource("2_data")
+model = &"balance"
+display_name = "La balance du péage"
+cue = "Tu dois encore quelque chose"
+deed = "Un cœur se met à battre"
+trace = 17
+size = 11.6
+spill = 8
+glow = Color(1.00, 0.75, 0.35, 1)
+power = 7.0
+beat = 0.2
+sound = &"caisse"
+pitch = 0.45
+sway = 0.09
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_10"]
+script = ExtResource("2_data")
+model = &"carillon"
+display_name = "Le carillon noyé"
+cue = "Toutes en même temps"
+deed = "Il résonne"
+trace = 5
+size = 12.4
+spill = 3
+sound = &"glas"
+pitch = 0.7
+sway = 0.1
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_11"]
+script = ExtResource("2_data")
+model = &"miroir"
+display_name = "Le miroir sans fond"
+cue = "Ce n'est pas toi"
+deed = "Le reflet est sorti avec lui"
+trace = 18
+size = 13.4
+spill = 4
+glow = Color(0.80, 0.95, 1.00, 1)
+power = 8.0
+beat = 0.3
+sound = &"grincement"
+pitch = 0.4
+sway = 0.04
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_12"]
+script = ExtResource("2_data")
+model = &"pantin"
+display_name = "Le grand pantin"
+cue = "Ses fils montent plus haut que le tien"
+deed = "Quelqu'un d'autre le tient"
+trace = 19
+size = 16.0
+spill = 2
+glow = Color(1.00, 0.35, 0.15, 1)
+power = 6.0
+beat = 0.2
+sound = &"craquement"
+pitch = 0.4
+sway = 0.1
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_13"]
+script = ExtResource("2_data")
+model = &"coeur"
+display_name = "Le cœur de la source"
+cue = "L'eau elle-même"
+deed = "L'eau elle-même coule en lui"
+trace = 21
+size = 17.0
+spill = 0
+glow = Color(0.50, 0.88, 0.96, 1)
+power = 14.0
+beat = 0.5
+sound = &"battement"
+pitch = 0.7
+sway = 0.03
+spin = 0.0
+
+[resource]
+script = ExtResource("1_ladder")
+zone = &"riviere"
+steps = Array[ExtResource("2_data")]([SubResource("chose_0"), SubResource("chose_1"), SubResource("chose_2"), SubResource("chose_3"), SubResource("chose_4"), SubResource("chose_5"), SubResource("chose_6"), SubResource("chose_7"), SubResource("chose_8"), SubResource("chose_9"), SubResource("chose_10"), SubResource("chose_11"), SubResource("chose_12"), SubResource("chose_13")])

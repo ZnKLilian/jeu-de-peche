@@ -2,7 +2,7 @@ class_name FishData
 extends Resource
 ## Description d'une espèce : identité, économie et paramètres du modèle généré.
 
-## Motifs du flanc, peints sur les modèles 3D par tools/blockbench/poissons.py. Les numéros sont écrits dans les .tres : ajouter à la fin seulement.
+## Motifs du flanc (la peinture elle-même est faite par tools/poissons/). Les numéros sont écrits dans les .tres : ajouter à la fin seulement.
 enum Pattern { NONE, STRIPES, SPOTS, SADDLES, PIKE, KOI, MIRROR, LATERAL, BLOTCHES, SCALES, STARS, MARBLE }
 
 @export var id: StringName
@@ -44,6 +44,8 @@ enum Pattern { NONE, STRIPES, SPOTS, SADDLES, PIKE, KOI, MIRROR, LATERAL, BLOTCH
 @export var color_belly: Color
 @export var color_fin: Color
 @export var color_pattern: Color
+## Clarté moyenne du flanc peint (écrite par tools/poissons/faire.py) : les mutations relisent la peinture autour d'elle.
+@export_range(0.01, 1.0) var tone: float = 0.3
 ## Pupilles (transparent = pupilles sombres habituelles ; la Vieille Mère a l'œil laiteux, le Passeur l'œil ambré).
 @export var eye_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 

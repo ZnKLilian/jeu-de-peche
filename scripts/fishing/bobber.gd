@@ -31,14 +31,23 @@ var _phase: float = 0.0
 
 func _ready() -> void:
 	var pal: Palette = Palette.get_default()
-	var b := LowPolyMesh.new()
-	LowPolyShapes.lathe(b, PackedVector2Array([
-		Vector2(0.0, -0.12), Vector2(0.07, -0.1), Vector2(0.105, -0.03), Vector2(0.1, 0.02),
-		Vector2(0.075, 0.07), Vector2(0.025, 0.1), Vector2(0.0, 0.1)]), 8,
-		PackedColorArray([pal.panel, pal.panel, pal.panel, pal.accent, pal.accent, pal.accent]),
-		Transform3D.IDENTITY, null, 0.0)
-	LowPolyShapes.limb(b, Vector3(0.0, 0.09, 0.0), Vector3(0.0, 0.21, 0.0), 0.014, 0.013, 5, pal.accent.darkened(0.1))
-	var mi := LowPolyShapes.make_instance(self, b.commit(LowPolyShapes.MATTE))
+	var b := SmoothMesh.new()
+	# Corps de balsa laqué : ventre blanc, filet, épaules rouges ; quille de laiton et œillet pour la ligne.
+	b.lathe(PackedVector2Array([Vector2(0.012, -0.128), Vector2(0.045, -0.112), Vector2(0.086, -0.075), Vector2(0.104, -0.030), Vector2(0.1045, 0.004)]),
+		28, pal.panel, SmoothMesh.Matter.PAINT, Transform3D.IDENTITY, 4)
+	b.lathe(PackedVector2Array([Vector2(0.1045, 0.004), Vector2(0.1062, 0.008), Vector2(0.1055, 0.015), Vector2(0.1025, 0.019)]),
+		28, pal.text, SmoothMesh.Matter.PAINT, Transform3D.IDENTITY, 2)
+	b.lathe(PackedVector2Array([Vector2(0.1025, 0.019), Vector2(0.092, 0.045), Vector2(0.066, 0.076), Vector2(0.036, 0.096), Vector2(0.020, 0.106)]),
+		28, pal.accent, SmoothMesh.Matter.PAINT, Transform3D.IDENTITY, 4)
+	b.lathe(PackedVector2Array([Vector2(0.020, 0.106), Vector2(0.0215, 0.110), Vector2(0.0205, 0.126), Vector2(0.0145, 0.130)]),
+		16, pal.fisher_brass, SmoothMesh.Matter.METAL)
+	b.limb(Vector3(0.0, 0.128, 0.0), Vector3(0.0, 0.212, 0.0), 0.0135, 0.0115, 12, pal.accent.darkened(0.25), SmoothMesh.Matter.THREAD)
+	b.limb(Vector3(0.0, -0.105, 0.0), Vector3(0.0, -0.150, 0.0), 0.013, 0.007, 12, pal.fisher_brass, SmoothMesh.Matter.METAL)
+	var ring := PackedVector3Array()
+	for k in 12:
+		ring.append(Vector3(cos(TAU * k / 12.0) * 0.009, -0.158 + sin(TAU * k / 12.0) * 0.009, 0.0))
+	b.tube(ring, PackedFloat32Array([0.0026]), 6, pal.fisher_brass, SmoothMesh.Matter.METAL, true)
+	var mi := LowPolyShapes.make_instance(self, b.commit())
 	mi.scale = Vector3.ONE * size
 	_build_glow(pal)
 	line_anchor = Marker3D.new()
@@ -53,8 +62,9 @@ func _build_glow(pal: Palette) -> void:
 	_tip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tip_mat.vertex_color_use_as_albedo = true
 	_tip_mat.albedo_color = pal.bobber_glow
-	var t := LowPolyMesh.new()
-	LowPolyShapes.limb(t, Vector3(0.0, 0.21, 0.0), Vector3(0.0, 0.31, 0.0), 0.017, 0.015, 6, Color.WHITE)
+	var t := SmoothMesh.new()
+	t.lathe(PackedVector2Array([Vector2(0.0115, 0.210), Vector2(0.0165, 0.216), Vector2(0.0165, 0.292), Vector2(0.012, 0.306), Vector2(0.0, 0.312)]),
+		16, Color.WHITE, SmoothMesh.Matter.PAINT, Transform3D.IDENTITY, 3)
 	var tip := LowPolyShapes.make_instance(self, t.commit(_tip_mat), Transform3D.IDENTITY, false)
 	tip.scale = Vector3.ONE * size
 	_glow_mat = ShaderMaterial.new()

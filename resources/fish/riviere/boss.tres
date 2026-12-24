@@ -29,4 +29,5 @@ color_side = Color(0.4, 0.39, 0.34, 1)
 color_belly = Color(0.74, 0.71, 0.62, 1)
 color_fin = Color(0.21, 0.22, 0.2, 1)
 color_pattern = Color(0.3, 0.3, 0.27, 1)
+tone = 0.0708
 eye_color = Color(0.78, 0.6, 0.3, 1)

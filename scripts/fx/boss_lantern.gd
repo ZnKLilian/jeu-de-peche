@@ -4,8 +4,8 @@ extends BossOrnament
 ## cuirasse d'os et les oboles des noyés font partie du modèle). En phase 3 du combat elle vacille de plus en
 ## plus (`set_lit`) jusqu'à s'éteindre, et se rallume quand on le sort de l'eau.
 
-## Crochet au bout de la tige, dans le repère du modèle (donné par tools/blockbench/poissons.py).
-const HOOK := Vector3(0.8447, 0.1954, 0.0)
+## Crochet au bout de la tige, dans le repère du modèle (donné par tools/poissons/faire.py).
+const HOOK := Vector3(0.8466, 0.1711, 0.0)
 const LIGHT_ENERGY: float = 0.9
 const SWING: float = 0.22          ## balancement de la lanterne (radians)
 

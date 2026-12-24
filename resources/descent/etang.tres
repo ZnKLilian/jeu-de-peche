@@ -147,7 +147,7 @@ glow = Color(0.7686, 0.8627, 0.2353, 1)
 beat = 1
 breathe = 0.35
 deep = true
-species = Array[StringName]([&"silure", &"carpe_miroir", &"carpe_koi"])
+species = Array[StringName]([&"glouton", &"carpe_koi", &"ravaleur"])
 
 [sub_resource type="Resource" id="zone_8"]
 script = ExtResource("2_layer")
@@ -165,7 +165,7 @@ glow = Color(0.9490, 0.8627, 0.9020, 1)
 beat = 1
 breathe = 0.0
 deep = true
-species = Array[StringName]([&"silure", &"carpe_miroir", &"carpe_koi"])
+species = Array[StringName]([&"perliere", &"carpe_koi", &"mere_perle"])
 
 [sub_resource type="Resource" id="zone_9"]
 script = ExtResource("2_layer")
@@ -183,7 +183,7 @@ glow = Color(0.6431, 0.5294, 1.0000, 1)
 beat = 1
 breathe = 0.0
 deep = true
-species = Array[StringName]([&"carpe_miroir", &"carpe_koi", &"brochet_roi"])
+species = Array[StringName]([&"salin", &"carpe_koi", &"geode"])
 
 [sub_resource type="Resource" id="zone_10"]
 script = ExtResource("2_layer")
@@ -201,7 +201,7 @@ glow = Color(1.0000, 0.6039, 0.2824, 1)
 beat = 2
 breathe = 0.12
 deep = true
-species = Array[StringName]([&"silure", &"carpe_miroir", &"carpe_koi"])
+species = Array[StringName]([&"couveuse", &"eclos"])
 
 [sub_resource type="Resource" id="zone_11"]
 script = ExtResource("2_layer")
@@ -219,7 +219,7 @@ glow = Color(1.0000, 0.7059, 0.3686, 1)
 beat = 3
 breathe = 0.0
 deep = true
-species = Array[StringName]([&"carpe_miroir", &"carpe_koi", &"brochet_roi"])
+species = Array[StringName]([&"ravaude", &"colporteur"])
 
 [sub_resource type="Resource" id="zone_12"]
 script = ExtResource("2_layer")
@@ -237,7 +237,7 @@ glow = Color(0.8118, 0.8863, 1.0000, 1)
 beat = 0
 breathe = 0.0
 deep = true
-species = Array[StringName]([&"carpe_koi", &"brochet_roi"])
+species = Array[StringName]([&"ramure", &"souche"])
 
 [sub_resource type="Resource" id="zone_13"]
 script = ExtResource("2_layer")
@@ -255,7 +255,7 @@ glow = Color(1.0000, 0.2275, 0.1176, 1)
 beat = 2
 breathe = 0.0
 deep = true
-species = Array[StringName]([&"carpe_koi", &"brochet_roi"])
+species = Array[StringName]([&"paupiere", &"regard"])
 
 [resource]
 script = ExtResource("1_map")

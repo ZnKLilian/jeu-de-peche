@@ -1,0 +1,229 @@
+[gd_resource type="Resource" script_class="HaulLadder" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/haul_ladder.gd" id="1_ladder"]
+[ext_resource type="Script" path="res://scripts/data/haul_treasure_data.gd" id="2_data"]
+
+[sub_resource type="Resource" id="chose_0"]
+script = ExtResource("2_data")
+model = &"nasse"
+display_name = "Une nasse oubliée"
+cue = "Quelque chose vient"
+deed = "Ses mailles deviennent des écailles"
+trace = 0
+size = 1.35
+spill = 0
+sound = &"bloup"
+pitch = 0.8
+sway = 0.16
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_1"]
+script = ExtResource("2_data")
+model = &"charrette"
+display_name = "Une roue de charrette"
+cue = "Ça racle le fond"
+deed = "Ses rayons ouvrent les nageoires"
+trace = 2
+size = 2.0
+spill = 1
+sound = &"grincement"
+pitch = 0.9
+sway = 0.12
+spin = 0.05
+
+[sub_resource type="Resource" id="chose_2"]
+script = ExtResource("2_data")
+model = &"barque"
+display_name = "Une barque noyée"
+cue = "C'est lourd"
+deed = "Sa coque lui fait un corps"
+trace = 4
+size = 4.6
+spill = 2
+sound = &"craquement"
+pitch = 1.0
+sway = 0.08
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_3"]
+script = ExtResource("2_data")
+model = &"cloche"
+display_name = "La cloche du village"
+cue = "Elle sonne encore"
+deed = "Il résonne"
+trace = 5
+size = 4.8
+spill = 0
+sound = &"glas"
+pitch = 1.0
+sway = 0.2
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_4"]
+script = ExtResource("2_data")
+model = &"cage"
+display_name = "Une cage d'os"
+cue = "Ce n'était pas une vache"
+deed = "Des côtes lui poussent"
+trace = 6
+size = 6.4
+spill = 3
+glow = Color(1.00, 0.42, 0.18, 1)
+power = 3.0
+beat = 0.7
+sound = &"craquement"
+pitch = 0.7
+sway = 0.07
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_5"]
+script = ExtResource("2_data")
+model = &"souche"
+display_name = "Un saule arraché"
+cue = "La berge vient avec"
+deed = "Les racines s'accrochent à lui"
+trace = 8
+size = 7.8
+spill = 1
+sound = &"craquement"
+pitch = 0.55
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_6"]
+script = ExtResource("2_data")
+model = &"machoire"
+display_name = "Une mâchoire"
+cue = "Elle s'était refermée sur la ligne"
+deed = "Il a des dents, maintenant"
+trace = 10
+size = 8.6
+spill = 0
+sound = &"grondement"
+pitch = 1.3
+sway = 0.06
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_7"]
+script = ExtResource("2_data")
+model = &"gesier"
+display_name = "Un estomac recousu"
+cue = "Il digérait encore"
+deed = "Son ventre se remplit"
+trace = 12
+size = 9.6
+spill = 9
+glow = Color(1.00, 0.36, 0.16, 1)
+power = 5.0
+beat = 0.9
+sound = &"battement"
+pitch = 0.9
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_8"]
+script = ExtResource("2_data")
+model = &"grande_moule"
+display_name = "La grande moule"
+cue = "Elle s'entrouvre"
+deed = "Un œil s'allume"
+trace = 14
+size = 10.4
+spill = 3
+glow = Color(0.86, 0.93, 1.00, 1)
+power = 7.0
+beat = 0.3
+sound = &"grincement"
+pitch = 0.6
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_9"]
+script = ExtResource("2_data")
+model = &"cristaux"
+display_name = "Un bouquet de sel"
+cue = "Ça brûle sans chaleur"
+deed = "Le sel lui perce le dos"
+trace = 16
+size = 11.2
+spill = 4
+glow = Color(0.55, 0.86, 0.95, 1)
+power = 8.0
+beat = 0.15
+sound = &"prise_epique"
+pitch = 0.5
+sway = 0.03
+spin = 0.03
+
+[sub_resource type="Resource" id="chose_10"]
+script = ExtResource("2_data")
+model = &"couvee"
+display_name = "Une couvée"
+cue = "Ça bouge dedans"
+deed = "Ça éclôt sous sa peau"
+trace = 9
+size = 12.0
+spill = 9
+glow = Color(1.00, 0.62, 0.22, 1)
+power = 8.0
+beat = 0.6
+sound = &"chuchotement"
+pitch = 0.6
+sway = 0.05
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_11"]
+script = ExtResource("2_data")
+model = &"armoire"
+display_name = "L'armoire du grenier"
+cue = "Elles te regardent"
+deed = "Il n'est plus seul"
+trace = 18
+size = 13.0
+spill = 2
+glow = Color(1.00, 0.25, 0.12, 1)
+power = 6.0
+beat = 0.2
+sound = &"grincement"
+pitch = 0.45
+sway = 0.04
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_12"]
+script = ExtResource("2_data")
+model = &"foret"
+display_name = "La forêt à l'envers"
+cue = "Le fond entier remonte"
+deed = "La forêt pousse sur lui"
+trace = 13
+size = 17.0
+spill = 5
+glow = Color(0.45, 0.75, 0.60, 1)
+power = 7.0
+beat = 0.25
+sound = &"craquement"
+pitch = 0.35
+sway = 0.025
+spin = 0.0
+
+[sub_resource type="Resource" id="chose_13"]
+script = ExtResource("2_data")
+model = &"oeil_noye"
+display_name = "L'œil du fond"
+cue = "Il t'a vu"
+deed = "Quelque chose regarde à travers lui"
+trace = 20
+size = 18.0
+spill = 9
+glow = Color(1.00, 0.22, 0.10, 1)
+power = 12.0
+beat = 0.5
+sound = &"grondement"
+pitch = 0.7
+sway = 0.03
+spin = 0.0
+
+[resource]
+script = ExtResource("1_ladder")
+zone = &"etang"
+steps = Array[ExtResource("2_data")]([SubResource("chose_0"), SubResource("chose_1"), SubResource("chose_2"), SubResource("chose_3"), SubResource("chose_4"), SubResource("chose_5"), SubResource("chose_6"), SubResource("chose_7"), SubResource("chose_8"), SubResource("chose_9"), SubResource("chose_10"), SubResource("chose_11"), SubResource("chose_12"), SubResource("chose_13")])

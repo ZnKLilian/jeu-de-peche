@@ -51,9 +51,9 @@ func _init() -> void:
 
 func _ready() -> void:
 	if _puff_mesh == null:
-		var b := LowPolyMesh.new()
+		var b := SmoothMesh.new()
 		var dust: Color = Palette.get_default().sand.lerp(Palette.get_default().foam, 0.55)
-		LowPolyShapes.blob(b, Vector3.ZERO, Vector3.ONE, 0, dust, null, 0.0, 0.0)
+		b.blob(Vector3.ZERO, Vector3.ONE, dust, SmoothMesh.Matter.FLESH, 8, 0.12)
 		_puff_mesh = b.commit(LowPolyShapes.MATTE)
 	for i in PUFFS:
 		var mi := MeshInstance3D.new()

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"grelot"
+display_name = "Grelot"
+rarity = &"englouti"
+zone = &"riviere"
+base_value = 7.0
+size_min_cm = 40.0
+size_max_cm = 85.0
+weight_factor = 24.0
+length = 0.75
+height_ratio = 0.44
+width_ratio = 0.32
+pattern = 1
+color_back = Color(0.1647, 0.1961, 0.1569, 1)
+color_side = Color(0.4784, 0.3843, 0.1961, 1)
+color_belly = Color(0.7216, 0.6039, 0.3529, 1)
+color_fin = Color(0.2431, 0.3529, 0.2980, 1)
+color_pattern = Color(0.4784, 0.8784, 0.7686, 1)
+tone = 0.1112

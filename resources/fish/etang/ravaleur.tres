@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"ravaleur"
+display_name = "Ravaleur"
+rarity = &"englouti"
+zone = &"etang"
+base_value = 7.5
+size_min_cm = 120.0
+size_max_cm = 220.0
+weight_factor = 20.0
+length = 1.25
+height_ratio = 0.36
+width_ratio = 0.18
+pattern = 1
+color_back = Color(0.0471, 0.0471, 0.0627, 1)
+color_side = Color(0.1412, 0.1333, 0.1647, 1)
+color_belly = Color(0.3529, 0.1647, 0.1569, 1)
+color_fin = Color(0.1020, 0.0941, 0.1176, 1)
+color_pattern = Color(0.6902, 0.2510, 0.2196, 1)
+tone = 0.0267

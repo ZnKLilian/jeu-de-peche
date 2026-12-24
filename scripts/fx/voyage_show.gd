@@ -99,15 +99,11 @@ func _build_boat() -> void:
 		add_child(b)
 		DecorModels.place(b, "barque_rouge", Transform3D(Basis.from_scale(Vector3.ONE * 1.35), Vector3(0.0, 0.02, 0.0)))
 		DecorModels.place(b, "lanterne", Transform3D(Basis.from_scale(Vector3.ONE * 1.3), Vector3(0.0, 2.06, 2.05)))
+		var spar := SmoothMesh.new()
+		spar.tube(PackedVector3Array([Vector3(0.0, -0.75, 0.0), Vector3(0.006, -0.2, 0.004), Vector3(-0.005, 0.35, -0.004), Vector3(0.0, 0.75, 0.0)]),
+			PackedFloat32Array([0.040, 0.034, 0.029, 0.024]), 12, _pal.folk_wood, SmoothMesh.Matter.WOOD)
 		var mast := MeshInstance3D.new()
-		var c := CylinderMesh.new()
-		c.top_radius = 0.025
-		c.bottom_radius = 0.04
-		c.height = 1.5
-		mast.mesh = c
-		var wood := StandardMaterial3D.new()
-		wood.albedo_color = _pal.folk_wood
-		mast.material_override = wood
+		mast.mesh = spar.commit()
 		mast.position = Vector3(0.0, 1.35, 1.95)
 		b.add_child(mast)
 		var man := Node3D.new()
@@ -115,7 +111,6 @@ func _build_boat() -> void:
 		b.add_child(man)
 		DecorModels.place(man, "presence", Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.84), Vector3.ZERO))
 		var pole: MeshInstance3D = mast.duplicate()
-		(pole.mesh as CylinderMesh).radial_segments = 8
 		pole.scale = Vector3(0.8, 2.6, 0.8)
 		pole.position = Vector3(0.62, 0.35, 0.25)
 		pole.rotation = Vector3(-0.25, 0.0, 0.10)

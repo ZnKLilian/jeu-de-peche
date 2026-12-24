@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FishData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1_fish"]
+
+[resource]
+script = ExtResource("1_fish")
+id = &"marionnette"
+display_name = "Marionnette"
+rarity = &"abyssal"
+zone = &"riviere"
+base_value = 7.5
+size_min_cm = 120.0
+size_max_cm = 210.0
+weight_factor = 20.0
+length = 1.2
+height_ratio = 0.32
+width_ratio = 0.2
+pattern = 1
+color_back = Color(0.2275, 0.1490, 0.0863, 1)
+color_side = Color(0.6039, 0.4392, 0.2745, 1)
+color_belly = Color(0.8157, 0.6745, 0.4706, 1)
+color_fin = Color(0.4157, 0.2745, 0.1569, 1)
+color_pattern = Color(0.7216, 0.2275, 0.1647, 1)
+tone = 0.1032

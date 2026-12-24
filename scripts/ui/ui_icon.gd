@@ -367,13 +367,31 @@ func _draw() -> void:
 			_poly([Vector2(3, 7), Vector2(8, 12), Vector2(12, 4), Vector2(16, 12), Vector2(21, 7), Vector2(19, 19),
 				Vector2(5, 19)], c)
 			_rect(Vector2(5, 17.5), Vector2(19, 20.5), dark, 1.0)
+		&"r_precieux":
+			_poly([Vector2(7, 4), Vector2(17, 4), Vector2(21.5, 10), Vector2(12, 21), Vector2(2.5, 10)], c)
+			_line(Vector2(3.5, 10), Vector2(20.5, 10), 1.3, dark)
+		&"r_fabuleux":
+			_star(Vector2(12, 12), 10.5, 5.2, 8, c)
+		&"r_englouti":
+			for i in 3:
+				var y: float = 6.5 + 5.5 * float(i)
+				for j in 4:
+					_line(Vector2(3.0 + 4.5 * j, y + (1.6 if j % 2 == 0 else -1.6)), Vector2(7.5 + 4.5 * j, y + (-1.6 if j % 2 == 0 else 1.6)), 2.6, c)
+		&"r_maudit":
+			_poly([Vector2(12, 21), Vector2(2.5, 4.5), Vector2(21.5, 4.5)], c)
+			_circle(Vector2(12, 9.6), 2.7, dark)
+		&"r_guetteur":
+			for i in 4:
+				var x: float = 4.5 + 5.0 * float(i)
+				_poly([Vector2(x - 1.7, 3.0 + absf(i - 1.5)), Vector2(x + 1.7, 3.0 + absf(i - 1.5)), Vector2(x + 0.9 - 1.6 * (i - 1.5) * 0.4,
+					21.0 - absf(i - 1.5) * 1.4)], c)
 		&"r_ancestral":
 			var hx: Array = []
 			for i in 6:
 				var a: float = PI / 6.0 + TAU * float(i) / 6.0
 				hx.append(Vector2(12, 12) + Vector2(cos(a), sin(a)) * 10.0)
 			_poly(hx, c)
-		&"r_celeste":
+		&"r_spectral":
 			var moon: Array = []
 			for i in 19:
 				var a: float = PI * 0.5 + PI * float(i) / 18.0
@@ -382,10 +400,10 @@ func _draw() -> void:
 				var a: float = PI * 1.5 - PI * float(i) / 18.0
 				moon.append(Vector2(15.5, 12) + Vector2(cos(a) * 5.0, sin(a) * 9.0))
 			_poly(moon, c)
-		&"r_primordial":
+		&"r_abyssal":
 			_ring(Vector2(12, 12), 7.5, 3.4, c)
 			_circle(Vector2(12, 12), 2.6, c)
-		&"r_secret":
+		&"r_innommable":
 			_ring(Vector2(12, 9), 4.6, 2.8, c, PI, TAU * 1.05)
 			_line(Vector2(16.4, 10.2), Vector2(12, 14), 2.8, c)
 			_line(Vector2(12, 14), Vector2(12, 15.2), 2.8, c)

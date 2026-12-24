@@ -6,11 +6,11 @@ extends BossOrnament
 ## À poser comme enfant du modèle du poisson (repère du modèle : tête vers +X, dos vers +Y) ;
 ## `world_scale` est l'échelle de ce modèle, pour garder des bougies de taille réelle.
 
-## Mèche de chaque bougie et sa direction, dans le repère du modèle (données par tools/blockbench/poissons.py).
-const WICKS: Array[Vector3] = [Vector3(-0.3362, 0.1366, 0.0086), Vector3(-0.2472, 0.147, -0.0253), Vector3(-0.1404, 0.1385, 0.0207),
-	Vector3(-0.0497, 0.1592, -0.0125), Vector3(0.0387, 0.1675, 0.0402), Vector3(0.3062, 0.1708, -0.0349), Vector3(0.3846, 0.1705, 0.0276)]
-const WICK_UP: Array[Vector3] = [Vector3(0.0273, 0.9972, 0.0698), Vector3(-0.0027, 0.985, -0.1724), Vector3(0.0508, 0.9891, 0.1385),
-	Vector3(0.0368, 0.9969, -0.0698), Vector3(-0.005, 0.9813, 0.1923), Vector3(-0.0901, 0.9863, -0.1381), Vector3(-0.0757, 0.9917, 0.1041)]
+## Mèche de chaque bougie et sa direction, dans le repère du modèle (données par tools/poissons/faire.py).
+const WICKS: Array[Vector3] = [Vector3(-0.3968, 0.1498, 0.0104), Vector3(-0.3003, 0.1685, -0.0329), Vector3(-0.1801, 0.1566, 0.0250),
+	Vector3(-0.0828, 0.1866, -0.0116), Vector3(0.0151, 0.1768, 0.0434), Vector3(0.3056, 0.1927, -0.0423), Vector3(0.3920, 0.1788, 0.0257)]
+const WICK_UP: Array[Vector3] = [Vector3(-0.0843, 0.9920, 0.0941), Vector3(-0.0822, 0.9710, -0.2243), Vector3(-0.0651, 0.9854, 0.1572),
+	Vector3(-0.0517, 0.9975, -0.0484), Vector3(-0.0531, 0.9821, 0.1810), Vector3(0.0028, 0.9960, -0.0894), Vector3(0.0287, 0.9989, 0.0361)]
 ## Ordre d'extinction (la première de la liste s'éteint en premier).
 const OUT_ORDER: Array[int] = [0, 6, 2, 4, 1, 5, 3]
 const LIGHT_ENERGY: float = 0.9

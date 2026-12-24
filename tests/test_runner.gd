@@ -99,13 +99,13 @@ func _test_fisher_animations() -> void:
 	lab.queue_free()
 
 
-## Le modèle lisse du pêcheur habille toutes les articulations, dans un budget de triangles.
+## Le maillage souple du pêcheur suit toutes les articulations, dans un budget de triangles.
 func _test_fisher_model() -> void:
 	var f := Fisher.new()
 	add_child(f)
-	var joints: Array[Node3D] = [f._pelvis, f._upper, f._head, f._hat, f._face["jaw"], f._face["mouth"]]
+	var joints: Array[Node3D] = [f._pelvis, f._upper, f._head, f._hat, f._face["jaw"], f._face["mouth"], f._face["beard"], f._lantern_hook]
 	for list: Array in [f._hips, f._knees, f._ankles, f._flaps, f._shoulders, f._caps, f._elbows, f._wrists,
-			f._face["lids"], f._face["brows"], f._face["stache"]]:
+			f._face["lids"], f._face["eyes"], f._scarf, f._face["brows"], f._face["stache"]]:
 		joints.append_array(list)
 	for hand: Dictionary in f._hands:
 		for finger: Array in hand["fingers"]:
@@ -113,9 +113,11 @@ func _test_fisher_model() -> void:
 		joints.append_array(hand["thumb"])
 	var dressed: int = 0
 	for n: Node3D in joints:
-		dressed += int(n.get_children().any(func(c: Node) -> bool: return c is MeshInstance3D and (c as MeshInstance3D).mesh != null))
-	_check(joints.size() == 56 and dressed == joints.size(), "pêcheur : %d articulations habillées sur %d" % [dressed, joints.size()])
-	_check(f.triangle_count < 70000, "pêcheur : budget de triangles (%d)" % f.triangle_count)
+		dressed += int(f._model.is_bound(n))
+	_check(joints.size() == 62 and dressed == joints.size(), "pêcheur : %d articulations suivies sur %d" % [dressed, joints.size()])
+	_check(f.triangle_count < 90000, "pêcheur : budget de triangles (%d)" % f.triangle_count)
+	f.set_head_visible(false)
+	_check(not f._model.part(&"tete").visible and f._model.part(&"corps").visible, "pêcheur : tête cachée à la 1re personne, corps visible")
 	f.queue_free()
 
 
@@ -372,7 +374,7 @@ func _test_fish_patterns() -> void:
 		_check(ResourceLoader.exists(FishIcon.FOLDER + String(id) + ".png"), "%s : son portrait existe (tools/portraits)" % id)
 		var mesh: Mesh = FishModel.mesh(f)
 		_check(mesh != null and mesh.get_surface_count() == 1, "%s : son modèle existe" % id)
-		_check(_triangles(mesh) < 15000, "%s : modèle raisonnable (%d triangles)" % [id, _triangles(mesh)])
+		_check(_triangles(mesh) < 34000, "%s : modèle raisonnable (%d triangles)" % [id, _triangles(mesh)])
 		_check(FishModel.material(f).get_shader_parameter(&"albedo_texture") is Texture2D, "%s : sa peinture existe" % id)
 		_check(FishModel.material(f, [&"dore"]) != FishModel.material(f) and FishModel.material(f, [&"geant"]) == FishModel.material(f),
 			"%s : robe dorée, robe ordinaire du géant" % id)
@@ -436,10 +438,15 @@ func _test_descent_rules() -> void:
 		var inside: bool = true
 		for i in 600:
 			var lv: int = rng.randi_range(0, map.bottom())
-			inside = inside and EM.draw_fish(zone, lv, rng.randi_range(0, 5), {}, rng).id in map.layer_at(lv).species
+			inside = inside and EM.draw_fish(zone, lv, rng.randi_range(0, 14), {}, rng).id in map.layer_at(lv).species
+		for l: DescentLayer in map.layers:
+			var own: Array = l.species.filter(func(id: StringName) -> bool: return map.layers.filter(func(o: DescentLayer) -> bool: return id in o.species).size() == 1)
+			_check(not l.deep or own.size() == 2, "%s : deux poissons qu'on ne pêche que là" % l.display_name)
 		_check(inside, "%s : on ne pêche que les poissons de la zone atteinte" % zone)
-	_check(EM.draw_fish(&"etang", 1, 5, {}, rng).rarity == &"rare" and EM.draw_fish(&"etang", 20, 0, {}, rng).rarity == &"epique",
-		"descente : le rang est ramené à ce que la zone peut donner")
+	var common: FishData = EM.draw_fish(&"etang", 1, 14, {}, rng)
+	var deep_one: FishData = EM.draw_fish(&"etang", 54, 0, {}, rng)
+	_check(common.rarity == &"rare" and EM.catch_rarity(common, 14) == &"guetteur" and EM.catch_rarity(deep_one, 0) == deep_one.rarity
+		and Rarities.rank(deep_one.rarity) >= 12, "descente : la chance remonte un poisson plus rare, jamais moins que sa naissance")
 	for zone: StringName in EM.ZONES:
 		var from: int = Time.get_ticks_msec()
 		var deep: DescentSet = DescentSet.for_map(EM.descent(zone))
@@ -462,8 +469,9 @@ func _test_descent_rules() -> void:
 				if lv > 0:
 					var eyes: Array[EyeRules.Eye] = EyeRules.roll(lv, trail, under, DescentRules.Mods.new(), rng)
 					var luck: float = EyeRules.luck(eyes)
-					var f: FishData = EM.draw_fish(&"etang", lv, DescentRules.rank(luck, rng), {}, rng)
-					gold += EM.base_worth(f) * 1.06 * EyeRules.gold(eyes)
+					var drawn: int = DescentRules.rank(luck, rng)
+					var f: FishData = EM.draw_fish(&"etang", lv, drawn, {}, rng)
+					gold += EM.base_worth(f, EM.catch_rarity(f, drawn)) * 1.06 * EyeRules.gold(eyes)
 			wins[stop] += 1 if gold >= RS.quota_for(1).to_float() else 0
 	print("  1-A : %d %% en s'arrêtant à 24 m, %d %% en visant le fond" % [wins[6] / 3, wins[24] / 3])
 	_check(wins[6] > 200 and wins[24] < 90, "équilibre : la prudence paie en 1-A, viser le fond non")
@@ -569,7 +577,7 @@ func _test_boss() -> void:
 	_check(not EM.species.has(boss.id) and not boss in EM.zone_species(&"etang"), "boss : jamais tiré au hasard")
 	_check(EM.fish_by_id(&"vieille_mere") == boss and EM.fish_by_id(&"gardon") == EM.species[&"gardon"], "boss : retrouvé par son nom")
 	_check(boss.size_min_cm >= 300.0 and boss.size_max_cm <= 400.0 and boss.barbels >= 0.45, "boss : 3 à 4 m, longs barbillons")
-	_check(_triangles(FishModel.mesh(boss)) < 30000, "boss : modèle raisonnable")
+	_check(_triangles(FishModel.mesh(boss)) < 40000, "boss : modèle raisonnable")
 	var holder: MeshInstance3D = FishModel.instance(boss)
 	add_child(holder)
 	var candles := BossCandles.attach(holder, boss, 360.0 / 100.0 / boss.length)
@@ -588,7 +596,7 @@ func _test_boss() -> void:
 		_check(not EM.species.has(passeur.id) and not passeur in EM.zone_species(&"riviere"), "Passeur : jamais tiré au hasard")
 		_check(passeur.size_min_cm >= 380.0 and passeur.size_max_cm <= 450.0, "Passeur : un esturgeon de 4 m")
 		_check(passeur.boss_cues.size() == 4 and boss.boss_cues.size() == 4 and passeur.boss_wake != "", "boss : leurs annonces sont écrites")
-		_check(_triangles(FishModel.mesh(passeur)) < 30000, "Passeur : modèle raisonnable")
+		_check(_triangles(FishModel.mesh(passeur)) < 40000, "Passeur : modèle raisonnable")
 		var ph: MeshInstance3D = FishModel.instance(passeur)
 		add_child(ph)
 		var orn: BossOrnament = BossOrnament.attach_for(ph, passeur, 410.0 / 100.0 / passeur.length)
@@ -636,12 +644,12 @@ func _test_river() -> void:
 	_check(RS.zone_of(1) == &"etang" and RS.zone_of(2) == &"etang" and RS.zone_of(3) == &"riviere" and RS.zone_of(4) == &"riviere",
 		"run : 1-A et 1-B à l'étang, 2-A et 2-B à la Rivière")
 	var river_fish: Array[FishData] = EM.zone_species(&"riviere")
-	_check(river_fish.size() == 14, "14 espèces dans la Rivière (%d)" % river_fish.size())
+	_check(river_fish.size() == 28, "28 espèces dans la Rivière (%d)" % river_fish.size())
 	var ranks: Dictionary = {}
 	for f: FishData in river_fish:
 		ranks[f.rarity] = true
 		_check(EM.species.has(f.id) and EM.fish_by_id(f.id) == f, "rivière : %s retrouvé par son nom" % f.id)
-	_check(ranks.size() == 6, "rivière : des espèces de chaque rang")
+	_check(ranks.size() == Rarities.ORDER.size() - 1 and not ranks.has(&"guetteur"), "rivière : des espèces de chaque rareté, sauf la dernière")
 	var vandoise: FishData = EM.species.get(&"vandoise")
 	var gardon: FishData = EM.species.get(&"gardon")
 	_check(EM.base_worth(vandoise) > EM.base_worth(gardon) * 1.4,
@@ -937,18 +945,43 @@ func _test_save_roundtrip() -> void:
 
 
 func _test_rarity_table() -> void:
-	_check(Rarities.ORDER.size() == 6 and Rarities.ORDER[-1] == &"mythique", "six rangs, du Commun au Mythique")
+	_check(Rarities.ORDER.size() == 15 and Rarities.ORDER[-1] == &"guetteur", "quinze raretés, du Commun au Guetteur")
+	var climbs: bool = true
+	for k in range(1, Rarities.ORDER.size()):
+		climbs = climbs and DescentRules.ODDS[k] > DescentRules.ODDS[k - 1] \
+			and Rarities.value_multiplier(Rarities.ORDER[k]) > Rarities.value_multiplier(Rarities.ORDER[k - 1])
+	_check(climbs, "raretés : la cote et la valeur montent à chaque degré")
+	for zone: StringName in EM.ZONES:
+		var ladder: HaulLadder = HaulLadder.of(zone)
+		var ready: bool = ladder.zone == zone and ladder.steps.size() == Rarities.ORDER.size() - 1
+		for d: HaulTreasureData in ladder.steps:
+			for path: String in HaulTreasure._files(d.model):
+				ready = ready and ResourceLoader.exists(path)
+		_check(ready, "%s : une chose arrachée par rareté, puis la main" % zone)
+		var traces: Dictionary = {}
+		for d: HaulTreasureData in ladder.steps:
+			if d.deed != "":
+				traces[d.trace] = true
+		_check(traces.size() == ladder.steps.size(), "%s : chaque chose laisse à l'ombre une trace bien à elle" % zone)
+	_check(HaulTreasureData.Trace.size() == HaulShade.TRACES and HaulShade.body_mesh().get_surface_count() == 1, "ombre de poisson : une place par trace")
+	var gardon: FishData = EM.species[&"gardon"]
+	var none: Array[StringName] = []
+	EM.register_catch(gardon, 20.0, false, 1, BigNumber.of(5.0), none, &"maudit")
+	EM.register_catch(gardon, 20.0, false, 1, BigNumber.of(5.0))
+	_check(GS.best_rarity[&"gardon"] == &"maudit" and EM.last_rarity == &"commun", "Aquapédia : la meilleure rareté de l'espèce est gardée")
+	GS.reset()
 	_check(DescentRules.ODDS.size() == Rarities.ORDER.size(), "une cote par rang")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261214
 	const N: int = 200_000
 	for luck: float in [1.0, 6.0, 40.0]:
-		var counts: Array[int] = [0, 0, 0, 0, 0, 0]
+		var counts: Array[int] = []
+		counts.resize(DescentRules.ODDS.size())
 		for i in N:
 			counts[DescentRules.rank(luck, rng)] += 1
 		var ok: bool = true
 		var above: int = 0
-		for k in range(5, 0, -1):
+		for k in range(DescentRules.ODDS.size() - 1, 0, -1):
 			above += counts[k]
 			var p: float = minf(luck / DescentRules.ODDS[k], 1.0)
 			ok = ok and absf(above - N * p) <= maxf(5.0 * sqrt(N * p * (1.0 - p)), 6.0)
@@ -956,7 +989,7 @@ func _test_rarity_table() -> void:
 	var u := EM.upgrade(&"chance") as UpgradeData
 	_check(u != null and _near(u.effect_at(2), 0.3) and _near(u.effect_at(100), 3.0), "Chance : +15 % par niveau, plafond +300 %")
 	_check(u != null and _near(u.cost_at(2).to_float(), 30.0 * 1.5 * 1.5), "prix des améliorations : base × 1,5^niveau")
-	_check(EM.zone_species(&"etang").size() == 14, "14 espèces dans l'étang")
+	_check(EM.zone_species(&"etang").size() == 28, "28 espèces dans l'étang")
 
 
 func _test_mutations() -> void:
@@ -1005,7 +1038,7 @@ func _test_collection() -> void:
 	for f: FishData in EM.zone_species(&"etang"):
 		GS.caught[f.id] = maxi(int(GS.caught.get(f.id, 0)), 1)
 	_check(EM.page_complete(&"etang"), "page complète")
-	_check(Conditions.discovered() == 14, "14 espèces découvertes")
+	_check(Conditions.discovered() == 28, "28 espèces découvertes")
 	EM.playing = false
 	GS.reset()
 

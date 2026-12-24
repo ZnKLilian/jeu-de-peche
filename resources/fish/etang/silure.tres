@@ -6,9 +6,9 @@
 script = ExtResource("1_fish")
 id = &"silure"
 display_name = "Silure"
-rarity = &"epique"
+rarity = &"fabuleux"
 zone = &"etang"
-base_value = 6.0
+base_value = 4.5
 size_min_cm = 80.0
 size_max_cm = 200.0
 weight_factor = 7
@@ -26,3 +26,4 @@ color_side = Color(0.36, 0.38, 0.36, 1)
 color_belly = Color(0.78, 0.78, 0.72, 1)
 color_fin = Color(0.26, 0.28, 0.27, 1)
 color_pattern = Color(0.5, 0.52, 0.48, 1)
+tone = 0.0464

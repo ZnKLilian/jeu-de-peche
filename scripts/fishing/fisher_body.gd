@@ -13,9 +13,13 @@ const VEST_SIDES: int = 12
 const FLAP_SIDES: int = 3
 
 ## Centre de l'œil, sourcil et moustache côté droit (repère de la tête) ; rotation d'une paupière fermée.
-const EYE := Vector3(0.049, 0.176, -0.1115)
-const BROW := Vector3(0.054, 0.216, -0.143)
-const STACHE := Vector3(0.004, 0.104, -0.155)
+## Mêmes cotes que tools/pecheur/atelier.py.
+const EYE := Vector3(0.036, 0.172, -0.0835)
+const BROW := Vector3(0.04, 0.2, -0.101)
+const STACHE := Vector3(0.003, 0.1065, -0.12)
+const JAW := Vector3(0.0, 0.125, -0.005)
+const MOUTH := Vector3(0.0, 0.088, -0.104)
+const HAT := Vector3(0.0, 0.223, 0.008)
 const LID_CLOSE: float = -0.55
 
 ## Phalanges : longueurs.
@@ -67,24 +71,27 @@ static func build_hand(wrist: Node3D, sx: float, model: FisherModel) -> Dictiona
 		var parent: Node3D = _node(wrist, Vector3(0.0, -0.082, -0.0295 + 0.0197 * float(k)))
 		var joints: Array[Node3D] = [parent]
 		for j in 3:
-			model.attach(StringName("doigt_%s_%d_%d" % [side, k, j]), parent)
+			model.bind(StringName("doigt_%s_%d_%d" % [side, k, j]), parent)
 			if j < 2:
 				parent = _node(parent, Vector3(0.0, -PHALANX[j] * FINGER_LENGTHS[k], 0.0))
 				joints.append(parent)
 		fingers.append(joints)
 	var t0: Node3D = _node(wrist, Vector3(-sx * 0.008, -0.022, -0.034))
-	model.attach(StringName("pouce_%s_0" % side), t0)
+	model.bind(StringName("pouce_%s_0" % side), t0)
 	var t1: Node3D = _node(t0, Vector3(0.0, -0.036, 0.0))
-	model.attach(StringName("pouce_%s_1" % side), t1)
+	model.bind(StringName("pouce_%s_1" % side), t1)
 	return {"fingers": fingers, "thumb": [t0, t1]}
 
 
 ## Ferme les doigts : 0 = main ouverte, 0,3 = relâchée, 1 = serrée sur la canne, 1,6 = poing fermé.
-static func curl_hand(hand: Dictionary, sx: float, curl: float, spread: float) -> void:
+## Une main relâchée n'a jamais les doigts alignés : l'index reste presque droit, l'auriculaire se referme le plus.
+## `time` : ils bougent à peine, chacun à son rythme.
+static func curl_hand(hand: Dictionary, sx: float, curl: float, spread: float, time: float = 0.0) -> void:
 	var fingers: Array = hand["fingers"]
+	var loose: float = smoothstep(0.05, 0.3, curl) * (1.0 - smoothstep(0.6, 0.95, curl))
 	for k in fingers.size():
 		var joints: Array = fingers[k]
-		var c: float = curl + (0.05 * (float(k) - 1.5) if curl < 0.9 else 0.0)
+		var c: float = curl + loose * (0.13 * (float(k) - 1.3) + 0.035 * sin(time * (0.6 + 0.13 * k) + float(k) * 1.9 + sx))
 		for j in 3:
 			var b := Basis(Vector3.BACK, -sx * maxf(0.0, c) * FINGER_BENDS[j])
 			if j == 0:
@@ -99,20 +106,23 @@ static func curl_hand(hand: Dictionary, sx: float, curl: float, spread: float) -
 ## Visage mobile : paupières du haut, sourcils, moitiés de moustache, mâchoire (barbe) et bouche.
 static func build_face(head: Node3D, model: FisherModel) -> Dictionary:
 	var lids: Array[Node3D] = []
+	var eyes: Array[Node3D] = []
 	var brows: Array[Node3D] = []
 	var stache: Array[Node3D] = []
 	for sx: float in [-1.0, 1.0]:
 		var side: String = "_g" if sx < 0.0 else "_d"
-		for part: Array in [["paupiere", EYE, lids], ["sourcil", BROW, brows], ["moustache", STACHE, stache]]:
+		for part: Array in [["paupiere", EYE, lids], ["oeil", EYE, eyes], ["sourcil", BROW, brows], ["moustache", STACHE, stache]]:
 			var at: Vector3 = part[1]
 			var n: Node3D = _node(head, Vector3(sx * at.x, at.y, at.z))
-			model.attach(StringName(String(part[0]) + side), n)
+			model.bind(StringName(String(part[0]) + side), n)
 			(part[2] as Array[Node3D]).append(n)
-	var jaw: Node3D = _node(head, Vector3(0.0, 0.13, -0.01))
-	model.attach(&"machoire", jaw)
-	var mouth: Node3D = _node(head, Vector3(0.0, 0.074, -0.142))
-	model.attach(&"bouche", mouth)
-	return {"lids": lids, "brows": brows, "stache": stache, "jaw": jaw, "mouth": mouth}
+	var jaw: Node3D = _node(head, JAW)
+	model.bind(&"machoire", jaw)
+	var beard: Node3D = _node(jaw, FisherLife.BEARD - JAW)
+	model.bind(&"barbe", beard)
+	var mouth: Node3D = _node(head, MOUTH)
+	model.bind(&"bouche", mouth)
+	return {"lids": lids, "eyes": eyes, "beard": beard, "brows": brows, "stache": stache, "jaw": jaw, "mouth": mouth}
 
 
 static func _node(parent: Node3D, pos: Vector3) -> Node3D:

@@ -53,13 +53,30 @@ func _build_fish() -> void:
 
 
 func _add_fish(f: FishData, size: float, y: float, z: float) -> void:
-	var mi: MeshInstance3D = FishModel.instance(f)
+	var mi: MeshInstance3D = FishModel.instance(f) if f.boss else MeshInstance3D.new()
 	add_child(mi)
 	mi.scale = Vector3.ONE * size / f.length
 	if f.boss:
 		BossOrnament.attach_for(mi, f, size / f.length)
 	_fish.append({"node": mi, "x": _rng.randf_range(-9.0, 9.0), "y": y, "z": z, "dir": -1.0 if _rng.randf() < 0.5 else 1.0,
-		"speed": _rng.randf_range(0.5, 1.1), "phase": _rng.randf() * TAU, "size": size / f.length, "turn": 0.0, "half": size * 0.5})
+		"speed": _rng.randf_range(0.5, 1.1), "phase": _rng.randf() * TAU, "size": size / f.length, "turn": 0.0, "half": size * 0.5,
+		"data": f, "dressed": f.boss})
+
+
+## Les modèles sont lourds : un poisson n'est habillé qu'à l'approche de la lanterne, et rend sa robe une fois loin.
+func _dress(d: Dictionary, away: float) -> void:
+	var f: FishData = d["data"]
+	if f.boss:
+		return
+	var mi: MeshInstance3D = d["node"]
+	if not d["dressed"] and away < 30.0 and FishModel.ready(f):
+		FishModel.dress(mi, f)
+		FishModel.set_swim(mi, 1.0)
+		d["dressed"] = true
+	elif d["dressed"] and away > 46.0:
+		mi.mesh = null
+		mi.material_override = null
+		d["dressed"] = false
 
 
 func _boss_rest() -> float:
@@ -81,7 +98,9 @@ func boss_bite() -> void:
 
 func _swim(d: Dictionary, delta: float) -> void:
 	var mi: MeshInstance3D = d["node"]
-	mi.visible = absf(float(d["y"]) - _set.cam.position.y) < 13.0
+	var away: float = absf(float(d["y"]) - _set.cam.position.y)
+	_dress(d, away)
+	mi.visible = away < 13.0 and d["dressed"]
 	if not mi.visible:
 		return
 	var ahead: float = signf(float(d["x"]))
